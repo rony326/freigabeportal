@@ -12,6 +12,7 @@ import { aktiveBanner } from '../services/banner.js';
 import { zaehleOffeneAufgaben } from '../services/aufgabenZaehler.js';
 import { hilfeFuer } from '../services/hilfetexte.js';
 import { zugangFuer } from '../services/auswertung.js';
+import { hatEigeneVertraege } from '../db/vertraegeRepo.js';
 
 /**
  * Middleware-Fabrik. Setzt: Rollen-Flags (`isBuchhaltung`, `isSuperadmin`, `isManager`), `adminNav`
@@ -59,6 +60,8 @@ export function loadNavFlags(db, config) {
     // die Abfragen. Ergebnis je Anfrage gemerkt.
     lazyLocal(res, 'kreditkartenModulAktiv', () => getConfigValue(db, 'modul_kreditkarten_aktiv') === '1', false);
     lazyLocal(res, 'zeigeKreditkarteNav', () => Boolean(person) && res.locals.kreditkartenModulAktiv && zeigeKreditkartenBereich(db, person.churchtools_person_id), false);
+    // Menüpunkt «Verträge»: Verwaltungsrecht oder verantwortlich für mindestens einen Vertrag (routes/vertraege.js).
+    lazyLocal(res, 'vertraegeSichtbar', () => Boolean(person) && (hasPermission('vertraege_verwalten') || hatEigeneVertraege(db, person.churchtools_person_id)), false);
     res.locals.hilfe = hilfeFuer(res.locals.currentPath);
     lazyLocal(res, 'banner', () => (person ? aktiveBanner(db, person.churchtools_person_id) : []), []);
     lazyLocal(res, 'navigation', () => {
@@ -73,6 +76,7 @@ export function loadNavFlags(db, config) {
               spesenModulAktiv: res.locals.spesenModulAktiv !== false,
               zeigeKreditkarteNav: res.locals.zeigeKreditkarteNav,
               auswertungSichtbar: zugangFuer(db, config, person) !== null,
+              vertraegeSichtbar: res.locals.vertraegeSichtbar,
               // /pool lädt dieselben Listen ohnehin und legt die Summe hier ab (routes/poolPage.js).
               offeneAufgaben: res.locals.offeneAufgabenVorab
                 ?? zaehleOffeneAufgaben(db, person.churchtools_person_id, { istSuperadmin: res.locals.isSuperadmin }),

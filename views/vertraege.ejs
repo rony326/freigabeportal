@@ -1,0 +1,52 @@
+<%- include('_seite_anfang', { titel: 'Verträge' }) %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Verträge</h1>
+      <% if (darfVerwalten) { %><div class="seitenkopf-aktionen"><a href="/vertraege/neu" class="btn btn-primary btn-sm">Vertrag erfassen</a></div><% } %>
+    </div>
+    <% if (geloescht) { %><div class="alert alert-success">Der Vertrag wurde gelöscht.</div><% } %>
+    <% if (!darfVerwalten) { %><p class="text-muted">Hier siehst du die Verträge, für die du verantwortlich bist.</p><% } %>
+
+    <form method="get" action="/vertraege" class="filterzeile">
+      <div class="col-auto">
+        <label class="form-label small mb-1" for="filter-kategorie">Kategorie</label>
+        <select class="form-select" id="filter-kategorie" name="kategorie">
+          <option value="">Alle</option>
+          <% kategorien.forEach((k) => { %><option value="<%= k.id %>" <%= String(k.id) === filter.kategorie ? 'selected' : '' %>><%= k.name %><%= k.aktiv ? '' : ' (inaktiv)' %></option><% }) %>
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1" for="filter-status">Status</label>
+        <select class="form-select" id="filter-status" name="status">
+          <option value="">Alle</option>
+          <% Object.entries(STATUS_TEXT).forEach(([wert, label]) => { %><option value="<%= wert %>" <%= wert === filter.status ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select>
+      </div>
+      <div class="form-check">
+        <input type="checkbox" class="form-check-input" id="filter-frist" name="frist" value="90" <%= filter.frist ? 'checked' : '' %>>
+        <label class="form-check-label" for="filter-frist">Frist in den nächsten 90 Tagen</label>
+      </div>
+      <div class="col-auto align-self-end"><button type="submit" class="btn btn-outline-primary">Anzeigen</button></div>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr><th>Anbieter</th><th>Kategorie</th><th>Verantwortlich</th><th>Kosten</th><th>Kündigungsfrist</th><th>Verlängerung</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <% vertraege.forEach((v) => { const bald = v.status === 'aktiv' && v.frist_datum <= heute; %>
+            <tr>
+              <td><a href="/vertraege/<%= v.id %>"><%= v.anbieter %></a><% if (v.produkt) { %><div class="text-muted small"><%= v.produkt %></div><% } %></td>
+              <td><%= v.kategorie_name %></td>
+              <td><%= v.eigentuemer_name || '–' %></td>
+              <td><%= v.kosten_betrag ? `CHF ${v.kosten_betrag}` : '–' %><% if (v.kosten_intervall) { %> <span class="text-muted small"><%= v.kosten_intervall %></span><% } %></td>
+              <td class="<%= bald ? 'text-danger fw-semibold' : '' %>"><% if (v.status === 'aktiv') { %><%- include('_vertrag_datum', { d: v.frist_datum }) %><% } else { %>–<% } %></td>
+              <td><%- include('_vertrag_datum', { d: v.naechster_verlaengerungstermin }) %></td>
+              <td><%= v.status === 'gekuendigt' ? 'gekündigt' : STATUS_TEXT[v.status] %></td>
+            </tr>
+          <% }) %>
+          <% if (vertraege.length === 0) { %><tr><td colspan="7">Keine Verträge gefunden.</td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+<%- include('_seite_ende') %>

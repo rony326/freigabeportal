@@ -17,7 +17,7 @@ export const SYMBOLE = [
   'activity', 'x-circle', 'hourglass-split', 'journal-text', 'building', 'credit-card-2-front', 'people', 'alarm',
   'envelope-at', 'palette', 'grid-3x3-gap', 'clock-history', 'list-check', 'database', 'shield-exclamation',
   'envelope-paper', 'arrow-repeat', 'calendar-check', 'card-list', 'speedometer2', 'cone-striped', 'piggy-bank',
-  'bar-chart-line', 'key', 'tools',
+  'bar-chart-line', 'key', 'tools', 'file-earmark-text',
   // Sonstige: Menü, Farbmodus, Neu laden, Tabelle, Kacheln, Empfänger-Kärtchen (Person)
   'list', 'circle-half', 'arrow-clockwise', 'table', 'grid', 'person', 'x-lg', 'question-circle',
   // Bestätigungs-Haken für KI-Werte in Kontierung und Aufsplitten (views/_ki_bestaetigen.ejs)
@@ -32,6 +32,7 @@ const PORTAL = [
   { titel: 'Arbeit', punkte: [
     { label: 'Aufgaben', href: '/pool', symbol: 'inbox', flag: null },
     { label: 'Auswertung', href: '/auswertung', symbol: 'bar-chart-line', flag: 'auswertungSichtbar' },
+    { label: 'Verträge', href: '/vertraege', symbol: 'file-earmark-text', flag: 'vertraegeSichtbar' },
   ] },
   { titel: 'Spesen', punkte: [
     { label: 'Spesen einreichen', href: '/spesen/neu', symbol: 'plus-circle', flag: 'spesenModulAktiv' },
@@ -105,8 +106,8 @@ function baue(definition, pfad, sichtbar, zaehlerFuer = () => undefined) {
 }
 
 // Menü für die Portal-Seiten; `offeneAufgaben` erscheint als Zähler am Punkt "Aufgaben".
-export function bauePortalGruppen({ pfad, spesenModulAktiv, zeigeKreditkarteNav, offeneAufgaben, auswertungSichtbar = false }) {
-  const optionen = { spesenModulAktiv, zeigeKreditkarteNav, auswertungSichtbar };
+export function bauePortalGruppen({ pfad, spesenModulAktiv, zeigeKreditkarteNav, offeneAufgaben, auswertungSichtbar = false, vertraegeSichtbar = false }) {
+  const optionen = { spesenModulAktiv, zeigeKreditkarteNav, auswertungSichtbar, vertraegeSichtbar };
   return baue(
     PORTAL,
     pfad,

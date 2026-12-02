@@ -1,0 +1,1 @@
+<%# Datum YYYY-MM-DD als TT.MM.JJJJ; leer → «–». Aufruf: include('_vertrag_datum', { d }) %><% if (locals.d) { const t = String(d).slice(0, 10).split('-'); %><%= t[2] %>.<%= t[1] %>.<%= t[0] %><% } else { %>–<% } %>

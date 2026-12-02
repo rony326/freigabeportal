@@ -93,6 +93,7 @@ import { createKommentareRouter } from './routes/kommentare.js';
 import { createRapporteRouter } from './routes/rapporte.js';
 import { createAuditPruefenRouter } from './routes/auditPruefen.js';
 import { createKreditkarteRouter } from './routes/kreditkarte.js';
+import { createVertraegeRouter } from './routes/vertraege.js';
 import { createMailerOrFallback } from './services/mailer.js';
 import { createTestMailer } from './services/testmodus/testMailer.js';
 import { createTestmodusSteuerung } from './services/testmodus/steuerung.js';
@@ -401,6 +402,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   app.use('/auswertung', sessionLimiter, requireLogin(), createAuswertungRouter({ db, config }));
   app.use('/meine-spesen', sessionLimiter, requireLogin(), createMeineSpesenRouter({ db, config }));
   app.use('/kreditkarte', sessionLimiter, requireLogin(), createKreditkarteRouter({ db, config, csrfProtection }));
+  app.use('/vertraege', sessionLimiter, requireLogin(), createVertraegeRouter({ db, config, csrfProtection }));
   app.use('/banner', sessionLimiter, requireLogin(), createBannerRouter({ db, csrfProtection }));
   app.use('/datenschutz', sessionLimiter, requireLogin(), createDatenschutzRouter({ db }));
   app.use('/fehler-melden', sessionLimiter, requireLogin(), fehlerMeldenLimiter, createFehlerMeldenRouter({ db, config, mailer, csrfProtection }));

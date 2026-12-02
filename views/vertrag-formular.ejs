@@ -1,0 +1,154 @@
+<%- include('_seite_anfang', { titel: vertrag ? 'Vertrag bearbeiten' : 'Vertrag erfassen' }) %>
+<%
+  // Formular «Vertrag erfassen/bearbeiten». Ohne Verwaltungsrecht nur die Felder der verantwortlichen Person
+  // (routes/vertraege.js: EIGENTUEMER_FELDER); der Rest wird nur angezeigt.
+  const w = werte || {};
+  const sel = (feld, wert) => String(w[feld] ?? '') === String(wert) ? 'selected' : '';
+  const aktion = vertrag ? `/vertraege/${vertrag.id}` : '/vertraege';
+%>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel"><%= vertrag ? `Vertrag bearbeiten: ${vertrag.anbieter}` : 'Vertrag erfassen' %></h1>
+    </div>
+  <div style="max-width: 960px">
+    <%- include('_fehler_liste', { errors }) %>
+    <form method="post" action="<%= aktion %>">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+
+      <% if (darfVerwalten) { %>
+        <h2 class="h5">Vertrag</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <label class="form-label" for="anbieter">Anbieter</label>
+            <input class="form-control" id="anbieter" name="anbieter" value="<%= w.anbieter || '' %>" required maxlength="200">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="kategorie_id">Kategorie</label>
+            <select class="form-select" id="kategorie_id" name="kategorie_id" required>
+              <option value="">— wählen —</option>
+              <% kategorien.forEach((k) => { %><option value="<%= k.id %>" <%= sel('kategorie_id', k.id) %>><%= k.name %><%= k.aktiv ? '' : ' (inaktiv)' %></option><% }) %>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="vertragsart">Vertragsart</label>
+            <select class="form-select" id="vertragsart" name="vertragsart">
+              <% Object.entries(VERTRAGSARTEN).forEach(([wert, label]) => { %><option value="<%= wert %>" <%= sel('vertragsart', wert) %>><%= label %></option><% }) %>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="eigentuemer_person_id">Verantwortliche Person</label>
+            <select class="form-select" id="eigentuemer_person_id" name="eigentuemer_person_id" required>
+              <option value="">— wählen —</option>
+              <% personen.forEach((p) => { %><option value="<%= p.churchtools_person_id %>" <%= sel('eigentuemer_person_id', p.churchtools_person_id) %>><%= p.vorname %> <%= p.nachname %></option><% }) %>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="vertragsbeginn">Vertragsbeginn</label>
+            <input type="date" class="form-control" id="vertragsbeginn" name="vertragsbeginn" value="<%= w.vertragsbeginn || '' %>" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="naechster_verlaengerungstermin">Nächste Verlängerung</label>
+            <input type="date" class="form-control" id="naechster_verlaengerungstermin" name="naechster_verlaengerungstermin" value="<%= w.naechster_verlaengerungstermin || '' %>" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="verlaengerungsintervall_monate">Verlängert sich alle</label>
+            <select class="form-select" id="verlaengerungsintervall_monate" name="verlaengerungsintervall_monate">
+              <% INTERVALL_AUSWAHL.forEach((m) => { %><option value="<%= m %>" <%= sel('verlaengerungsintervall_monate', m) %>><%= m %> <%= m === 1 ? 'Monat' : 'Monate' %></option><% }) %>
+              <option value="andere" <%= sel('verlaengerungsintervall_monate', 'andere') %>>Andere …</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="verlaengerungsintervall_andere">Andere (Monate)</label>
+            <input type="number" min="1" max="120" class="form-control" id="verlaengerungsintervall_andere" name="verlaengerungsintervall_andere" value="<%= w.verlaengerungsintervall_andere || '' %>">
+            <div class="form-text">Nur bei «Andere …».</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="kuendigungsfrist_tage">Kündigungsfrist (Tage)</label>
+            <input type="number" min="0" max="3650" class="form-control" id="kuendigungsfrist_tage" name="kuendigungsfrist_tage" value="<%= w.kuendigungsfrist_tage || '' %>" required>
+          </div>
+          <div class="col-md-3 d-flex align-items-end">
+            <div class="form-check mb-2">
+              <input type="checkbox" class="form-check-input" id="automatische_verlaengerung" name="automatische_verlaengerung" value="1" <%= w.automatische_verlaengerung === '1' ? 'checked' : '' %>>
+              <label class="form-check-label" for="automatische_verlaengerung">Verlängert sich automatisch</label>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="lizenz_ablauf">Lizenzablauf <span class="text-muted">(optional)</span></label>
+            <input type="date" class="form-control" id="lizenz_ablauf" name="lizenz_ablauf" value="<%= w.lizenz_ablauf || '' %>">
+            <div class="form-text">Nur für Software-Lizenzen; unabhängig von der Kündigungsfrist.</div>
+          </div>
+        </div>
+      <% } else { %>
+        <p class="text-muted">Anbieter, Kategorie, Fristen und die verantwortliche Person pflegt die Verwaltung.</p>
+      <% } %>
+
+      <h2 class="h5">Kosten und Zahlung</h2>
+      <div class="row g-3 mb-4">
+        <div class="col-md-3">
+          <label class="form-label" for="kosten_betrag">Betrag CHF <span class="text-muted">(optional)</span></label>
+          <input class="form-control" id="kosten_betrag" name="kosten_betrag" inputmode="decimal" value="<%= w.kosten_betrag || '' %>" placeholder="1'200.50">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="kosten_intervall">pro</label>
+          <select class="form-select" id="kosten_intervall" name="kosten_intervall">
+            <option value="">—</option>
+            <% Object.entries(KOSTEN_INTERVALLE).forEach(([wert, label]) => { %><option value="<%= wert %>" <%= sel('kosten_intervall', wert) %>><%= label %></option><% }) %>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="zahlungsweg">Zahlungsweg</label>
+          <select class="form-select" id="zahlungsweg" name="zahlungsweg">
+            <option value="">—</option>
+            <% Object.entries(ZAHLUNGSWEGE).forEach(([wert, label]) => { %><option value="<%= wert %>" <%= sel('zahlungsweg', wert) %>><%= label %></option><% }) %>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="kreditkarte_id">Firmenkarte</label>
+          <select class="form-select" id="kreditkarte_id" name="kreditkarte_id">
+            <option value="">—</option>
+            <% karten.forEach((k) => { %><option value="<%= k.id %>" <%= sel('kreditkarte_id', k.id) %>><%= k.bezeichnung %></option><% }) %>
+          </select>
+          <div class="form-text">Nur bei Zahlungsweg «Firmenkarte».</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="kostenstelle">Bereich/Kostenstelle</label>
+          <input class="form-control" id="kostenstelle" name="kostenstelle" value="<%= w.kostenstelle || '' %>" maxlength="100">
+        </div>
+      </div>
+
+      <h2 class="h5">Abo und Zugang</h2>
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <label class="form-label" for="produkt">Produkt/Tarif</label>
+          <input class="form-control" id="produkt" name="produkt" value="<%= w.produkt || '' %>" maxlength="200">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="lizenzplaetze">Lizenzplätze</label>
+          <input type="number" min="1" class="form-control" id="lizenzplaetze" name="lizenzplaetze" value="<%= w.lizenzplaetze || '' %>">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="nutzungsende">Nutzungsende</label>
+          <input type="date" class="form-control" id="nutzungsende" name="nutzungsende" value="<%= w.nutzungsende || '' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="konto_email">Konto-E-Mail beim Anbieter</label>
+          <input type="email" class="form-control" id="konto_email" name="konto_email" value="<%= w.konto_email || '' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="verwaltungslink">Verwaltungslink</label>
+          <input type="url" class="form-control" id="verwaltungslink" name="verwaltungslink" value="<%= w.verwaltungslink || '' %>" placeholder="https://">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="passwortmanager_ref">Eintrag im Passwortmanager</label>
+          <input class="form-control" id="passwortmanager_ref" name="passwortmanager_ref" value="<%= w.passwortmanager_ref || '' %>" maxlength="200">
+          <div class="form-text">Nur den Namen des Eintrags, nie das Passwort.</div>
+        </div>
+      </div>
+
+      <h2 class="h5">Beschreibung</h2>
+      <textarea class="form-control mb-3" id="beschreibung" name="beschreibung" rows="3" maxlength="4000"><%= w.beschreibung || '' %></textarea>
+
+      <button type="submit" class="btn btn-primary">Speichern</button>
+      <a href="<%= vertrag ? `/vertraege/${vertrag.id}` : '/vertraege' %>" class="btn btn-outline-secondary">Abbrechen</a>
+    </form>
+  </div>
+<%- include('_seite_ende') %>

@@ -4,7 +4,7 @@
 import { Router } from 'express';
 import { machineAuditContext } from '../services/auditContext.js';
 import { runTsaCrlAktualisierungJob } from '../services/tsaCrlUpdate.js';
-import { runSyncPersonenJob, runPoolErinnerungenJob, runPdfBereinigungJob, runZeitstempelNachholenJob, runSplitGruppenNachholenJob, runFreigabe2ErinnerungenJob, runRapportErinnerungenJob, runKkBelegErinnerungenJob, runMailZustellungJob } from '../services/cronJobs.js';
+import { runSyncPersonenJob, runPoolErinnerungenJob, runPdfBereinigungJob, runZeitstempelNachholenJob, runSplitGruppenNachholenJob, runFreigabe2ErinnerungenJob, runRapportErinnerungenJob, runKkBelegErinnerungenJob, runMailZustellungJob, runVertragErinnerungenJob } from '../services/cronJobs.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 
 // Bildet den Job-Status auf einen HTTP-Status ab.
@@ -99,6 +99,15 @@ export function createCronRouter({ db, config, mailer }) {
   router.post('/kk-beleg-erinnerungen', asyncHandler(async (req, res, next) => {
     try {
       const result = await runKkBelegErinnerungenJob(db, config, mailer);
+      res.status(httpStatusFuer(result.status)).json(result);
+    } catch (err) {
+      next(err);
+    }
+  }));
+
+  router.post('/vertrag-erinnerungen', asyncHandler(async (req, res, next) => {
+    try {
+      const result = await runVertragErinnerungenJob(db, config, mailer);
       res.status(httpStatusFuer(result.status)).json(result);
     } catch (err) {
       next(err);

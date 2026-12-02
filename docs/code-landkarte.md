@@ -22,6 +22,7 @@ anfassen. Fachlicher Hintergrund steht in den übrigen Dokumenten
 | `public/` | Statische Dateien (CSS, JS, Bootstrap, Symbole) |
 | `scripts/` | Hilfsskripte (`baueSymbole.js`, Prüfskript `pruefung/`) |
 | `test/` | `unit/`, `integration/`, `sicherheit/` (laufen bei `npm test`), `verhalten/` und `responsive/` (Browser, nicht Teil von `npm test`) |
+| Vertragsverwaltung | `routes/vertraege.js`, `routes/admin/vertraege.js`, `services/vertrae*.js`, `services/nextcloudClient.js`, `services/snipeit*.js`, `db/vertr*.js` — Übersicht in [vertraege.md](vertraege.md#technik) |
 | `docs/` | Diese Dokumentation; `docs/superpowers/` enthält Entwürfe und Pläne der Ausbaustufen (historisch) |
 
 Schichten: **Route → Service → Repo**. Routen prüfen Eingaben und Rechte,

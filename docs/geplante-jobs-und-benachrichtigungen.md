@@ -4,7 +4,7 @@
 
 Kein externer Task-Scheduler nötig: Solange der Node-Prozess läuft
 (Infomaniaks Node.js-Hosting hält ihn dauerhaft am Leben), plant sich die
-App **sechzehn** Hintergrund-Jobs selbst ein (`src/services/scheduler.js`,
+App **siebzehn** Hintergrund-Jobs selbst ein (`src/services/scheduler.js`,
 gestartet in `src/index.js`). Jeder Zeitplan wird bei **jedem** Tick neu
 aus `admin_config` gelesen (nicht einmalig beim Start) — eine gespeicherte
 Änderung wirkt ab dem nächsten Lauf, ganz ohne Neustart.
@@ -60,7 +60,7 @@ flowchart LR
   [offline-restore.md](offline-restore.md#abbruch-und-sperren). Solange der
   Server deshalb nicht läuft, laufen auch keine Jobs — siehe erster Punkt.
 
-## Die sechzehn Jobs
+## Die siebzehn Jobs
 
 | Job | Standard-Zeitplan | Einstellbar unter | `POST /internal/cron/…` | Protokoll | Zweck |
 |---|---|---|---|---|---|
@@ -72,6 +72,7 @@ flowchart LR
 | `split-gruppen-nachholen` | alle 15 Minuten | Geplante Jobs | ja | `cron_log` | holt eine noch nicht zusammengeführte Splitgruppe nach (unvollständig oder am TSA gescheitert) |
 | `rapport-erinnerungen` | alle 60 Minuten | Geplante Jobs | ja | `cron_log` | Reminder und einmalige Eskalation für Rapporte, die noch nicht von allen Empfänger:innen zur Kenntnis genommen wurden; holt Abschlüsse nach |
 | `kk-beleg-erinnerungen` | täglich 08:00 (Europe/Zürich) | Geplante Jobs | ja | `cron_log` | Erinnerungs-Mails für seit langem offene Kreditkartenbelege/-entwürfe und noch nicht abgeglichene Kreditkartenabrechnungen |
+| `vertrag-erinnerungen` | täglich 06:00 (Europe/Zürich) | Geplante Jobs | ja | `cron_log` | Kündigungsfrist-Erinnerung an die verantwortliche Person, Eskalation an «Verträge verwalten», automatische Verlängerung und Ablauf gekündigter Verträge |
 | `mail-zustellung` | alle 5 Minuten | Geplante Jobs | ja | `cron_log` (nur Läufe mit fälligen Mails) | wiederholt eingereihte, noch nicht zugestellte Mails und gescheiterte Digests mit wachsendem Abstand |
 | `datenbank-sicherung` | täglich 03:00 (Europe/Zürich) | Datenbank-Backup | nein | `cron_log` | verschlüsselte `.fpbak`-Sicherung von DB + `JOBS_DIR` + `BRANDING_DIR` nach `BACKUP_DIR`, Retention nur für `.fpbak` |
 | `mail-digest` | täglich 07:00 (Europe/Zürich) | Benachrichtigungen → Zusammenfassung & Versandzeit | nein | `cron_log` | fasst gemäss der persönlichen Wahl (täglich/wöchentlich) eingereihte (`mail_log.status = 'geplant'`) Mails pro Empfänger zu einer Zusammenfassung zusammen |
@@ -402,6 +403,39 @@ einem weiteren Intervall wiederholt, kein zweiter Sonder-Zeitplan wie bei
 Europe/Zürich) und Schwelle leben unter **Admin → Betrieb → Geplante Jobs**.
 Details: [kreditkarten-belege.md](kreditkarten-belege.md#6a-erinnerungen).
 
+### `vertrag-erinnerungen`
+
+Täglich (Standard 06:00, Schalter `vertrag_erinnerungen_aktiv`) für alle Verträge im Status `aktiv` oder `gekuendigt`,
+alles in einer Transaktion (Marker und Einreihen zusammen, parallele Läufe senden nichts doppelt):
+
+- `gekuendigt` und Verlängerungstermin vor heute → `ausgelaufen`. Gekündigte Verträge bekommen keine Mails.
+- `aktiv` mit Termin vor heute → Termin rückt auf den ersten Termin ≥ heute vor (auch über mehrere Zyklen; Anker =
+  Tag des Vertragsbeginns, Monatsende wird geklemmt), beide Marker werden geleert (neuer Zyklus).
+- Danach für den aktuellen Zyklus: Kündigungsfrist = Termin − Frist. Ab `vertrag_erinnerung_vorlauf_tage` (30) vor der
+  Frist eine `vertrag-erinnerung` an die verantwortliche Person (ist sie deaktiviert oder ohne E-Mail: an alle mit
+  «Verträge verwalten»), ab `vertrag_eskalation_vorlauf_tage` (7) eine `vertrag-eskalation` an alle aktiven Personen mit
+  «Verträge verwalten». Je Zyklus höchstens eine Erinnerung und eine Eskalation (`erinnerung_gesendet_am`,
+  `eskalation_gesendet_am`).
+
+Abweichung von der ursprünglichen Spec-Reihenfolge: das Vorrücken kommt **vor** Erinnerung/Eskalation, damit nach einem
+Ausfall keine Mail zu einer bereits verstrichenen Periode verschickt wird. Jede Änderung landet über die Audit-Trigger im
+Audit-Log.
+
+```mermaid
+flowchart TD
+    A["Täglicher Lauf, 06:00 Europe/Zürich"] --> B{"Status?"}
+    B -->|gekuendigt| G{"Termin vor heute?"}
+    G -->|ja| H["Status -> ausgelaufen"]
+    B -->|aktiv| V{"Termin vor heute?"}
+    V -->|ja| W["Termin vorrücken, Marker leeren"]
+    V -->|nein| C
+    W --> C{"heute >= Frist - Erinnerungsvorlauf<br/>und noch keine Erinnerung?"}
+    C -->|ja| D["Mail an Eigentümer (sonst Verwaltung), Marker setzen"]
+    C -->|nein| E
+    D --> E{"heute >= Frist - Eskalationsvorlauf<br/>und noch keine Eskalation?"}
+    E -->|ja| F["Mail an alle mit Verträge verwalten, Marker setzen"]
+```
+
 ### `sync-personen`
 
 Siehe [personen-sync.md](personen-sync.md).
@@ -500,6 +534,8 @@ gelöschte Personen werden beim Versand still übersprungen.
 | `rapport-zuweisung` | Rapport zur Kenntnis zugeteilt (bzw. Empfänger ersetzt) — an die zugeteilte Person; **folgt** der persönlichen Sofort-/Digest-Wahl; Ferienvertretung wird nicht informiert |
 | `rapport-reminder` | offene Kenntnisnahme länger als `rapport_reminder_stunden` unbestätigt — an die Person selbst, **immer sofort** |
 | `rapport-eskalation` | Rapport länger als `rapport_eskalation_stunden` nicht vollständig bestätigt — an `rapport_eskalation_empfaenger` (leer = Admin-Gruppe), **immer sofort** |
+| `vertrag-erinnerung` | Kündigungsfrist eines Vertrags rückt näher (Job `vertrag-erinnerungen`) |
+| `vertrag-eskalation` | Kündigungsfrist läuft bald ab, keine Kündigung erfasst (Job `vertrag-erinnerungen`) |
 | `kk-beleg-erinnerung` | seit langem offener Kreditkartenbeleg/-entwurf bzw. noch nicht abgeglichene Kreditkartenabrechnung (Job `kk-beleg-erinnerungen`, siehe oben) |
 | `admin-umzuweisung` | Admin hat einen laufenden Vorgang umgehängt; an die neue Person (plus deren Ferienvertretung) und die bisherige. Ebenso, wenn eine abgelehnte Rechnung zurück in den Pool gelegt wurde (nur an die bisher zugewiesene Person); **immer sofort** wie `sync-fehler`/`auffaelligkeiten-warnung`/`kk-beleg-eingegangen` |
 | `kk-beleg-eingegangen` | per Mail eingereichter Kreditkartenbeleg als Entwurf angelegt — **immer sofort**, unabhängig von der persönlichen Wahl (Link zum Vervollständigen soll nicht bis zum nächsten Digest warten) |

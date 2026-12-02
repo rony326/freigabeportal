@@ -1,0 +1,37 @@
+<%# Snipe-IT-Verknüpfung eines Vertrags (routes/vertraege.js, nur Verwaltung bei eingeschalteter Anbindung).
+    Erwartet vertrag, snipeit = { verknuepfung, STATUS }. Der Token erscheint nie. %>
+<% const sv = snipeit.verknuepfung; %>
+<h2 class="h5 mt-4">Snipe-IT</h2>
+<% if (sv) { %>
+  <dl class="row mb-2" style="max-width: 720px">
+    <dt class="col-sm-4">Status</dt>
+    <dd class="col-sm-8"><span class="badge <%= sv.status === 'verknuepft' ? 'text-bg-success' : (sv.status === 'fehler' ? 'text-bg-danger' : 'text-bg-warning') %>"><%= snipeit.STATUS[sv.status] || sv.status %></span></dd>
+    <% if (sv.lizenz_id) { %><dt class="col-sm-4">Lizenz</dt><dd class="col-sm-8">Nr. <%= sv.lizenz_id %></dd><% } %>
+    <dt class="col-sm-4">Letzte Übertragung</dt><dd class="col-sm-8"><%- include('_vertrag_datum', { d: sv.letzter_erfolg_am }) %></dd>
+    <% if (sv.letzter_fehler) { %><dt class="col-sm-4">Letzter Fehler</dt><dd class="col-sm-8 text-danger"><%= sv.letzter_fehler %></dd><% } %>
+  </dl>
+<% } else { %>
+  <p class="text-muted">Nicht mit Snipe-IT verknüpft.</p>
+<% } %>
+<p class="small text-muted" style="max-width: 720px">Diese Felder führt das Portal und überschreibt sie in Snipe-IT: Name, Lizenzanzahl, Lizenznehmer-E-Mail, Anbieter, Lizenzablauf (falls gepflegt). Zuweisungen werden nicht verändert.</p>
+<div class="d-flex flex-wrap gap-2 align-items-end">
+  <% if (!sv || !sv.lizenz_id) { %>
+    <form method="post" action="/vertraege/<%= vertrag.id %>/snipeit/verknuepfen" class="d-flex gap-2 align-items-end">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div>
+        <label class="form-label small mb-1" for="lizenz_id">Lizenz-Nummer in Snipe-IT</label>
+        <input class="form-control form-control-sm" id="lizenz_id" name="lizenz_id" inputmode="numeric" pattern="[0-9]+" required>
+      </div>
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Vorhandene Lizenz verknüpfen</button>
+    </form>
+    <form method="post" action="/vertraege/<%= vertrag.id %>/snipeit/neu" data-bestaetigen="In Snipe-IT wird eine neue Lizenz angelegt (oder die schon angelegte verknüpft)." data-bestaetigen-knopf="Anlegen">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Neue Lizenz anlegen</button>
+    </form>
+  <% } else { %>
+    <form method="post" action="/vertraege/<%= vertrag.id %>/snipeit/uebertragen">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Erneut übertragen</button>
+    </form>
+  <% } %>
+</div>

@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { getConfigValue, setConfigValue } from '../../db/adminConfigRepo.js';
 import { listRecentSyncLogs } from '../../db/syncLogRepo.js';
 import { listRecentCronLog } from '../../db/cronLogRepo.js';
-import { runSyncPersonenJob, runPoolErinnerungenJob, runPdfBereinigungJob, runZeitstempelNachholenJob, runSplitGruppenNachholenJob, runFreigabe2ErinnerungenJob, runRapportErinnerungenJob, runKkBelegErinnerungenJob, runMailZustellungJob } from '../../services/cronJobs.js';
+import { runSyncPersonenJob, runPoolErinnerungenJob, runPdfBereinigungJob, runZeitstempelNachholenJob, runSplitGruppenNachholenJob, runFreigabe2ErinnerungenJob, runRapportErinnerungenJob, runKkBelegErinnerungenJob, runMailZustellungJob, runVertragErinnerungenJob } from '../../services/cronJobs.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 
 const LOG_LIMIT = 10;
@@ -37,6 +37,10 @@ export function createGeplanteJobsRouter({ db, config, mailer, csrfProtection = 
       freigabe2ErinnerungenLog: listRecentCronLog(db, 'freigabe2-erinnerungen', LOG_LIMIT),
       rapportErinnerungenLog: listRecentCronLog(db, 'rapport-erinnerungen', LOG_LIMIT),
       kkBelegErinnerungenLog: listRecentCronLog(db, 'kk-beleg-erinnerungen', LOG_LIMIT),
+      vertragErinnerungenAktiv: getConfigValue(db, 'vertrag_erinnerungen_aktiv') === '1',
+      cronVertragErinnerungenStunde: getConfigValue(db, 'cron_vertrag_erinnerungen_stunde'),
+      cronVertragErinnerungenMinute: getConfigValue(db, 'cron_vertrag_erinnerungen_minute'),
+      vertragErinnerungenLog: listRecentCronLog(db, 'vertrag-erinnerungen', LOG_LIMIT),
       cronMailZustellungIntervallMinuten: getConfigValue(db, 'cron_mail_zustellung_intervall_minuten'),
       mailZustellungLog: listRecentCronLog(db, 'mail-zustellung', LOG_LIMIT),
       getriggert,
@@ -70,6 +74,7 @@ export function createGeplanteJobsRouter({ db, config, mailer, csrfProtection = 
       kkBelegErinnerungenMinute,
       mailZustellungIntervallMinuten,
       rapportErinnerungenIntervallMinuten,
+      vertragErinnerungenAktiv,
     } = req.body;
     const errors = [];
 
@@ -111,6 +116,11 @@ export function createGeplanteJobsRouter({ db, config, mailer, csrfProtection = 
     const rapportErinnerungenIntervallRoh = rapportErinnerungenIntervallMinuten ?? getConfigValue(db, 'cron_rapport_erinnerungen_intervall_minuten') ?? '60';
     const rapportErinnerungenIntervallNum = ganzzahlImBereich(rapportErinnerungenIntervallRoh, 1, 1440, 'Rapport-Erinnerungen: Intervall (Minuten)');
     const mailZustellungIntervallNum = ganzzahlImBereich(mailZustellungIntervallRoh, 1, 1440, 'Mail-Zustellung: Intervall (Minuten)');
+    const vertragStundeRoh = req.body.vertragErinnerungenStunde ?? getConfigValue(db, 'cron_vertrag_erinnerungen_stunde') ?? '6';
+    const vertragMinuteRoh = req.body.vertragErinnerungenMinute ?? getConfigValue(db, 'cron_vertrag_erinnerungen_minute') ?? '0';
+    const vertragStundeNum = ganzzahlImBereich(vertragStundeRoh, 0, 23, 'Vertrags-Erinnerungen: Stunde');
+    const vertragMinuteNum = ganzzahlImBereich(vertragMinuteRoh, 0, 59, 'Vertrags-Erinnerungen: Minute');
+    const vertragErinnerungenAktivBool = vertragErinnerungenAktiv === '1';
 
     if (errors.length > 0) {
       return res.status(400).render('admin/geplante-jobs', {
@@ -136,6 +146,10 @@ export function createGeplanteJobsRouter({ db, config, mailer, csrfProtection = 
         freigabe2ErinnerungenLog: listRecentCronLog(db, 'freigabe2-erinnerungen', LOG_LIMIT),
         rapportErinnerungenLog: listRecentCronLog(db, 'rapport-erinnerungen', LOG_LIMIT),
         kkBelegErinnerungenLog: listRecentCronLog(db, 'kk-beleg-erinnerungen', LOG_LIMIT),
+        vertragErinnerungenAktiv: vertragErinnerungenAktivBool,
+        cronVertragErinnerungenStunde: vertragStundeRoh,
+        cronVertragErinnerungenMinute: vertragMinuteRoh,
+        vertragErinnerungenLog: listRecentCronLog(db, 'vertrag-erinnerungen', LOG_LIMIT),
         cronMailZustellungIntervallMinuten: mailZustellungIntervallRoh,
         mailZustellungLog: listRecentCronLog(db, 'mail-zustellung', LOG_LIMIT),
         getriggert: null,
@@ -159,12 +173,15 @@ export function createGeplanteJobsRouter({ db, config, mailer, csrfProtection = 
     setConfigValue(db, 'cron_kk_beleg_erinnerungen_minute', String(kkBelegErinnerungenMinuteNum));
     setConfigValue(db, 'cron_rapport_erinnerungen_intervall_minuten', String(rapportErinnerungenIntervallNum));
     setConfigValue(db, 'cron_mail_zustellung_intervall_minuten', String(mailZustellungIntervallNum));
+    setConfigValue(db, 'vertrag_erinnerungen_aktiv', vertragErinnerungenAktivBool ? '1' : '0');
+    setConfigValue(db, 'cron_vertrag_erinnerungen_stunde', String(vertragStundeNum));
+    setConfigValue(db, 'cron_vertrag_erinnerungen_minute', String(vertragMinuteNum));
     res.redirect('/admin/geplante-jobs?gespeichert=1');
   });
 
   // Manuelle/bedarfsweise Auslöser, die genau dieselben Job-Funktionen wiederverwenden wie der In-Process-Scheduler (services/cronJobs.js) — gleiches Verhalten, gleiche Protokollierung (cron_log/sync_log), nur durch einen Admin-Klick statt durch einen Timer ausgelöst.
   // Jeder Lauf ist vor der Weiterleitung schon gespeichert, der GET-Handler greift die eben angelegte Zeile also direkt als Rückmeldung wieder auf (kein eigener Flash-Mechanismus nötig).
-  // POST /admin/geplante-jobs/<job>/jetzt-ausfuehren – je Job (sync-personen, pool-erinnerungen, pdf-bereinigung, zeitstempel-nachholen, split-gruppen-nachholen, freigabe2-erinnerungen, rapport-erinnerungen, kk-beleg-erinnerungen, mail-zustellung).
+  // POST /admin/geplante-jobs/<job>/jetzt-ausfuehren – je Job (sync-personen, pool-erinnerungen, pdf-bereinigung, zeitstempel-nachholen, split-gruppen-nachholen, freigabe2-erinnerungen, rapport-erinnerungen, kk-beleg-erinnerungen, vertrag-erinnerungen, mail-zustellung).
   router.post('/sync-personen/jetzt-ausfuehren', csrfProtection, asyncHandler(async (req, res, next) => {
     try {
       await runSyncPersonenJob(db, config, mailer);
@@ -223,6 +240,15 @@ export function createGeplanteJobsRouter({ db, config, mailer, csrfProtection = 
     try {
       await runRapportErinnerungenJob(db, config, mailer);
       res.redirect('/admin/geplante-jobs?getriggert=rapport-erinnerungen');
+    } catch (err) {
+      next(err);
+    }
+  }));
+
+  router.post('/vertrag-erinnerungen/jetzt-ausfuehren', csrfProtection, asyncHandler(async (req, res, next) => {
+    try {
+      await runVertragErinnerungenJob(db, config, mailer);
+      res.redirect('/admin/geplante-jobs?getriggert=vertrag-erinnerungen');
     } catch (err) {
       next(err);
     }

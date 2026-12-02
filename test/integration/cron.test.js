@@ -744,3 +744,15 @@ test('POST /internal/cron/rapport-erinnerungen with the secret runs the job', as
   assert.equal(res.body.nachgeholt, 0);
   db.close();
 });
+
+test('POST /internal/cron/vertrag-erinnerungen: ohne Secret 401, mit Secret 200', async () => {
+  const db = openDatabase(':memory:');
+  const { seedDefaults } = await import('../../src/db/adminConfigRepo.js');
+  seedDefaults(db);
+  const app = createApp({ db, config: { ...testConfig(), publicBaseUrl: 'https://portal.example' }, mailer: stubMailer() });
+  assert.equal((await request(app).post('/internal/cron/vertrag-erinnerungen')).status, 401);
+  const res = await request(app).post('/internal/cron/vertrag-erinnerungen').set('X-Cron-Secret', 'cron-secret');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.status, 'erfolg');
+  db.close();
+});

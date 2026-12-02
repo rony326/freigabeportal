@@ -30,6 +30,7 @@ export const GRANTABLE_BERECHTIGUNGEN = [
   'module_verwalten',
   'dateiquarantaene_verwalten',
   'wartungsmodus_schalten',
+  'vertraege_verwalten',
 ];
 
 // Nur für Superadmin, fest gesetzt (Schutz vor Aussperren): nicht abschaltbar, nicht vergebbar.
@@ -61,13 +62,14 @@ export const BERECHTIGUNG_LABELS = {
   module_verwalten: 'Module verwalten',
   dateiquarantaene_verwalten: 'Datei-Quarantäne verwalten',
   wartungsmodus_schalten: 'Wartungsmodus schalten',
+  vertraege_verwalten: 'Verträge verwalten',
   gruppenrechte_verwalten: 'Gruppenrechte verwalten',
 };
 
 // Gruppierung für die Matrix, angelehnt an die Navigation des Admin-Bereichs.
 export const BERECHTIGUNG_BEREICHE = [
   { titel: 'Vorgänge', rechte: ['vorgaenge_einsehen', 'workflow_eingreifen', 'abgelehnt_verwalten', 'pool_zuweisen', 'auswertung_einsehen'] },
-  { titel: 'Stammdaten', rechte: ['konten_verwalten', 'kreditoren_verwalten', 'kreditkarten_verwalten', 'budgets_verwalten', 'personen_einsehen'] },
+  { titel: 'Stammdaten', rechte: ['konten_verwalten', 'kreditoren_verwalten', 'kreditkarten_verwalten', 'budgets_verwalten', 'vertraege_verwalten', 'personen_einsehen'] },
   { titel: 'Einstellungen', rechte: ['benachrichtigungen_verwalten', 'erscheinungsbild_verwalten', 'module_verwalten', 'zeitstempel_verwalten', 'ersteinrichtung_verwalten', 'gruppenrechte_verwalten'] },
   { titel: 'Betrieb', rechte: ['backup_verwalten', 'dateiquarantaene_verwalten', 'mails_einsehen', 'sync_einsehen', 'sync_verwalten', 'geplante_jobs_verwalten', 'audit_log_einsehen', 'betrieb_einsehen', 'testmodus_nutzen', 'wartungsmodus_schalten'] },
 ];
@@ -79,6 +81,7 @@ const NICHT_FUER_MANAGER = [
   'sync_verwalten', 'workflow_eingreifen', 'betrieb_einsehen',
   'benachrichtigungen_verwalten', 'erscheinungsbild_verwalten', 'ersteinrichtung_verwalten', 'zeitstempel_verwalten',
   'backup_verwalten', 'module_verwalten', 'dateiquarantaene_verwalten', 'wartungsmodus_schalten',
+  'vertraege_verwalten',
 ];
 
 // Startwerte der Migration = Verhalten vor der Einführung der Gruppenrechte.

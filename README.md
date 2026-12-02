@@ -205,6 +205,7 @@ und dürfen nicht `changeme` enthalten — die App verweigert sonst den Start
 | `TSA_TRUST_ANCHORS_FILE`, `TSA_TRUST_ANCHORS_SHA256`, `TSA_CRL_FILE`, `TSA_CRL_AUTO_UPDATE` | Vertrauensanker und Sperrlisten für den Zeitstempeldienst, siehe oben und [TSA-Vertrauensanker](docs/tsa-vertrauensanker.md) |
 | `TSA_PASSWORT` (optional) | Passwort des Zeitstempeldienstes. Hat Vorrang vor dem unter Admin → Zeitstempel gespeicherten Passwort (das im Klartext in der Datenbank und damit in jeder Sicherung läge); ist die Variable gesetzt, zeigt das Admin-Formular einen Hinweis und der Datenbankwert wird nicht benutzt. Ohne die Variable gilt weiter der Datenbankwert |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | aus den bereits vorhandenen Produktions-SMTP-Zugangsdaten |
+| `NEXTCLOUD_URL`, `NEXTCLOUD_USER`, `NEXTCLOUD_APP_PASSWORD`, `NEXTCLOUD_BASE_FOLDER` (optional) | Dokumentablage der Vertragsverwaltung in Nextcloud (technisches Konto mit App-Passwort, `https://`); ohne `NEXTCLOUD_URL` ist die Ablage aus. Das Portal-Backup enthält die Dateien nicht — siehe [Vertragsverwaltung](docs/vertraege.md#dokumente-in-nextcloud) |
 | `PDF_WORKER`, `PDF_WORKER_ANZAHL`, `PDF_WORKER_SPEICHER_MB`, `PDF_WORKER_ZEITLIMIT_FAKTOR` (optional) | PDF-Verarbeitung in Worker-Threads: `an`/`aus` (Standard `an`), Anzahl 1–4 (Standard 2), Speichergrenze je Worker in MB (Standard 250), Faktor auf die Zeitlimits (Standard 1). Siehe [Betrieb & Nutzung](docs/betrieb-und-nutzung.md#pdf-verarbeitung-in-worker-threads) |
 
 ### Vor dem ersten Login — Superadmin-Bootstrap
@@ -222,7 +223,7 @@ das erste Konto anzulegen oder später Einzelrechte zuzuweisen.
 ### Zeitgesteuerte Jobs — laufen im Node-Prozess selbst
 
 Kein externer Task Scheduler nötig: Solange der Node-Prozess läuft (Infomaniaks
-Node.js-Hosting hält ihn dauerhaft am Laufen), plant sich die App sechzehn
+Node.js-Hosting hält ihn dauerhaft am Laufen), plant sich die App siebzehn
 Hintergrund-Jobs selbst ein (`src/services/scheduler.js`, gestartet in `src/index.js`):
 
 | Job | Zeitplan | Zweck |
@@ -242,16 +243,17 @@ Hintergrund-Jobs selbst ein (`src/services/scheduler.js`, gestartet in `src/inde
 | `tsa-crl-aktualisierung` | täglich, Default 04:15 (Europe/Zürich), nur mit `TSA_CRL_AUTO_UPDATE=true` | erneuert die TSA-Sperrlisten (`TSA_CRL_FILE`) aus der validierten TSA-Kette; Alarm-Mail, wenn sie in weniger als 7 Tagen ablaufen |
 | `audit-export` | täglich, Default 03:15 (Europe/Zürich), nur bei aktivem Audit-Nachweis | erzeugt Audit-Pakete und holt RFC3161-Zeitstempel über deren Hash; Alarm-Mail bei Rückstand — siehe [docs/audit-externe-nachweise.md](docs/audit-externe-nachweise.md) |
 | `audit-pruefnummer` | täglich, Default 07:00 (Europe/Zürich), sendet nur am Versandtag | Prüfnummer-Mail an die Revision; Prüfseite `/audit-pruefen` (öffentlich) |
+| `vertrag-erinnerungen` | täglich, Default 06:00 (Europe/Zürich) | Kündigungsfrist-Erinnerung und Eskalation, automatische Verlängerung, Ablauf gekündigter Verträge, Bereinigung der Nextcloud-Dokumentablage — siehe [Vertragsverwaltung](docs/vertraege.md) |
 | `nutzungsdaten-bereinigung` | täglich, Default 03:45 (Europe/Zürich) | löscht Nutzungsdaten nach Frist (Seitenaufrufe 90 Tage, übrige 365 Tage) — siehe [docs/betrieb-und-nutzung.md](docs/betrieb-und-nutzung.md) |
 
-**Admin → Betrieb → Geplante Jobs** (`/admin/geplante-jobs`): Zeitplan von neun Jobs
+**Admin → Betrieb → Geplante Jobs** (`/admin/geplante-jobs`): Zeitplan von zehn Jobs
 einstellen (wirkt ab dem nächsten planmässigen Lauf, kein Neustart nötig),
 jeden davon manuell sofort auslösen, und den Verlauf der letzten Läufe
 (Erfolg/Fehler samt Details) einsehen — sowohl geplante als auch manuell
 ausgelöste Läufe landen im selben Verlauf. `datenbank-sicherung` wird unter
 **Admin → Betrieb → Datenbank-Backup**, `mail-digest` unter **Admin → Einstellungen →
 Benachrichtigungen** eingestellt; `sicherheitsalarme` nur über `admin_config`.
-Details zu allen sechzehn Jobs:
+Details zu allen siebzehn Jobs:
 [docs/geplante-jobs-und-benachrichtigungen.md](docs/geplante-jobs-und-benachrichtigungen.md).
 
 **Verpasste Termine werden nicht nachgeholt:** Nach einem Neustart plant der

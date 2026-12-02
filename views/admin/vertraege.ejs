@@ -1,0 +1,118 @@
+<%- include('../_seite_anfang', { titel: 'Verträge' }) %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Verträge</h1>
+    </div>
+    <% if (meldung) { %><div class="alert alert-success"><%= meldung %></div><% } %>
+    <%- include('../_fehler_liste', { errors }) %>
+    <p class="text-muted">Kategorien für die Vertragsübersicht und die Vorlaufzeiten der Erinnerungen. Die Verträge selbst pflegst du unter <a href="/vertraege">Verträge</a>; Zeitpunkt und Schalter des täglichen Jobs unter <a href="/admin/geplante-jobs">Geplante Jobs</a>.</p>
+
+    <h2 class="h5 mt-4">Erinnerung und Eskalation</h2>
+    <form method="post" action="/admin/vertraege/einstellungen" class="row g-2 align-items-end mb-2" style="max-width: 720px">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="col-sm-5">
+        <label class="form-label" for="erinnerung_vorlauf_tage">Erinnerung an die verantwortliche Person (Tage vor der Frist)</label>
+        <input type="number" min="1" max="365" class="form-control" id="erinnerung_vorlauf_tage" name="erinnerung_vorlauf_tage" value="<%= erinnerungVorlaufTage %>" required>
+      </div>
+      <div class="col-sm-5">
+        <label class="form-label" for="eskalation_vorlauf_tage">Eskalation an «Verträge verwalten» (Tage vor der Frist)</label>
+        <input type="number" min="1" max="365" class="form-control" id="eskalation_vorlauf_tage" name="eskalation_vorlauf_tage" value="<%= eskalationVorlaufTage %>" required>
+      </div>
+      <div class="col-sm-2"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+    <p class="text-muted small">Frist = nächster Verlängerungstermin minus Kündigungsfrist. Pro Verlängerungszyklus gibt es höchstens eine Erinnerung und eine Eskalation.</p>
+
+    <h2 class="h5 mt-4">Kategorien</h2>
+    <div style="max-width: 720px"><div class="table-responsive">
+      <table class="table align-middle">
+        <thead><tr><th>Name</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% kategorien.forEach((k) => { %>
+            <tr>
+              <td><%= k.name %></td>
+              <td><%= k.aktiv ? 'aktiv' : 'deaktiviert' %></td>
+              <td class="text-end">
+                <form method="post" action="/admin/vertraege/kategorien/<%= k.id %>/aktiv" class="d-inline">
+                  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                  <input type="hidden" name="aktiv" value="<%= k.aktiv ? '0' : '1' %>">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm"><%= k.aktiv ? 'Deaktivieren' : 'Aktivieren' %></button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div></div>
+    <form method="post" action="/admin/vertraege/kategorien" class="row g-2 align-items-end" style="max-width: 720px">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="col-sm-8">
+        <label class="form-label" for="name">Neue Kategorie</label>
+        <input class="form-control" id="name" name="name" maxlength="100" value="<%= neueKategorie %>" required>
+      </div>
+      <div class="col-sm-4"><button type="submit" class="btn btn-outline-primary">Hinzufügen</button></div>
+    </form>
+
+    <h2 class="h5 mt-4">Dokumentablage (Nextcloud)</h2>
+    <% if (!dokumentablage) { %>
+      <p class="text-muted">Nicht eingerichtet. Siehe docs/vertraege.md (Umgebungsvariablen NEXTCLOUD_*).</p>
+    <% } else { %>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <form method="post" action="/admin/vertraege/nextcloud-test">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Verbindung testen</button>
+        </form>
+        <form method="post" action="/admin/vertraege/bereinigung">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Jetzt bereinigen</button>
+        </form>
+      </div>
+    <% } %>
+    <h2 class="h5 mt-3">Offene Bereinigungen</h2>
+    <% if (offeneBereinigungen.length === 0) { %>
+      <p class="text-muted">Keine.</p>
+    <% } else { %>
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead><tr><th>Vertrag</th><th>Datei</th><th>Status</th><th>Seit</th></tr></thead>
+          <tbody>
+            <% offeneBereinigungen.forEach((d) => { %>
+              <tr>
+                <td><a href="/vertraege/<%= d.vertrag_id %>"><%= d.anbieter %></a></td>
+                <td><%= d.dateiname %></td>
+                <td><%= d.status === 'loeschung_offen' ? 'Löschung offen' : 'Upload nicht abgeschlossen' %></td>
+                <td><%- include('../_vertrag_datum', { d: d.erstellt_am }) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+
+    <h2 class="h5 mt-4">Snipe-IT (optional)</h2>
+    <p class="text-muted">Software-Abos lassen sich mit einer Lizenz in Snipe-IT verknüpfen. Das Portal überträgt nur Name, Lizenzanzahl, Lizenznehmer-E-Mail, Anbieter und Lizenzablauf; Kosten, Fristen und Zuweisungen bleiben unberührt.</p>
+    <form method="post" action="/admin/vertraege/snipeit" class="row g-2 align-items-end mb-2" style="max-width: 720px" autocomplete="off">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="col-12 form-check ms-2">
+        <input class="form-check-input" type="checkbox" id="snipeit_aktiv" name="aktiv" value="1" <%= snipeit.aktiv ? 'checked' : '' %>>
+        <label class="form-check-label" for="snipeit_aktiv">Snipe-IT-Anbindung einschalten</label>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="snipeit_url">Adresse</label>
+        <input type="url" class="form-control" id="snipeit_url" name="url" placeholder="https://assets.example.org" value="<%= snipeit.url %>">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="snipeit_kategorie_id">Lizenzkategorie (Nummer in Snipe-IT)</label>
+        <input class="form-control" id="snipeit_kategorie_id" name="kategorie_id" inputmode="numeric" value="<%= snipeit.kategorieId %>">
+      </div>
+      <div class="col-sm-8">
+        <label class="form-label" for="snipeit_token">API-Token <span class="text-muted">(<%= snipeit.tokenGesetzt ? 'Token gesetzt; leer lassen = unverändert' : 'Token nicht gesetzt' %>)</span></label>
+        <input type="password" class="form-control" id="snipeit_token" name="token" autocomplete="new-password" value="">
+      </div>
+      <div class="col-sm-4"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+    <% if (snipeit.aktiv) { %>
+      <form method="post" action="/admin/vertraege/snipeit-test">
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Verbindung testen</button>
+      </form>
+    <% } %>
+<%- include('../_seite_ende') %>

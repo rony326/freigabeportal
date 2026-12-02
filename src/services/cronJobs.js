@@ -3,7 +3,7 @@
 // "Jetzt ausführen" – von routes/cron.js bzw. routes/admin/geplanteJobs.js aufgerufen. Jeder Lauf wird in `cron_log` protokolliert (db/cronLogRepo.js)
 // und als Audit-Ereignis 'hintergrundlauf' geklammert (auditedJob). Mailjobs reihen zuerst dauerhaft ein und stellen danach zu (mailZustellung.js).
 //   sync-personen · pool-erinnerungen · freigabe2-erinnerungen · rapport-erinnerungen · pdf-bereinigung · zeitstempel-nachholen ·
-//   split-gruppen-nachholen · datenbank-sicherung · mail-digest · mail-zustellung · kk-beleg-erinnerungen
+//   split-gruppen-nachholen · datenbank-sicherung · mail-digest · mail-zustellung · kk-beleg-erinnerungen · vertrag-erinnerungen
 // (Die übrigen Jobs des Schedulers – TSA-Sperrlisten, Audit-Export/-Prüfnummer, Nutzungsdaten, Sicherheitsalarme – stehen in eigenen Dateien.)
 
 import { existsSync, unlinkSync, readdirSync, statSync, readFileSync, mkdirSync } from 'node:fs';
@@ -69,6 +69,11 @@ import { logCronLauf, startCronLauf, finishCronLauf, hasRecentRunningCronLauf } 
 import { setZeitstempelMitNachweis } from './zeitstempel.js';
 import { speichereTsaNachweis } from './tsaNachweis.js';
 import { pruefeUndFinalisiereSplitGruppe } from './splitGruppenExport.js';
+import { listFaelligeFuerJob } from '../db/vertraegeRepo.js';
+import { personenMitVerwaltungsrecht } from './vertraegeZugriff.js';
+import { fristDatum as berechneFristDatum, ruecktTermin, zuerichHeute } from './vertraege.js';
+import { bereinigeDokumente } from './vertragDokumente.js';
+import { createNextcloudClient } from './nextcloudClient.js';
 
 // Ab diesem Alter dürfen liegengebliebene temporäre Dateien von pdf-bereinigung gelöscht werden.
 const TMP_MAX_ALTER_MS = 60 * 60 * 1000; // 1 Stunde
@@ -883,6 +888,116 @@ async function runKkBelegErinnerungenJobInternal(db, config, mailer) {
     return { status: abschluss.status, belege: plan.belege, abrechnungen: plan.abrechnungen, mails: bilanz, ...(abschluss.error ? { error: abschluss.error } : {}) };
   } catch (err) {
     logCronLauf(db, { job: 'kk-beleg-erinnerungen', gestartetAm, beendetAm: new Date().toISOString(), status: 'fehler', details: err.message });
+    return { status: 'fehler', error: err.message };
+  }
+}
+
+// Vertragsverwaltung (docs/vertraege.md): täglich Erinnerung an die verantwortliche Person, Eskalation an alle mit
+// «Verträge verwalten», automatische Verlängerung und Ablauf gekündigter Verträge. `jetzt` ist für Tests injizierbar.
+export const runVertragErinnerungenJob = auditedJob('vertrag-erinnerungen', runVertragErinnerungenJobInternal);
+
+// Tage zwischen zwei ISO-Daten (b - a).
+function tageZwischen(a, b) {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+}
+
+function datumCh(iso) {
+  const [j, m, t] = iso.split('-');
+  return `${t}.${m}.${j}`;
+}
+
+// Danach räumt er die Vertragsdokumente in Nextcloud auf (abgebrochene Uploads, offene Löschungen); ein Nextcloud-Fehler
+// ändert den Jobstatus nicht, steht aber in den Details.
+async function runVertragErinnerungenJobInternal(db, config, mailer, jetzt = new Date(), { nextcloudClient } = {}) {
+  if (getConfigValue(db, 'vertrag_erinnerungen_aktiv') !== '1') return { status: 'uebersprungen' };
+  const gestartetAm = new Date().toISOString();
+  try {
+    const heute = zuerichHeute(jetzt);
+    const erinnerungVorlauf = tageAusConfig(db, 'vertrag_erinnerung_vorlauf_tage', 30);
+    const eskalationVorlauf = tageAusConfig(db, 'vertrag_eskalation_vorlauf_tage', 7);
+    const zeitstempel = jetzt.toISOString();
+
+    // Auswahl, Statuswechsel, Einreihen und Marker in einer Transaktion (siehe planeInTransaktion): ein paralleler
+    // Lauf sieht die gesetzten Marker und reiht nichts doppelt ein.
+    const plan = planeInTransaktion(db, () => {
+      const eintraege = [];
+      const zaehler = { erinnerungen: 0, eskalationen: 0, verlaengert: 0, ausgelaufen: 0 };
+      let verwaltung = null;
+      const holeVerwaltung = () => (verwaltung ??= personenMitVerwaltungsrecht(db, config).filter((p) => p.email));
+      const setzeStatus = db.prepare("UPDATE vertraege SET status = 'ausgelaufen', aktualisiert_am = ? WHERE id = ? AND status = 'gekuendigt'");
+      const verlaengere = db.prepare(`UPDATE vertraege SET naechster_verlaengerungstermin = ?, erinnerung_gesendet_am = NULL,
+        eskalation_gesendet_am = NULL, aktualisiert_am = ? WHERE id = ? AND status = 'aktiv'`);
+      const markiereErinnerung = db.prepare('UPDATE vertraege SET erinnerung_gesendet_am = ? WHERE id = ? AND erinnerung_gesendet_am IS NULL');
+      const markiereEskalation = db.prepare('UPDATE vertraege SET eskalation_gesendet_am = ? WHERE id = ? AND eskalation_gesendet_am IS NULL');
+
+      for (const v of listFaelligeFuerJob(db)) {
+        if (v.status === 'gekuendigt') {
+          // Gekündigt: läuft bis einschliesslich Termin, danach Endzustand. Keine Erinnerungen.
+          if (v.naechster_verlaengerungstermin < heute && setzeStatus.run(zeitstempel, v.id).changes) zaehler.ausgelaufen += 1;
+          continue;
+        }
+        // Aktiv: zuerst einen vergangenen Termin vorrücken (auch über mehrere Zyklen, falls der Job nicht lief) und den
+        // neuen Zyklus mit leeren Markern beginnen; danach gelten Erinnerung/Eskalation für den aktuellen Zyklus.
+        let termin = v.naechster_verlaengerungstermin;
+        let erinnert = v.erinnerung_gesendet_am;
+        let eskaliert = v.eskalation_gesendet_am;
+        if (termin < heute) {
+          const anker = Number(v.vertragsbeginn.slice(8, 10));
+          termin = ruecktTermin(termin, v.verlaengerungsintervall_monate, heute, anker);
+          verlaengere.run(termin, zeitstempel, v.id);
+          erinnert = null;
+          eskaliert = null;
+          zaehler.verlaengert += 1;
+        }
+        const frist = berechneFristDatum(termin, v.kuendigungsfrist_tage);
+        const tageBisFrist = tageZwischen(heute, frist);
+        const link = `${config.publicBaseUrl}/vertraege/${v.id}`;
+        const basis = { anbieter: v.anbieter, kategorie: v.kategorie_name, fristDatum: datumCh(frist), link };
+
+        if (!erinnert && tageBisFrist <= erinnerungVorlauf) {
+          // Eigentümer inaktiv oder ohne E-Mail: Erinnerung geht an die Verwaltung statt ins Leere.
+          const empfaenger = v.eigentuemer_aktiv && v.eigentuemer_email
+            ? [{ email: v.eigentuemer_email, name: v.eigentuemer_name }]
+            : holeVerwaltung().map((p) => ({ email: p.email, name: `${p.vorname} ${p.nachname}` }));
+          for (const e of empfaenger) {
+            eintraege.push(reiheBenachrichtigungEin(db, { to: e.email, typ: 'vertrag-erinnerung', jobId: null, variablen: { ...basis, empfaengerName: e.name } }));
+          }
+          markiereErinnerung.run(zeitstempel, v.id);
+          zaehler.erinnerungen += 1;
+        }
+        if (!eskaliert && tageBisFrist <= eskalationVorlauf) {
+          for (const p of holeVerwaltung()) {
+            eintraege.push(reiheBenachrichtigungEin(db, {
+              to: p.email, typ: 'vertrag-eskalation', jobId: null,
+              variablen: { ...basis, empfaengerName: `${p.vorname} ${p.nachname}`, eigentuemerName: v.eigentuemer_name ?? '(unbekannt)' },
+            }));
+          }
+          markiereEskalation.run(zeitstempel, v.id);
+          zaehler.eskalationen += 1;
+        }
+      }
+      return { eintraege, ...zaehler };
+    });
+
+    const bilanz = await stelleEintraegeZu(db, mailer, plan.eintraege);
+    let fachlich = `Erinnerungen: ${plan.erinnerungen}, Eskalationen: ${plan.eskalationen}, verlängert: ${plan.verlaengert}, ausgelaufen: ${plan.ausgelaufen}`;
+    const client = nextcloudClient !== undefined ? nextcloudClient : (config.nextcloud ? createNextcloudClient(config.nextcloud) : null);
+    if (client) {
+      try {
+        const b = await bereinigeDokumente(db, client);
+        fachlich += `; Dokumente: bereinigt ${b.bereinigt}, offen ${b.offen}${b.fehler ? `, Nextcloud-Fehler: ${b.fehler}` : ''}`;
+      } catch (err) {
+        fachlich += `; Dokumente: Bereinigung fehlgeschlagen (${err.code || 'unbekannt'})`;
+      }
+    }
+    const abschluss = abschlussMitBilanz(fachlich, bilanz);
+    logCronLauf(db, { job: 'vertrag-erinnerungen', gestartetAm, beendetAm: new Date().toISOString(), status: abschluss.status, details: abschluss.details });
+    return {
+      status: abschluss.status, erinnerungen: plan.erinnerungen, eskalationen: plan.eskalationen, verlaengert: plan.verlaengert,
+      ausgelaufen: plan.ausgelaufen, mails: bilanz, ...(abschluss.error ? { error: abschluss.error } : {}),
+    };
+  } catch (err) {
+    logCronLauf(db, { job: 'vertrag-erinnerungen', gestartetAm, beendetAm: new Date().toISOString(), status: 'fehler', details: err.message });
     return { status: 'fehler', error: err.message };
   }
 }

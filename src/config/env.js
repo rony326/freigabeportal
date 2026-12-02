@@ -77,6 +77,23 @@ function loadPdfWorkerConfig(env) {
   };
 }
 
+// Nextcloud-Dokumentablage der Vertragsverwaltung (docs/vertraege.md). Ohne NEXTCLOUD_URL ist sie aus (null).
+// Mit URL: https Pflicht, Benutzer und App-Passwort Pflicht (App-Passwörter sind kürzer als 32 Zeichen, daher keine
+// Längenprüfung). Der Basisordner ist ein relativer Pfad ohne «..».
+function loadNextcloudConfig(env) {
+  if (!env.NEXTCLOUD_URL) return null;
+  if (!/^https:\/\/[^/\s]+/i.test(env.NEXTCLOUD_URL)) throw new Error('Umgebungsvariable NEXTCLOUD_URL muss mit https:// beginnen.');
+  if (!env.NEXTCLOUD_USER) throw new Error('Fehlende Umgebungsvariable: NEXTCLOUD_USER (nötig, sobald NEXTCLOUD_URL gesetzt ist)');
+  if (!env.NEXTCLOUD_APP_PASSWORD) throw new Error('Fehlende Umgebungsvariable: NEXTCLOUD_APP_PASSWORD (nötig, sobald NEXTCLOUD_URL gesetzt ist)');
+  const baseFolder = env.NEXTCLOUD_BASE_FOLDER || 'Vertraege';
+  const segmente = baseFolder.split('/');
+  if (baseFolder.includes('\\') || segmente.some((s) => s === '' || s === '.' || s === '..')) {
+    throw new Error('Umgebungsvariable NEXTCLOUD_BASE_FOLDER muss ein relativer Ordnerpfad ohne «..» sein.');
+  }
+  return { url: env.NEXTCLOUD_URL.replace(/\/+$/, ''), user: env.NEXTCLOUD_USER, appPassword: env.NEXTCLOUD_APP_PASSWORD, baseFolder };
+}
+
+
 // Vollständige Laufzeitkonfiguration für den Server. Wirft bei fehlenden/ungültigen Werten.
 // Gegenseitige Abhängigkeiten, die hier geprüft werden:
 //   - TSA-Vertrauensanker-Datei und ihr SHA-256 müssen zusammen gesetzt sein
@@ -123,6 +140,7 @@ export function loadConfig(env = process.env) {
     tsaTrustAnchorsFile: env.TSA_TRUST_ANCHORS_FILE || null,
     tsaTrustAnchorsSha256: env.TSA_TRUST_ANCHORS_SHA256 || null,
     pdfWorker: loadPdfWorkerConfig(env),
+    nextcloud: loadNextcloudConfig(env),
     smtp: {
       host: env.SMTP_HOST,
       port: Number(env.SMTP_PORT) || 587,

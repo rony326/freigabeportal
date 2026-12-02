@@ -30,6 +30,8 @@ export const TYP_ZU_KEY_INFIX = {
   'rapport-eskalation': 'rapport_eskalation',
   'iban-aenderung': 'iban_aenderung',
   'spesen-bestaetigung': 'spesen_bestaetigung',
+  'vertrag-erinnerung': 'vertrag_erinnerung',
+  'vertrag-eskalation': 'vertrag_eskalation',
 };
 
 // Ersetzt jedes `%name%` durch den Wert aus `variablen`; unbekannte Platzhalter bleiben unverändert stehen.

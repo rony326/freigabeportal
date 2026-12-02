@@ -184,6 +184,7 @@ Bereiche, Startwerte). Vergebbar sind:
   `benachrichtigungen_verwalten`, `erscheinungsbild_verwalten`, `ersteinrichtung_verwalten`,
   `zeitstempel_verwalten`, `backup_verwalten`, `module_verwalten`, `dateiquarantaene_verwalten`
 - `wartungsmodus_schalten`: Wartungsmodus ein-/ausschalten
+- `vertraege_verwalten`: alle Verträge sehen und pflegen, Admin → Verträge, Snipe-IT-Aktionen — Startwert nur Superadmin, nicht im Manager-Bündel; siehe [Vertragsverwaltung](#vertragsverwaltung)
 
 Für «Zurück in den Pool» bei abgelehnten Rechnungen (`/admin/abgelehnt/:id/pool`) genügt `abgelehnt_verwalten`;
 `workflow_eingreifen` ist dafür nicht nötig.
@@ -280,6 +281,20 @@ eigene Prüfung (`src/services/kkRechte.js`).
 | Freigabe der Teil-Jobs | unverändert Freigeber 1/2 des jeweiligen Kontos (Vier-Augen-Prinzip) |
 
 Details: [kreditkarten-belege.md](kreditkarten-belege.md#rechte).
+
+## Vertragsverwaltung
+
+Eigene Prüfung in `src/services/vertraegeZugriff.js`, unabhängig von der Job-Autorisierung:
+
+| Aktion | Berechtigt |
+|---|---|
+| Alle Verträge sehen, anlegen, alle Felder bearbeiten, Eigentümer wechseln, löschen | `vertraege_verwalten` (Superadmin erhält es bei jedem Start) |
+| Eigene Verträge sehen; Beschreibung, Kosten, Abo-Angaben, Zahlungsweg, Kostenstelle, Nutzungsende bearbeiten | verantwortliche Person (`eigentuemer_person_id`) |
+| Kündigung erfassen, Dokumente hoch-/herunterladen und löschen | verantwortliche Person oder `vertraege_verwalten` |
+| Geänderte Dokumentfassung übernehmen, Datei neu zuordnen, Snipe-IT verknüpfen/anlegen/übertragen, Admin → Verträge | nur `vertraege_verwalten` |
+
+Fremder Vertrag → 403, unbekannte ID → 404; der Zugriff wird vor jedem Nextcloud- bzw. Snipe-IT-Aufruf (beim Upload
+vor dem Einlesen der Datei) geprüft. Details: [vertraege.md](vertraege.md).
 
 ## Ferienmodus — additive Abwesenheits-Stellvertretung
 

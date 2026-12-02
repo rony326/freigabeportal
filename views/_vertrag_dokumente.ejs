@@ -1,0 +1,67 @@
+<%# Dokumente eines Vertrags (routes/vertraege.js). Erwartet vertrag, dokumente, dokumentablage, darfVerwalten.
+    Die Liste kommt aus der Datenbank; geprüft wird erst beim Öffnen (Prüfsumme). Pfade und Zugangsdaten erscheinen nie. %>
+<h2 class="h5 mt-4">Dokumente</h2>
+<% if (!dokumentablage) { %>
+  <p class="text-muted">Dokumentablage nicht eingerichtet.</p>
+<% } %>
+<% if (dokumente.length > 0) { %>
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th>Datei</th><th>Hochgeladen</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        <% dokumente.forEach((d) => { %>
+          <tr>
+            <td><% if (d.status === 'aktiv' && dokumentablage) { %><a href="/vertraege/<%= vertrag.id %>/dokumente/<%= d.id %>" target="_blank" rel="noopener"><%= d.dateiname %></a><% } else { %><%= d.dateiname %><% } %>
+              <div class="text-muted small"><%= Math.max(1, Math.round(d.groesse_bytes / 1024)) %> KB</div></td>
+            <td><%- include('_vertrag_datum', { d: d.hochgeladen_am }) %></td>
+            <td>
+              <% if (d.status === 'loeschung_offen') { %><span class="badge text-bg-warning">Löschung offen</span>
+              <% } else if (d.pruefung_hinweis) { %><span class="badge text-bg-danger">Prüfhinweis</span> <span class="small"><%= d.pruefung_hinweis %></span> <span class="small text-muted">(Prüfsumme weicht ab oder Datei fehlt)</span>
+              <% } else { %><span class="badge text-bg-success">aktiv</span><% } %>
+            </td>
+            <td class="text-end">
+              <% if (dokumentablage) { %>
+                <form method="post" action="/vertraege/<%= vertrag.id %>/dokumente/<%= d.id %>/loeschen" class="d-inline" data-bestaetigen="Das Dokument wird in Nextcloud gelöscht." data-bestaetigen-knopf="Löschen" data-bestaetigen-gefahr>
+                  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><%= d.status === 'loeschung_offen' ? 'Löschen erneut versuchen' : 'Löschen' %></button>
+                </form>
+              <% } %>
+            </td>
+          </tr>
+          <% if (darfVerwalten && dokumentablage && d.status === 'aktiv' && d.pruefung_hinweis) { %>
+            <tr>
+              <td colspan="4">
+                <div class="d-flex flex-wrap gap-2 align-items-end">
+                  <form method="post" action="/vertraege/<%= vertrag.id %>/dokumente/<%= d.id %>/uebernehmen" data-bestaetigen="Die aktuelle Datei in Nextcloud wird als neues Original übernommen (Audit-Log hält alt und neu fest)." data-bestaetigen-knopf="Übernehmen">
+                    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Geänderte Fassung übernehmen</button>
+                  </form>
+                  <form method="post" action="/vertraege/<%= vertrag.id %>/dokumente/<%= d.id %>/neu-zuordnen" class="d-flex gap-2 align-items-end">
+                    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                    <div>
+                      <label class="form-label small mb-1" for="pfad-<%= d.id %>">Neuer Pfad im Vertragsordner</label>
+                      <input class="form-control form-control-sm" id="pfad-<%= d.id %>" name="pfad" placeholder="Ordner/Datei.pdf" required>
+                    </div>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">Neu zuordnen</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% } %>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } else if (dokumentablage) { %>
+  <p class="text-muted">Noch keine Dokumente.</p>
+<% } %>
+<% if (dokumentablage) { %>
+  <form method="post" action="/vertraege/<%= vertrag.id %>/dokumente" enctype="multipart/form-data" class="row g-2 align-items-end" style="max-width: 720px">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+    <div class="col-sm-8">
+      <label class="form-label" for="datei">Dokument hinzufügen <span class="text-muted">(PDF, JPG oder PNG, höchstens 20 MB)</span></label>
+      <input type="file" class="form-control" id="datei" name="datei" accept="application/pdf,image/png,image/jpeg" required>
+    </div>
+    <div class="col-sm-4"><button type="submit" class="btn btn-outline-primary">Hochladen</button></div>
+  </form>
+<% } %>

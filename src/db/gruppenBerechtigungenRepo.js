@@ -50,3 +50,10 @@ export function seedGruppenBerechtigungen(db) {
   if (db.prepare('SELECT 1 FROM gruppen_berechtigungen LIMIT 1').get()) return;
   for (const gruppe of GRUPPEN) setGruppenBerechtigungen(db, gruppe, startwerteFuerGruppe(gruppe));
 }
+
+// Nachträglich eingeführtes Recht für bestehende Installationen: seedGruppenBerechtigungen läuft nur auf
+// einer leeren Tabelle, ein neues Recht würde bestehenden Superadmins sonst fehlen. Idempotent; entzieht
+// Admin → Gruppenrechte das Recht später wieder, kommt es beim nächsten Start zurück (Superadmin = alles).
+export function ergaenzeSuperadminRecht(db, recht) {
+  db.prepare("INSERT OR IGNORE INTO gruppen_berechtigungen (gruppe, berechtigung) VALUES ('superadmin', ?)").run(recht);
+}

@@ -93,6 +93,11 @@ export const SEITEN = [
   { name: 'Admin Wartungsmodus', view: 'admin/wartungsmodus', pfad: '/admin/wartungsmodus' },
   { name: 'Admin Budgets', view: 'admin/budgets', pfad: '/admin/budgets' },
   { name: 'Auswertung', view: 'auswertung', pfad: '/auswertung' },
+  { name: 'Verträge', view: 'vertraege', pfad: '/vertraege' },
+  { name: 'Vertrag', view: 'vertrag', pfad: '/vertraege/{vertrag}' },
+  { name: 'Vertrag neu', view: 'vertrag-formular', pfad: '/vertraege/neu' },
+  { name: 'Vertrag bearbeiten (Eigentümerin)', view: 'vertrag-formular', pfad: '/vertraege/{vertrag}/bearbeiten', als: 'test-1' },
+  { name: 'Admin Verträge', view: 'admin/vertraege', pfad: '/admin/vertraege' },
   // Kompakte Erfolgsmeldung "Gespeichert." mit ✕ neben dem Speichern-Knopf (Prüfung schliessen).
   { name: 'Admin Module gespeichert', view: 'admin/module-form', pfad: '/admin/module?gespeichert=1' },
   { name: 'Admin Benachrichtigungen Zusammenfassung', view: 'admin/benachrichtigungen', pfad: '/admin/benachrichtigungen/zusammenfassung' },

@@ -1,0 +1,72 @@
+<%- include('_seite_anfang', { titel: `Vertrag ${vertrag.anbieter}` }) %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel"><%= vertrag.anbieter %><% if (vertrag.produkt) { %> <span class="text-muted">· <%= vertrag.produkt %></span><% } %></h1>
+      <div class="seitenkopf-aktionen"><a href="/vertraege/<%= vertrag.id %>/bearbeiten" class="btn btn-outline-primary btn-sm">Bearbeiten</a></div>
+    </div>
+    <p><a href="/vertraege">← Alle Verträge</a></p>
+    <% if (gespeichert) { %><div class="alert alert-success">Gespeichert.</div><% } %>
+    <% if (gekuendigt) { %><div class="alert alert-success">Die Kündigung ist erfasst. Bitte kündige den Vertrag auch beim Anbieter.</div><% } %>
+    <% if (locals.meldung) { %><div class="alert alert-success"><%= meldung %></div><% } %>
+    <%- include('_fehler_liste', { errors: locals.errors || [] }) %>
+
+    <% if (vertrag.status === 'gekuendigt') { %>
+      <div class="alert alert-warning">Gekündigt, läuft aus am <%- include('_vertrag_datum', { d: vertrag.naechster_verlaengerungstermin }) %>.
+        Erfasst am <%- include('_vertrag_datum', { d: vertrag.gekuendigt_am }) %><% if (gekuendigtVon) { %> von <%= gekuendigtVon.vorname %> <%= gekuendigtVon.nachname %><% } %>.</div>
+    <% } else if (vertrag.status === 'ausgelaufen') { %>
+      <div class="alert alert-secondary">Ausgelaufen am <%- include('_vertrag_datum', { d: vertrag.naechster_verlaengerungstermin }) %>.</div>
+    <% } %>
+
+    <div class="row g-4" style="max-width: 960px">
+      <div class="col-md-6">
+        <h2 class="h5">Fristen</h2>
+        <dl class="row mb-0">
+          <dt class="col-6">Status</dt><dd class="col-6"><%= STATUS_TEXT[vertrag.status] %></dd>
+          <% if (vertrag.status === 'aktiv') { %>
+            <dt class="col-6">Kündigen bis</dt><dd class="col-6 fw-semibold"><%- include('_vertrag_datum', { d: vertrag.frist_datum }) %></dd>
+          <% } %>
+          <dt class="col-6">Nächste Verlängerung</dt><dd class="col-6"><%- include('_vertrag_datum', { d: vertrag.naechster_verlaengerungstermin }) %></dd>
+          <dt class="col-6">Verlängerung</dt><dd class="col-6">alle <%= vertrag.verlaengerungsintervall_monate %> Monate, <%= vertrag.automatische_verlaengerung ? 'automatisch' : 'manuell' %></dd>
+          <dt class="col-6">Kündigungsfrist</dt><dd class="col-6"><%= vertrag.kuendigungsfrist_tage %> Tage</dd>
+          <dt class="col-6">Vertragsbeginn</dt><dd class="col-6"><%- include('_vertrag_datum', { d: vertrag.vertragsbeginn }) %></dd>
+          <dt class="col-6">Nutzungsende</dt><dd class="col-6"><%- include('_vertrag_datum', { d: vertrag.nutzungsende }) %></dd>
+        </dl>
+      </div>
+      <div class="col-md-6">
+        <h2 class="h5">Angaben</h2>
+        <dl class="row mb-0">
+          <dt class="col-6">Kategorie</dt><dd class="col-6"><%= vertrag.kategorie_name %></dd>
+          <dt class="col-6">Vertragsart</dt><dd class="col-6"><%= VERTRAGSARTEN[vertrag.vertragsart] %></dd>
+          <dt class="col-6">Verantwortlich</dt><dd class="col-6"><%= vertrag.eigentuemer_name || '–' %><%= vertrag.eigentuemer_aktiv === 0 ? ' (inaktiv)' : '' %></dd>
+          <dt class="col-6">Kosten</dt><dd class="col-6"><%= vertrag.kosten_betrag ? `CHF ${vertrag.kosten_betrag}` : '–' %> <%= vertrag.kosten_intervall ? KOSTEN_INTERVALLE[vertrag.kosten_intervall] : '' %></dd>
+          <dt class="col-6">Zahlungsweg</dt><dd class="col-6"><%= vertrag.zahlungsweg ? ZAHLUNGSWEGE[vertrag.zahlungsweg] : '–' %><% if (karte) { %> (<%= karte.bezeichnung %>)<% } %></dd>
+          <dt class="col-6">Kostenstelle</dt><dd class="col-6"><%= vertrag.kostenstelle || '–' %></dd>
+          <% if (vertrag.lizenzplaetze) { %><dt class="col-6">Lizenzplätze</dt><dd class="col-6"><%= vertrag.lizenzplaetze %></dd><% } %>
+          <% if (vertrag.konto_email) { %><dt class="col-6">Konto-E-Mail</dt><dd class="col-6"><%= vertrag.konto_email %></dd><% } %>
+          <% if (vertrag.verwaltungslink) { %><dt class="col-6">Verwaltung beim Anbieter</dt><dd class="col-6"><a href="<%= vertrag.verwaltungslink %>" target="_blank" rel="noopener noreferrer">öffnen</a></dd><% } %>
+          <% if (vertrag.passwortmanager_ref) { %><dt class="col-6">Passwortmanager</dt><dd class="col-6"><%= vertrag.passwortmanager_ref %></dd><% } %>
+          <% if (vertrag.lizenz_ablauf) { %><dt class="col-6">Lizenzablauf</dt><dd class="col-6"><%- include('_vertrag_datum', { d: vertrag.lizenz_ablauf }) %></dd><% } %>
+        </dl>
+      </div>
+      <% if (vertrag.beschreibung) { %>
+        <div class="col-12"><h2 class="h5">Beschreibung</h2><p style="white-space: pre-line"><%= vertrag.beschreibung %></p></div>
+      <% } %>
+    </div>
+
+    <%- include('_vertrag_dokumente') %>
+    <% if (snipeit) { %><%- include('_vertrag_snipeit') %><% } %>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <% if (vertrag.status === 'aktiv') { %>
+        <form method="post" action="/vertraege/<%= vertrag.id %>/kuendigen" data-bestaetigen="Die Kündigung wird im Portal erfasst: es gibt keine Erinnerungen mehr, und der Vertrag läuft am Verlängerungstermin aus. Die Kündigung beim Anbieter musst du selbst einreichen." data-bestaetigen-knopf="Kündigung erfassen">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <button type="submit" class="btn btn-outline-warning">Kündigung erfassen</button>
+        </form>
+      <% } %>
+      <% if (darfVerwalten) { %>
+        <form method="post" action="/vertraege/<%= vertrag.id %>/loeschen" data-bestaetigen="Der Vertrag wird endgültig gelöscht (nur für Fehlerfassungen). Der letzte Stand bleibt im Audit-Log." data-bestaetigen-knopf="Löschen" data-bestaetigen-gefahr>
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <button type="submit" class="btn btn-outline-danger">Vertrag löschen</button>
+        </form>
+      <% } %>
+    </div>
+<%- include('_seite_ende') %>

@@ -22,6 +22,7 @@ import { createKkBeleg } from '../../src/db/kkBelegeRepo.js';
 import { createJob, markiereJobAlsKkAbrechnung } from '../../src/db/jobsRepo.js';
 import { setBerechtigungenForPerson } from '../../src/db/personBerechtigungenRepo.js';
 import { markiereAlsRapport } from '../../src/db/rapporteRepo.js';
+import { listKategorien, createVertrag } from '../../src/db/vertraegeRepo.js';
 
 export const STANDARD_PERSON = 'test-4'; // Dora, Superadmin in der Test-Konfiguration
 const PERSONEN = new Set(BEISPIELPERSONEN.map((p) => p.id));
@@ -103,6 +104,11 @@ async function ergaenzeDaten(db, config) {
   const bis = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
   ids.banner = Number(db.prepare("INSERT INTO banner (art, text, link, von, bis, erstellt_von, erstellt_am, aktiv) VALUES ('warnung', ?, NULL, ?, ?, 'test-4', ?, 1)")
     .run('Wartung am Samstag: das Portal ist zwischen 8 und 10 Uhr nicht erreichbar.', jetzt, bis, jetzt).lastInsertRowid);
+  ids.vertrag = createVertrag(db, {
+    anbieter: `Software ${LANG.kreditor}`, kategorie_id: listKategorien(db, { nurAktive: true })[0].id, eigentuemer_person_id: 'test-1',
+    vertragsbeginn: '2026-01-01', verlaengerungsintervall_monate: 12, kuendigungsfrist_tage: 30, naechster_verlaengerungstermin: '2027-01-01',
+    vertragsart: 'abo', produkt: 'Creative Cloud', lizenzplaetze: 5, konto_email: 'it@example.invalid', beschreibung: LANG.kommentarWort,
+  });
 
   return ids;
 }

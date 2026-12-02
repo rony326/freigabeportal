@@ -423,3 +423,23 @@ test('startScheduler runs the daily audit-pruefnummer job at the configured time
   assert.equal(calls, 1);
   db.close();
 });
+
+test('startScheduler führt vertrag-erinnerungen täglich zur eingestellten Zeit aus (Standard 06:00)', async (t) => {
+  // 2026-01-15T00:00:00Z ist 01:00 in Zürich (MEZ) -- 06:00 ist 5 Stunden entfernt.
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: new Date('2026-01-15T00:00:00.000Z') });
+  const db = seededDb();
+  let calls = 0;
+  startScheduler({
+    db,
+    config: {},
+    mailer: {},
+    jobs: fakeJobs({ runVertragErinnerungenJob: async () => { calls += 1; return { status: 'erfolg' }; } }),
+  });
+  t.mock.timers.tick(5 * 60 * 60 * 1000 - 1000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 0);
+  t.mock.timers.tick(1000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls, 1);
+  db.close();
+});

@@ -106,10 +106,19 @@ const ADMIN_ROUTES = [
   { method: 'post', path: '/admin/geplante-jobs/sync-personen/jetzt-ausfuehren' },
   { method: 'post', path: '/admin/geplante-jobs/pool-erinnerungen/jetzt-ausfuehren' },
   { method: 'post', path: '/admin/geplante-jobs/pdf-bereinigung/jetzt-ausfuehren' },
+  // vertraege (8)
+  { method: 'get', path: '/admin/vertraege' },
+  { method: 'post', path: '/admin/vertraege/kategorien' },
+  { method: 'post', path: '/admin/vertraege/kategorien/1/aktiv' },
+  { method: 'post', path: '/admin/vertraege/einstellungen' },
+  { method: 'post', path: '/admin/vertraege/nextcloud-test' },
+  { method: 'post', path: '/admin/vertraege/bereinigung' },
+  { method: 'post', path: '/admin/vertraege/snipeit' },
+  { method: 'post', path: '/admin/vertraege/snipeit-test' },
 ];
 
-test('the real createApp wiring returns 401 on all 47 admin route/method combinations with no session present', async () => {
-  assert.equal(ADMIN_ROUTES.length, 47, 'sanity check: this sweep should cover exactly 47 route/method combinations');
+test('the real createApp wiring returns 401 on all 55 admin route/method combinations with no session present', async () => {
+  assert.equal(ADMIN_ROUTES.length, 55, 'sanity check: this sweep should cover exactly 55 route/method combinations');
 
   const db = openDatabase(':memory:');
   const brandingDir = mkdtempSync(join(tmpdir(), 'branding-test-'));
@@ -162,6 +171,9 @@ test('the real createApp wiring enforces the superadmin-only hard lock and the m
     { method: 'get', path: '/admin/altfaelle' },
     // betrieb_einsehen (Personendaten) ebenfalls nicht im Manager-Bundle.
     { method: 'get', path: '/admin/betrieb' },
+    // vertraege_verwalten ist nicht im Manager-Bundle.
+    { method: 'get', path: '/admin/vertraege' },
+    { method: 'post', path: '/admin/vertraege/snipeit' },
   ];
   for (const { method, path } of HART_GESPERRT) {
     const res = await managerAgent[method](path);

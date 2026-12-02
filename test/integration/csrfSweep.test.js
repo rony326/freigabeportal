@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { openDatabase } from '../../src/db/index.js';
 import { upsertPerson } from '../../src/db/personenRepo.js';
 import { createApp } from '../../src/app.js';
+import { createVertrag, listKategorien } from '../../src/db/vertraegeRepo.js';
 import { setupMockChurchTools } from '../helpers/mockChurchTools.js';
 import { fetchCsrfToken } from '../helpers/csrf.js';
 
@@ -149,13 +150,33 @@ const SESSION_POST_ROUTES = [
   '/admin/testmodus/aus',
   '/admin/testmodus/person',
   '/admin/testmodus/zuruecksetzen',
+  // Vertragsverwaltung: 11 Vertrags-/Dokument-/Snipe-IT-Routen + 7 Admin-Routen
+  '/vertraege',
+  '/vertraege/1',
+  '/vertraege/1/kuendigen',
+  '/vertraege/1/loeschen',
+  '/vertraege/1/dokumente',
+  '/vertraege/1/dokumente/1/loeschen',
+  '/vertraege/1/dokumente/1/uebernehmen',
+  '/vertraege/1/dokumente/1/neu-zuordnen',
+  '/vertraege/1/snipeit/verknuepfen',
+  '/vertraege/1/snipeit/neu',
+  '/vertraege/1/snipeit/uebertragen',
+  '/admin/vertraege/kategorien',
+  '/admin/vertraege/kategorien/1/aktiv',
+  '/admin/vertraege/einstellungen',
+  '/admin/vertraege/nextcloud-test',
+  '/admin/vertraege/bereinigung',
+  '/admin/vertraege/snipeit',
+  '/admin/vertraege/snipeit-test',
 ];
 
 test('the real createApp wiring rejects every session-authenticated POST route with no CSRF token, via the dedicated CSRF error page', async () => {
   // 47 base routes (the disabled restore has no state-changing handler) + 12 credit-card routes
   // + 3 file-quarantine routes + 1 Audit-Prüfnummer route + 7 Betrieb-&-Nutzung routes + 7 Ersteinrichtung routes + 4 Testmodus routes + 1 Kommentar route
-  // + 1 because the Benachrichtigungen page (4 routes) replaced Eskalation (1) and Mail-Einstellungen (2).
-  assert.equal(SESSION_POST_ROUTES.length, 91, 'sanity check: this sweep should cover exactly 91 routes');
+  // + 1 because the Benachrichtigungen page (4 routes) replaced Eskalation (1) and Mail-Einstellungen (2)
+  // + 18 Vertragsverwaltung routes.
+  assert.equal(SESSION_POST_ROUTES.length, 109, 'sanity check: this sweep should cover exactly 109 routes');
 
   const db = openDatabase(':memory:');
   const dir = mkdtempSync(join(tmpdir(), 'csrf-sweep-test-'));
@@ -167,6 +188,8 @@ test('the real createApp wiring rejects every session-authenticated POST route w
   // these routers (requireLogin, requireRole('buchhaltung'), requirePermission/requireRole
   // ('superadmin')) so every POST reaches its router's own CSRF check, not an earlier 401/403.
   const agent = await loginAs(app, client, { id: 1, vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['10', '20'] });
+  // Vertrag 1 muss existieren: der Dokument-Upload prüft den Zugriff vor dem Einlesen der Datei (und damit vor CSRF).
+  createVertrag(db, { anbieter: 'Sweep', kategorie_id: listKategorien(db)[0].id, eigentuemer_person_id: '1', vertragsbeginn: '2026-01-01', verlaengerungsintervall_monate: 12, kuendigungsfrist_tage: 30, naechster_verlaengerungstermin: '2027-01-01' });
 
   for (const path of SESSION_POST_ROUTES) {
     // No _csrf field, no x-csrf-token header — and multer no-ops for a non-multipart content

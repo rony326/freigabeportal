@@ -67,6 +67,9 @@ const VALID_BODY = {
   kkBelegErinnerungTage: '45',
   kkBelegErinnerungenStunde: '8',
   kkBelegErinnerungenMinute: '0',
+  vertragErinnerungenAktiv: '1',
+  vertragErinnerungenStunde: '5',
+  vertragErinnerungenMinute: '30',
 };
 
 const GEPLANTE_JOBS_ROUTES = [
@@ -79,6 +82,7 @@ const GEPLANTE_JOBS_ROUTES = [
   { method: 'post', path: '/admin/geplante-jobs/split-gruppen-nachholen/jetzt-ausfuehren' },
   { method: 'post', path: '/admin/geplante-jobs/freigabe2-erinnerungen/jetzt-ausfuehren' },
   { method: 'post', path: '/admin/geplante-jobs/kk-beleg-erinnerungen/jetzt-ausfuehren' },
+  { method: 'post', path: '/admin/geplante-jobs/vertrag-erinnerungen/jetzt-ausfuehren' },
 ];
 
 test('every Geplante-Jobs route returns 401 without any session, and config is untouched', async () => {
@@ -518,5 +522,35 @@ test('GET /admin/geplante-jobs returns 200 for a plain person with exactly this 
   setBerechtigungenForPerson(db, '1', ['geplante_jobs_verwalten']);
   const res2 = await request(app).get('/admin/geplante-jobs').set('x-test-person-id', '1');
   assert.equal(res2.status, 200);
+  db.close();
+});
+
+test('POST /admin/geplante-jobs/vertrag-erinnerungen/jetzt-ausfuehren startet den Job und zeigt den Lauf', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedAdmin(db);
+  const app = buildTestApp(db, { config: { publicBaseUrl: 'https://portal.example', churchtools: { groupIdBuchhaltung: '10', groupIdAdmin: '20' } } });
+  const res = await request(app).post('/admin/geplante-jobs/vertrag-erinnerungen/jetzt-ausfuehren').set('x-test-person-id', '99');
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.location, '/admin/geplante-jobs?getriggert=vertrag-erinnerungen');
+  assert.equal(listRecentCronLog(db, 'vertrag-erinnerungen', 5).length, 1);
+  const seite = await request(app).get('/admin/geplante-jobs?getriggert=vertrag-erinnerungen').set('x-test-person-id', '99');
+  assert.equal(seite.status, 200);
+  assert.match(seite.text, /vertrag-erinnerungen\/jetzt-ausfuehren/);
+  assert.match(seite.text, /Erinnerungen: 0/);
+  db.close();
+});
+
+test('Zeitplan und Schalter für vertrag-erinnerungen werden gespeichert', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedAdmin(db);
+  const app = buildTestApp(db);
+  const res = await request(app).post('/admin/geplante-jobs').set('x-test-person-id', '99').type('form')
+    .send({ ...VALID_BODY, vertragErinnerungenAktiv: undefined });
+  assert.equal(res.status, 302);
+  assert.equal(getConfigValue(db, 'cron_vertrag_erinnerungen_stunde'), '5');
+  assert.equal(getConfigValue(db, 'cron_vertrag_erinnerungen_minute'), '30');
+  assert.equal(getConfigValue(db, 'vertrag_erinnerungen_aktiv'), '0');
   db.close();
 });

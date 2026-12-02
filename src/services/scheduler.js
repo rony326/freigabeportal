@@ -1,9 +1,9 @@
-// In-Process-Scheduler: der dauerhaft laufende Node-Prozess plant alle 16 Hintergrund-Jobs selbst (kein externer Task-Scheduler nötig).
+// In-Process-Scheduler: der dauerhaft laufende Node-Prozess plant alle 17 Hintergrund-Jobs selbst (kein externer Task-Scheduler nötig).
 // Zeiten und Intervalle stehen in `admin_config` (Admin → Geplante Jobs) und werden vor jedem Lauf neu gelesen. Beschreibung der Jobs:
 // docs/geplante-jobs-und-benachrichtigungen.md. Neuer Job: in cronJobs.js implementieren, hier in `startScheduler` einhängen, in
 // routes/cron.js bzw. routes/admin/geplanteJobs.js für den manuellen Aufruf freigeben und den Zeitplan in adminConfigRepo.js ergänzen.
 
-import { runSyncPersonenJob, runPoolErinnerungenJob, runPdfBereinigungJob, runZeitstempelNachholenJob, runDatenbankSicherungJob, runSplitGruppenNachholenJob, runMailDigestJob, runFreigabe2ErinnerungenJob, runRapportErinnerungenJob, runKkBelegErinnerungenJob, runMailZustellungJob } from './cronJobs.js';
+import { runSyncPersonenJob, runPoolErinnerungenJob, runPdfBereinigungJob, runZeitstempelNachholenJob, runDatenbankSicherungJob, runSplitGruppenNachholenJob, runMailDigestJob, runFreigabe2ErinnerungenJob, runRapportErinnerungenJob, runKkBelegErinnerungenJob, runMailZustellungJob, runVertragErinnerungenJob } from './cronJobs.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
 import { runSicherheitsalarmeJob } from './sicherheitsalarme.js';
@@ -119,6 +119,7 @@ export function startScheduler({
     runAuditExportJob: auditExportJob = async () => ({ status: 'uebersprungen' }),
     runAuditPruefnummerJob: auditPruefnummerJob = async () => ({ status: 'uebersprungen' }),
     runNutzungsdatenBereinigungJob: nutzungBereinigungJob = async () => ({ status: 'uebersprungen' }),
+    runVertragErinnerungenJob: vertragErinnerungenJob = async () => ({ status: 'uebersprungen' }),
   } = {
     runSyncPersonenJob,
     runPoolErinnerungenJob,
@@ -136,6 +137,7 @@ export function startScheduler({
     runAuditExportJob,
     runAuditPruefnummerJob,
     runNutzungsdatenBereinigungJob,
+    runVertragErinnerungenJob,
   },
 }) {
   // Wartungsmodus: alle geplanten Jobs pausieren (verpasste Läufe verfallen; Intervalljobs laufen beim
@@ -231,6 +233,16 @@ export function startScheduler({
     async () => {
       const result = await kkBelegErinnerungenJob(db, config, mailer);
       if (result.status === 'fehler') console.error('Geplanter kk-beleg-erinnerungen-Lauf fehlgeschlagen:', result.error);
+    }
+  );
+
+  // Vertragsverwaltung: Erinnerung, Eskalation, Verlängerung und Ablauf (täglich, Standard 06:00).
+  scheduleDaily(
+    () => zahlOderStandard(getConfigValue(db, 'cron_vertrag_erinnerungen_stunde'), 6),
+    () => zahlOderStandard(getConfigValue(db, 'cron_vertrag_erinnerungen_minute'), 0),
+    async () => {
+      const result = await vertragErinnerungenJob(db, config, mailer);
+      if (result.status === 'fehler') console.error('Geplanter vertrag-erinnerungen-Lauf fehlgeschlagen:', result.error);
     }
   );
 

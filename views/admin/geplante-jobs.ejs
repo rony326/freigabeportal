@@ -97,6 +97,23 @@
         </div>
       </div>
 
+      <h2 class="h5 mt-3">Vertrags-Erinnerungen</h2>
+      <div class="form-check mb-2">
+        <input type="checkbox" class="form-check-input" id="vertragErinnerungenAktiv" name="vertragErinnerungenAktiv" value="1" <%= vertragErinnerungenAktiv ? 'checked' : '' %>>
+        <label class="form-check-label" for="vertragErinnerungenAktiv">Erinnerungen und Eskalationen zu Kündigungsfristen aktiv (Verlängerung und Ablauf laufen nur, wenn der Job aktiv ist)</label>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-12 col-sm-6 col-md-3">
+          <label class="form-label" for="vertragErinnerungenStunde">Stunde (0–23)</label>
+          <input type="number" min="0" max="23" class="form-control" id="vertragErinnerungenStunde" name="vertragErinnerungenStunde" value="<%= cronVertragErinnerungenStunde %>" required>
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+          <label class="form-label" for="vertragErinnerungenMinute">Minute (0–59)</label>
+          <input type="number" min="0" max="59" class="form-control" id="vertragErinnerungenMinute" name="vertragErinnerungenMinute" value="<%= cronVertragErinnerungenMinute %>" required>
+        </div>
+      </div>
+      <p class="text-muted small">Die Vorlaufzeiten (Tage vor der Kündigungsfrist) stehen unter <a href="/admin/vertraege">Admin → Verträge</a>.</p>
+
       <h2 class="h5 mt-3">PDF-Bereinigung &amp; Mail-Log-Retention</h2>
       <div class="row g-2 mb-3">
         <div class="col-12 col-sm-6 col-md-3">
@@ -365,6 +382,34 @@
             </tr>
           <% }) %>
           <% if (kkBelegErinnerungenLog.length === 0) { %><tr><td colspan="4">Noch keine Läufe.</td></tr><% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="h5 mt-4">Vertrags-Erinnerungen — Verlauf</h2>
+    <form method="post" action="/admin/geplante-jobs/vertrag-erinnerungen/jetzt-ausfuehren" class="mb-2">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Jetzt ausführen</button>
+    </form>
+    <% if (getriggert === 'vertrag-erinnerungen' && vertragErinnerungenLog.length > 0) { %>
+      <% const letzteVertragErinnerung = vertragErinnerungenLog[0]; %>
+      <div class="alert <%= letzteVertragErinnerung.status === 'erfolg' ? 'alert-success' : 'alert-danger' %>">
+        <%= letzteVertragErinnerung.status === 'erfolg' ? 'Erfolgreich ausgeführt. ' + letzteVertragErinnerung.details : 'Fehlgeschlagen: ' + letzteVertragErinnerung.details %>
+      </div>
+    <% } %>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead><tr><th>Gestartet</th><th>Beendet</th><th>Status</th><th>Details</th></tr></thead>
+        <tbody>
+          <% vertragErinnerungenLog.forEach((eintrag) => { %>
+            <tr>
+              <td><%= eintrag.gestartet_am %></td>
+              <td><%= eintrag.beendet_am %></td>
+              <td><%= eintrag.status %></td>
+              <td><%= eintrag.details || '' %></td>
+            </tr>
+          <% }) %>
+          <% if (vertragErinnerungenLog.length === 0) { %><tr><td colspan="4">Noch keine Läufe.</td></tr><% } %>
         </tbody>
       </table>
     </div>

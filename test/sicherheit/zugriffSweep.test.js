@@ -8,6 +8,7 @@ import { createJob } from '../../src/db/jobsRepo.js';
 import { createFreigabe } from '../../src/db/freigabenRepo.js';
 import { createKreditkarte } from '../../src/db/kreditkartenRepo.js';
 import { createKkBeleg } from '../../src/db/kkBelegeRepo.js';
+import { createVertrag, listKategorien } from '../../src/db/vertraegeRepo.js';
 import { seedDefaults, setConfigValue } from '../../src/db/adminConfigRepo.js';
 import { createApp } from '../../src/app.js';
 import { buildSignedDownloadUrl } from '../../src/services/downloadUrl.js';
@@ -58,6 +59,7 @@ const GEHEIM = {
   freigabe2: 'GEHEIM-freigabe2-xyz.pdf',
   abgelehnt: 'GEHEIM-abgelehnt-xyz.pdf',
   spesen: 'GEHEIM-spesen-xyz.pdf',
+  vertrag: 'GEHEIM-Vertragsanbieter-xyz',
 };
 
 async function baueUmgebung() {
@@ -95,6 +97,10 @@ async function baueUmgebung() {
 
   // KK-Beleg, der nur owner gehört.
   const karteId = createKreditkarte(db, { bezeichnung: 'Visa', karteEndziffern: '4242', karteninhaberName: 'Olivia', verantwortlichId: 'owner', erfassungOffen: false });
+  ids.vertrag = createVertrag(db, {
+    anbieter: GEHEIM.vertrag, kategorie_id: listKategorien(db)[0].id, eigentuemer_person_id: 'owner', vertragsbeginn: '2026-01-01',
+    verlaengerungsintervall_monate: 12, kuendigungsfrist_tage: 30, naechster_verlaengerungstermin: '2027-01-01',
+  });
   ids.kkBeleg = createKkBeleg(db, { kreditkarteId: karteId, hochgeladenVon: 'owner', gekauftVon: 'owner', quelle: 'web', pdfPfad: '/tmp/kkbeleg.pdf', thumbnailPfad: '/tmp/kkbeleg.png', betrag: '12.50', kaufdatum: '2026-08-10', beschreibung: 'Ticket', kontoId, status: 'offen' });
 
   return { db, config, app, client, ids, kontoId };
@@ -117,6 +123,9 @@ test('IDOR-Sweep: unbeteiligte Person (selbst mit Buchhaltungsrolle) erreicht fr
     ['get', `/freigabe2/${u.ids.freigabe2}`, 403],
     ['get', `/abgelehnt/${u.ids.abgelehnt}`, 403],
     ['get', `/spesen-freigabe1/${u.ids.spesen}`, 403],
+    ['get', `/vertraege/${u.ids.vertrag}`, 403],
+    ['get', `/vertraege/${u.ids.vertrag}/bearbeiten`, 403],
+    ['get', `/vertraege/${u.ids.vertrag}/dokumente/1`, 403],
   ];
   for (const [methode, pfad, status] of seiten) {
     const res = await stranger[methode](pfad);
@@ -148,6 +157,18 @@ test('IDOR-Sweep: unbeteiligte Person (selbst mit Buchhaltungsrolle) erreicht fr
   assert.equal(komm.status, 403, 'POST /kommentare fremder Job');
   assert.equal(u.db.prepare('SELECT COUNT(*) c FROM kommentare').get().c, vorher, 'kein Kommentar angelegt');
 
+  // Fremder Vertrag: Kündigen/Speichern/Snipe-IT 403, nichts geändert; Übersicht ohne eigene Verträge 403.
+  for (const pfad of ['kuendigen', '', 'snipeit/neu', 'loeschen']) {
+    const res = await stranger.post(`/vertraege/${u.ids.vertrag}${pfad ? `/${pfad}` : ''}`).type('form').send({ beschreibung: 'x', _csrf: token });
+    assert.equal(res.status, 403, `POST /vertraege/:id/${pfad}`);
+    keinLeck(res);
+  }
+  assert.equal(u.db.prepare('SELECT status, beschreibung FROM vertraege WHERE id = ?').get(u.ids.vertrag).status, 'aktiv');
+  assert.equal(u.db.prepare('SELECT beschreibung FROM vertraege WHERE id = ?').get(u.ids.vertrag).beschreibung, null);
+  const liste = await stranger.get('/vertraege');
+  assert.equal(liste.status, 403);
+  keinLeck(liste);
+
   u.db.close();
 });
 
@@ -174,6 +195,8 @@ test('IDOR-Sweep: ohne Anmeldung liefern die geschützten Endpunkte 401/302, nie
     `/downloads/${u.ids.kontierung}/thumbnail`,
     `/zeitstempel-pruefen?jobId=${u.ids.kontierung}`,
     `/kreditkarte/belege/${u.ids.kkBeleg}/datei`,
+    `/vertraege/${u.ids.vertrag}`,
+    `/vertraege/${u.ids.vertrag}/dokumente/1`,
   ]) {
     const res = await anon.get(pfad);
     assert.ok([401, 302].includes(res.status), `GET ${pfad} -> ${res.status}`);
@@ -196,5 +219,7 @@ test('Gegenprobe: die jeweils zuständige Person (und Superadmin) bekommt ihren 
   assert.match(refresh.body.url, /^\/downloads\//);
   assert.equal((await f2.get(`/freigabe2/${u.ids.freigabe2}`)).status, 200, 'f2 sieht Freigabe 2');
   assert.equal((await admin.get(`/admin/vorgaenge/${u.ids.kontierung}`)).status, 200, 'Superadmin sieht Vorgangsdetail');
+  assert.equal((await owner.get(`/vertraege/${u.ids.vertrag}`)).status, 200, 'Eigentümerin sieht ihren Vertrag');
+  assert.equal((await admin.get(`/vertraege/${u.ids.vertrag}`)).status, 200, 'Superadmin sieht den Vertrag');
   u.db.close();
 });

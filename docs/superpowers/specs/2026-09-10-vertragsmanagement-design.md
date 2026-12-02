@@ -1,7 +1,7 @@
 # Vertragsmanagement — Design
 
 Datum: 2026-09-10
-Status: Zur Review
+Status: Genehmigt (umgesetzt in 1.4.15)
 
 Ergänzt am 2026-11-11: Abos, optionale Snipe-IT-Anbindung und
 Nextcloud als Dokumentenspeicher.
@@ -387,6 +387,14 @@ Feldzuordnung und ein eingeschränkt berechtigter API-Zugang geprüft.
 - Unberechtigte Personen können keine Verknüpfung oder Übertragung auslösen.
 
 ## Offene Punkte für die Review
+
+Entschieden bei der Umsetzung (2026-12-02):
+
+- Löschen bleibt hart (nur Verwaltung, für Fehlerfassungen). Der Audit-Trigger hält den letzten Stand fest; die
+  Historie «was hatten wir» liefert der Status `ausgelaufen`.
+- Verlängerungsintervall als Zahl in Monaten, im Formular als Auswahl 1/3/6/12/24 plus «andere» (1–120).
+
+Ursprüngliche Punkte:
 
 - Löschen ist hart (kein Soft-Delete) — falls doch eine Historie
   gewünscht ist (z.B. für spätere Auswertung "was hatten wir alles"),

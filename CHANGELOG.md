@@ -3,6 +3,18 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.15] – 2026-12-02
+
+Neue Vertragsverwaltung. Release Notes: [docs/releases/v1.4.15.md](docs/releases/v1.4.15.md). Migration läuft beim
+Start automatisch; neue optionale Umgebungsvariablen `NEXTCLOUD_*`; keine Änderung an n8n-Schnittstellen.
+
+- Neu: Seite Verträge mit verantwortlicher Person, Kündigungsfrist und Kündigung erfassen; neues Recht
+  `vertraege_verwalten` (nur Superadmin, nicht Manager). Doku: [docs/vertraege.md](docs/vertraege.md).
+- Neu: Job `vertrag-erinnerungen` (Erinnerung, Eskalation, automatische Verlängerung, Ablauf) mit zwei Mailvorlagen.
+- Neu: Admin → Verträge (Kategorien, Vorlaufzeiten, Dokumentablage, Snipe-IT).
+- Neu: optionale Dokumentablage in Nextcloud mit Prüfsumme und Bereinigung.
+- Neu: optionale Snipe-IT-Anbindung für Software-Abos (verknüpfen, anlegen ohne Doppelung, übertragen).
+
 ## [1.4.14] – 2026-11-27
 
 Nur Doku und Versionsnummer. Release Notes: [docs/releases/v1.4.14.md](docs/releases/v1.4.14.md). Keine Migration,

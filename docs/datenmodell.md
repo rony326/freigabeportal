@@ -36,6 +36,10 @@ erDiagram
     kreditkarten ||--o{ jobs : "kreditkarte_id (Abrechnungs-Job)"
     kk_belege ||--o{ kk_beleg_ereignisse : "beleg_id"
     jobs ||--o| kk_belege : "zugeordnet_job_id (Teil-Job ← Beleg)"
+    vertrag_kategorien ||--o{ vertraege : "kategorie_id"
+    personen ||--o{ vertraege : "eigentuemer_person_id"
+    vertraege ||--o{ vertrag_dokumente : "vertrag_id (RESTRICT)"
+    vertraege ||--o| vertrag_snipeit : "vertrag_id (CASCADE)"
     jobs ||--o{ kommentare : "job_id (Rückfragen, unveränderlich)"
     personen ||--o{ kommentare : "person_id (Verfasser, kein FK)"
     jobs ||--o{ kommentar_gelesen : "job_id"
@@ -566,6 +570,21 @@ ChurchTools-Syncs (`sync_log`) bzw. der übrigen Hintergrund-Jobs
 Key-Value-Store
 für alle Admin-Einstellungen (Benachrichtigungen, Cron-Zeitpläne,
 Branding, TSA-Konfiguration, …), und der Express-Session-Store.
+
+### Vertragsverwaltung
+
+Schema in `src/db/vertraegeSchema.js`, Bedienung in [vertraege.md](vertraege.md). Alle vier Tabellen haben Audit-Trigger.
+
+| Tabelle | Inhalt und wichtigste Regeln |
+|---|---|
+| `vertrag_kategorien` | Name (eindeutig ohne Gross-/Kleinschreibung), `aktiv`; startet mit Internet, Versicherung, Software-Abo, Miete, Wartung, Sonstiges |
+| `vertraege` | Anbieter, Kategorie, verantwortliche Person (`eigentuemer_person_id` → `personen`), Kosten (Betrag als Text, Intervall), `vertragsbeginn`, `verlaengerungsintervall_monate` (≥ 1), `kuendigungsfrist_tage` (≥ 0), `naechster_verlaengerungstermin`, `status` (`aktiv`/`gekuendigt`/`ausgelaufen`), `vertragsart`, Abo-Felder (`produkt`, `lizenzplaetze`, `konto_email`, `verwaltungslink`, `passwortmanager_ref`), `zahlungsweg` (+ `kreditkarte_id`), `kostenstelle`, `automatische_verlaengerung`, `nutzungsende`, `lizenz_ablauf`, Marker `erinnerung_gesendet_am`/`eskalation_gesendet_am` je Zyklus, Kündigung (`gekuendigt_am`, `gekuendigt_von_person_id`). Das Kündigungsfrist-Datum wird berechnet, nicht gespeichert |
+| `vertrag_dokumente` | Datei in Nextcloud: Originalname, Pfad (eindeutig), SHA-256, ETag, Datei-ID, Mime-Typ, Grösse, `status` (`ausstehend` → `aktiv` → `loeschung_offen`; `aktiv` nur mit Prüfsumme), `pruefung_hinweis`. `ON DELETE RESTRICT`: ein Vertrag lässt sich erst löschen, wenn alle Dateien bestätigt gelöscht sind |
+| `vertrag_snipeit` | Verknüpfung mit einer Snipe-IT-Lizenz: `lizenz_id` (eindeutig), `status` (`anlage_laeuft`, `anlage_unklar`, `verknuepft`, `veraltet`, `fehler`), letzter Erfolg/Fehler, wer wann verknüpft hat. `ON DELETE CASCADE` |
+
+`admin_config` enthält zusätzlich `vertrag_erinnerung_vorlauf_tage`, `vertrag_eskalation_vorlauf_tage`,
+`vertrag_erinnerungen_aktiv`, `cron_vertrag_erinnerungen_*` und `snipeit_aktiv`/`snipeit_url`/`snipeit_token`/
+`snipeit_kategorie_id` (der Token wird im Audit-Log geschwärzt).
 
 ## Zusätzliche Nachweis- und Betriebstabellen
 

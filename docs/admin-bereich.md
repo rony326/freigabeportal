@@ -107,6 +107,7 @@ Welche Gruppe welches Recht hat, stellt ein Superadmin unter [Gruppenrechte](#gr
 | Module | `/admin/module` | `module_verwalten`; enthält auch die Schwelle «länger offen» der Auswertung (`auswertung_offen_schwelle_tage`, 1–365, Standard 14) |
 | Ersteinrichtung | `/admin/ersteinrichtung` | `ersteinrichtung_verwalten`; geführter Assistent mit 14 Schritten (8 Pflicht), technische Prüfung, ChurchTools-Test, Testmail, Kernjobs auslösen; Hinweis auf dem Admin-Dashboard ("später" blendet ihn 7 Tage aus); Statusdienst `einrichtung` |
 | Wartungsmodus | `/admin/wartungsmodus` | `wartungsmodus_schalten` (Standard nur Superadmin); siehe [betrieb-und-nutzung.md](betrieb-und-nutzung.md#wartungsmodus-für-updates) |
+| Verträge | `/admin/vertraege` (+ `/kategorien`, `/kategorien/:id/aktiv`, `/einstellungen`, `/nextcloud-test`, `/bereinigung`, `/snipeit`, `/snipeit-test`) | Einzelrecht `vertraege_verwalten`; `superadmin` ✓, `manager` ✗ — siehe [vertraege.md](vertraege.md) |
 | Testmodus | `/admin/testmodus` | `testmodus_nutzen`; Spielwiese zum gefahrlosen Ausprobieren, siehe [testmodus.md](testmodus.md) |
 
 Die Seite **Laufende Vorgänge** zeigt alle Vorgänge in `unzugewiesen`, `zugewiesen`, `freigabe2` und `abgelehnt`; mit `workflow_eingreifen` lassen sie sich umhängen. Details: [rechnungs-workflow.md](rechnungs-workflow.md#8-admin-eingriff-laufende-vorgänge-umhängen).
@@ -134,6 +135,14 @@ Person, Erfass-Modus, optionale Erfasser-Liste, sowie optional
 n8n-Eingang). Einzelrecht `kreditkarten_verwalten`. Details:
 [kreditkarten-belege.md](kreditkarten-belege.md#2-verwaltung-adminkreditkarten)
 und [kreditkarten-belege.md](kreditkarten-belege.md#6b-automatische-kartenerkennung).
+
+## Verträge (`/admin/vertraege`)
+
+Kategorien der Vertragsübersicht anlegen und (de)aktivieren (deaktivierte verschwinden nur aus der Auswahl), Vorlauf
+für Erinnerung (Standard 30 Tage) und Eskalation (7 Tage) vor der Kündigungsfrist, Nextcloud-Verbindungstest, offene
+Bereinigungen der Dokumentablage mit «Jetzt bereinigen» und die optionale Snipe-IT-Anbindung (Adresse, Token,
+Lizenzkategorie, Verbindungstest; der Token wird nie angezeigt). Recht `vertraege_verwalten`. Die Verträge selbst
+liegen unter `/vertraege`. Details: [vertraege.md](vertraege.md).
 
 ## Kreditoren (`/admin/kreditoren`)
 
@@ -402,7 +411,7 @@ unveränderlich. Siehe
 
 ## Geplante Jobs (`/admin/geplante-jobs`)
 
-Zeitplan-Konfiguration und manuelles Sofort-Auslösen von neun der sechzehn
+Zeitplan-Konfiguration und manuelles Sofort-Auslösen von zehn der siebzehn
 Hintergrund-Jobs (`datenbank-sicherung` und `mail-digest` haben eigene
 Konfigurationsseiten, siehe oben; `sicherheitsalarme` nur über
 `admin_config`), inklusive ihrer Lauf-Historie — einschließlich des

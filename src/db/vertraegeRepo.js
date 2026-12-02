@@ -71,7 +71,13 @@ export function updateVertrag(db, id, felder) {
   const sauber = bereinige(felder);
   const spalten = Object.keys(sauber);
   if (spalten.length === 0) return;
-  const sql = `UPDATE vertraege SET ${spalten.map((s) => `${s} = ?`).join(', ')}, aktualisiert_am = ? WHERE id = ?`;
+  // Ändert sich Termin oder Kündigungsfrist von Hand, beginnt für die Erinnerungen ein neuer Zyklus: sonst bliebe der
+  // Marker des alten Zyklus stehen und der Vertrag würde nie mehr erinnert.
+  const alt = db.prepare('SELECT naechster_verlaengerungstermin AS t, kuendigungsfrist_tage AS f FROM vertraege WHERE id = ?').get(id);
+  const fristGeaendert = alt && (
+    (Object.hasOwn(sauber, 'naechster_verlaengerungstermin') && sauber.naechster_verlaengerungstermin !== alt.t)
+    || (Object.hasOwn(sauber, 'kuendigungsfrist_tage') && Number(sauber.kuendigungsfrist_tage) !== alt.f));
+  const sql = `UPDATE vertraege SET ${spalten.map((s) => `${s} = ?`).join(', ')}${fristGeaendert ? ', erinnerung_gesendet_am = NULL, eskalation_gesendet_am = NULL' : ''}, aktualisiert_am = ? WHERE id = ?`;
   db.prepare(sql).run(...Object.values(sauber), jetztIso(), id);
 }
 

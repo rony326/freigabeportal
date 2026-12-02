@@ -24,7 +24,7 @@ flowchart LR
 
     subgraph Portal["Freigabeportal (Node.js/Express)"]
         App["Express-App<br/>(Routen, Middleware)"]
-        Scheduler["In-Process-Scheduler<br/>(16 Hintergrund-Jobs)"]
+        Scheduler["In-Process-Scheduler<br/>(17 Hintergrund-Jobs)"]
         DB[("SQLite<br/>DB_PATH")]
         Files[("Dateisystem<br/>JOBS_DIR / BRANDING_DIR")]
     end
@@ -62,7 +62,7 @@ Siehe [n8n-schnittstelle.md](n8n-schnittstelle.md).
 3. `seedDefaults(db)` — schreibt Default-Werte in `admin_config`, falls noch
    nicht vorhanden (Benachrichtigungen, Cron-Zeitpläne, Sync-Schwellen, …).
 4. `createApp({ db, config })` — baut die Express-App (siehe unten).
-5. `startScheduler({ db, config, mailer })` — startet die sechzehn
+5. `startScheduler({ db, config, mailer })` — startet die siebzehn
    In-Process-Hintergrund-Jobs (siehe
    [geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md)).
 6. `app.listen(config.port)`.

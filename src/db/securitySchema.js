@@ -143,7 +143,7 @@ export function migrateSecuritySchema(db) {
     kreditkarten: 'id', kreditkarte_erfasser: 'kreditkarte_id', kk_belege: 'id',
     altfall_entscheidungen: 'id', banner: 'id', betrieb_fehlermeldungen: 'id',
     kommentare: 'id', kenntnisnahmen: 'id', konto_budgets: 'konto_id', kontierung_auffaelligkeiten: 'id',
-    vertraege: 'id', vertrag_kategorien: 'id', vertrag_dokumente: 'id',
+    vertraege: 'id', vertrag_kategorien: 'id', vertrag_dokumente: 'id', vertrag_snipeit: 'vertrag_id',
   };
   // Inhalte, die nach Ablauf der Aufbewahrung nicht im (unveränderlichen) Audit-Log bleiben dürfen.
   // (Kennwörter, Geheimnisse und Token in admin_config werden unten ebenfalls als '[redacted]' protokolliert.)

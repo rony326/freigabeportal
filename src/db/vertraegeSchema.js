@@ -68,6 +68,17 @@ export function migrateVertraegeSchema(db) {
       CHECK (status <> 'aktiv' OR sha256 IS NOT NULL)
     );
     CREATE INDEX IF NOT EXISTS vertrag_dokumente_vertrag_idx ON vertrag_dokumente(vertrag_id);
+    -- Optionale Verknüpfung mit einer Snipe-IT-Lizenz (services/snipeitSync.js). lizenz_id UNIQUE: eine Lizenz hängt
+    -- an höchstens einem Vertrag. 'anlage_unklar': Anlage gesendet, Antwort fehlt; die Wiederholung gleicht zuerst ab.
+    CREATE TABLE IF NOT EXISTS vertrag_snipeit (
+      vertrag_id INTEGER PRIMARY KEY REFERENCES vertraege(id) ON DELETE CASCADE,
+      lizenz_id INTEGER UNIQUE,
+      status TEXT NOT NULL CHECK (status IN ('anlage_laeuft', 'anlage_unklar', 'verknuepft', 'veraltet', 'fehler')),
+      letzter_erfolg_am TEXT,
+      letzter_fehler TEXT,
+      verknuepft_am TEXT,
+      verknuepft_von TEXT REFERENCES personen(churchtools_person_id)
+    );
   `);
   // Startkategorien nur in eine leere Tabelle (danach pflegt sie Admin → Verträge).
   if (!db.prepare('SELECT 1 FROM vertrag_kategorien LIMIT 1').get()) {

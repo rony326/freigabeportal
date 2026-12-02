@@ -106,6 +106,11 @@ export const DEFAULTS = {
   vertrag_eskalation_vorlauf_tage: '7',
   cron_vertrag_erinnerungen_stunde: '6',
   cron_vertrag_erinnerungen_minute: '0',
+  // Optionale Snipe-IT-Anbindung (Admin → Verträge); der Token wird im Audit-Log geschwärzt.
+  snipeit_aktiv: '0',
+  snipeit_url: '',
+  snipeit_token: '',
+  snipeit_kategorie_id: '',
   mail_vorlage_vertrag_erinnerung_betreff: 'Freigabeportal: Kündigungsfrist %anbieter% am %fristDatum%',
   mail_vorlage_vertrag_erinnerung_text: 'Hallo %empfaengerName%,\n\nder Vertrag %anbieter% (%kategorie%) verlängert sich automatisch, wenn er nicht bis zum %fristDatum% gekündigt wird. Bitte prüfe, ob er weiterlaufen soll, und erfasse eine Kündigung im Portal: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_vertrag_eskalation_betreff: 'Freigabeportal: Kündigungsfrist %anbieter% läuft bald ab (%fristDatum%)',

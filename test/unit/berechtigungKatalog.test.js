@@ -49,3 +49,13 @@ test('die neuen Rechte für bisher rollengebundene Seiten sind vergebbar', () =>
     assert.ok(GRANTABLE_BERECHTIGUNGEN.includes(recht), recht);
   }
 });
+
+test('vertraege_verwalten: Label, genau ein Bereich (Stammdaten), Startwert nur Superadmin', () => {
+  assert.ok(GRANTABLE_BERECHTIGUNGEN.includes('vertraege_verwalten'));
+  assert.equal(BERECHTIGUNG_LABELS.vertraege_verwalten, 'Verträge verwalten');
+  const bereiche = BERECHTIGUNG_BEREICHE.filter((b) => b.rechte.includes('vertraege_verwalten'));
+  assert.deepEqual(bereiche.map((b) => b.titel), ['Stammdaten']);
+  assert.ok(startwerteFuerGruppe('superadmin').includes('vertraege_verwalten'));
+  assert.ok(!startwerteFuerGruppe('manager').includes('vertraege_verwalten'));
+  assert.ok(!startwerteFuerGruppe('buchhaltung').includes('vertraege_verwalten'));
+});

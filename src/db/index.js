@@ -13,7 +13,7 @@
 // Migrationen laufen bei jedem Start und müssen darum immer wiederholbar sein, ohne Daten zu verändern.
 
 import { DatabaseSync } from 'node:sqlite';
-import { seedGruppenBerechtigungen } from './gruppenBerechtigungenRepo.js';
+import { seedGruppenBerechtigungen, ergaenzeSuperadminRecht } from './gruppenBerechtigungenRepo.js';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -1452,5 +1452,7 @@ export function openDatabase(dbPath) {
   migrateTsaNachweisSchema(db);
   migrateAuditExportSchema(db);
   seedGruppenBerechtigungen(db);
+  // Nach dem Seeding eingeführte Rechte für bestehende Superadmins nachtragen (Seeding läuft nur einmal).
+  ergaenzeSuperadminRecht(db, 'vertraege_verwalten');
   return db;
 }

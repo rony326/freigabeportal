@@ -1,0 +1,53 @@
+<%- include('../_seite_anfang', { titel: 'Verträge' }) %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Verträge</h1>
+    </div>
+    <% if (meldung) { %><div class="alert alert-success"><%= meldung %></div><% } %>
+    <%- include('../_fehler_liste', { errors }) %>
+    <p class="text-muted">Kategorien für die Vertragsübersicht und die Vorlaufzeiten der Erinnerungen. Die Verträge selbst pflegst du unter <a href="/vertraege">Verträge</a>; Zeitpunkt und Schalter des täglichen Jobs unter <a href="/admin/geplante-jobs">Geplante Jobs</a>.</p>
+
+    <h2 class="h5 mt-4">Erinnerung und Eskalation</h2>
+    <form method="post" action="/admin/vertraege/einstellungen" class="row g-2 align-items-end mb-2" style="max-width: 720px">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="col-sm-5">
+        <label class="form-label" for="erinnerung_vorlauf_tage">Erinnerung an die verantwortliche Person (Tage vor der Frist)</label>
+        <input type="number" min="1" max="365" class="form-control" id="erinnerung_vorlauf_tage" name="erinnerung_vorlauf_tage" value="<%= erinnerungVorlaufTage %>" required>
+      </div>
+      <div class="col-sm-5">
+        <label class="form-label" for="eskalation_vorlauf_tage">Eskalation an «Verträge verwalten» (Tage vor der Frist)</label>
+        <input type="number" min="1" max="365" class="form-control" id="eskalation_vorlauf_tage" name="eskalation_vorlauf_tage" value="<%= eskalationVorlaufTage %>" required>
+      </div>
+      <div class="col-sm-2"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+    <p class="text-muted small">Frist = nächster Verlängerungstermin minus Kündigungsfrist. Pro Verlängerungszyklus gibt es höchstens eine Erinnerung und eine Eskalation.</p>
+
+    <h2 class="h5 mt-4">Kategorien</h2>
+    <div style="max-width: 720px"><div class="table-responsive">
+      <table class="table align-middle">
+        <thead><tr><th>Name</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% kategorien.forEach((k) => { %>
+            <tr>
+              <td><%= k.name %></td>
+              <td><%= k.aktiv ? 'aktiv' : 'deaktiviert' %></td>
+              <td class="text-end">
+                <form method="post" action="/admin/vertraege/kategorien/<%= k.id %>/aktiv" class="d-inline">
+                  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                  <input type="hidden" name="aktiv" value="<%= k.aktiv ? '0' : '1' %>">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm"><%= k.aktiv ? 'Deaktivieren' : 'Aktivieren' %></button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div></div>
+    <form method="post" action="/admin/vertraege/kategorien" class="row g-2 align-items-end" style="max-width: 720px">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="col-sm-8">
+        <label class="form-label" for="name">Neue Kategorie</label>
+        <input class="form-control" id="name" name="name" maxlength="100" value="<%= neueKategorie %>" required>
+      </div>
+      <div class="col-sm-4"><button type="submit" class="btn btn-outline-primary">Hinzufügen</button></div>
+    </form>
+<%- include('../_seite_ende') %>

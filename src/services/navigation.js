@@ -64,6 +64,7 @@ const ADMIN = [
     { label: 'Kreditoren', href: '/admin/kreditoren', symbol: 'building', flag: 'kreditoren' },
     { label: 'Kreditkarten', href: '/admin/kreditkarten', symbol: 'credit-card-2-front', flag: 'kreditkarten' },
     { label: 'Budgets', href: '/admin/budgets', symbol: 'piggy-bank', flag: 'budgets' },
+    { label: 'Verträge', href: '/admin/vertraege', symbol: 'file-earmark-text', flag: 'vertraege' },
     { label: 'Personen', href: '/admin/personen', symbol: 'people', flag: 'personen' },
   ] },
   { titel: 'Einstellungen', punkte: [

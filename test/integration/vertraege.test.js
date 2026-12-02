@@ -1,66 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { openDatabase } from '../../src/db/index.js';
-import { seedDefaults } from '../../src/db/adminConfigRepo.js';
-import { createApp } from '../../src/app.js';
-import { upsertPerson } from '../../src/db/personenRepo.js';
-import { listKategorien, createKategorie, setKategorieAktiv, createVertrag, getVertrag } from '../../src/db/vertraegeRepo.js';
-import { setupMockChurchTools } from '../helpers/mockChurchTools.js';
+import { createKategorie, setKategorieAktiv, getVertrag } from '../../src/db/vertraegeRepo.js';
+import { setupVertraege, loginAs, ADMIN, EIGEN, FREMD } from '../helpers/vertraegeApp.js';
 import { fetchCsrfToken } from '../helpers/csrf.js';
 
-function testConfig(brandingDir) {
-  return {
-    sessionSecret: 'test-secret',
-    env: 'test',
-    churchtools: {
-      baseUrl: 'https://ct.example.org', clientId: 'id', clientSecret: 'secret', redirectUri: 'https://portal.example.org/auth/callback',
-      groupIdBuchhaltung: '10', groupIdAdmin: '20', groupIdManager: '30', syncServiceToken: 'token',
-    },
-    cronSecret: 'cron-secret',
-    n8nApiKey: 'n8n-key',
-    smtp: { host: 'smtp.example.org', port: 587, user: 'user', pass: 'pass', from: 'portal@example.org' },
-    brandingDir,
-  };
-}
-
-async function loginAs(app, client, { id, vorname, nachname, email, gruppen }) {
-  client.intercept({ path: '/oauth/access_token', method: 'POST' }).reply(200, { access_token: `tok-${id}` });
-  client.intercept({ path: '/oauth/userinfo', method: 'GET' }).reply(200, { id, firstName: vorname, lastName: nachname, email });
-  for (const g of ['10', '20', '30']) {
-    client.intercept({ path: `/api/groups/${g}/members`, method: 'GET' }).reply(200, { data: gruppen.includes(g) ? [{ personId: id }] : [] });
-  }
-  const agent = request.agent(app);
-  const loginRes = await agent.get('/auth/login');
-  const state = new URL(loginRes.headers.location).searchParams.get('state');
-  const callbackRes = await agent.get('/auth/callback').query({ code: `code-${id}`, state });
-  assert.equal(callbackRes.status, 302, `login for person ${id} should succeed: ${callbackRes.text.slice(0, 3000)}`);
-  return agent;
-}
-
-const ADMIN = { id: 99, vorname: 'Admina', nachname: 'Portal', email: 'a@example.org', gruppen: ['20'] };
-const EIGEN = { id: 11, vorname: 'Eva', nachname: 'Eigen', email: 'eva@example.org', gruppen: [] };
-const FREMD = { id: 12, vorname: 'Fritz', nachname: 'Fremd', email: 'fritz@example.org', gruppen: [] };
-
-function setup(t) {
-  const db = openDatabase(':memory:');
-  seedDefaults(db);
-  const brandingDir = mkdtempSync(join(tmpdir(), 'branding-test-'));
-  const config = testConfig(brandingDir);
-  const app = createApp({ db, config });
-  const client = setupMockChurchTools(config.churchtools.baseUrl);
-  t.after(() => { db.close(); rmSync(brandingDir, { recursive: true, force: true }); });
-  for (const p of [ADMIN, EIGEN, FREMD]) upsertPerson(db, { id: String(p.id), vorname: p.vorname, nachname: p.nachname, email: p.email, gruppen: p.gruppen, loggedInNow: false });
-  const kat = listKategorien(db, { nurAktive: true }).find((k) => k.name === 'Internet').id;
-  const neu = (extra = {}) => createVertrag(db, {
-    anbieter: 'Swisscom', kategorie_id: kat, eigentuemer_person_id: '11', vertragsbeginn: '2026-01-01',
-    verlaengerungsintervall_monate: 12, kuendigungsfrist_tage: 90, naechster_verlaengerungstermin: '2027-01-01', ...extra,
-  });
-  return { db, app, client, kat, neu };
-}
+const setup = setupVertraege;
 
 function formular(kat, extra = {}) {
   return {

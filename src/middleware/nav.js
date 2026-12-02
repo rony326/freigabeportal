@@ -51,6 +51,7 @@ export function loadNavFlags(db, config) {
       betrieb: hasPermission('betrieb_einsehen'),
       testmodus: hasPermission('testmodus_nutzen'),
       wartungsmodus: hasPermission('wartungsmodus_schalten'),
+      vertraege: hasPermission('vertraege_verwalten'),
     };
     // Schrägstrich am Ende entfernen (z. B. "/pool/"), damit Menü-Hervorhebung und Schaltflächen, die auf einen exakten
     // Pfad wie "/pool" prüfen, weiter greifen — Express routet beide Schreibweisen gleich.

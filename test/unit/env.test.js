@@ -148,3 +148,14 @@ test('B2: PDF-Worker-Einstellungen mit Standardwerten und strenger Prüfung', ()
   assert.throws(() => loadConfig({ ...FULL_ENV, PDF_WORKER_ZEITLIMIT_FAKTOR: '0' }), /PDF_WORKER_ZEITLIMIT_FAKTOR/);
   assert.throws(() => loadConfig({ ...FULL_ENV, PDF_WORKER_ZEITLIMIT_FAKTOR: 'x' }), /PDF_WORKER_ZEITLIMIT_FAKTOR/);
 });
+
+test('Nextcloud: ohne Variablen aus, mit URL https Pflicht und Zugangsdaten Pflicht', () => {
+  assert.equal(loadConfig(FULL_ENV).nextcloud, null);
+  const nc = { NEXTCLOUD_URL: 'https://cloud.example.org/', NEXTCLOUD_USER: 'portal-bot', NEXTCLOUD_APP_PASSWORD: 'kurz-ok' };
+  assert.deepEqual(loadConfig({ ...FULL_ENV, ...nc }).nextcloud, { url: 'https://cloud.example.org', user: 'portal-bot', appPassword: 'kurz-ok', baseFolder: 'Vertraege' });
+  assert.equal(loadConfig({ ...FULL_ENV, ...nc, NEXTCLOUD_BASE_FOLDER: 'Portal/Vertraege' }).nextcloud.baseFolder, 'Portal/Vertraege');
+  assert.throws(() => loadConfig({ ...FULL_ENV, ...nc, NEXTCLOUD_URL: 'http://cloud.example.org' }), /NEXTCLOUD_URL/);
+  assert.throws(() => loadConfig({ ...FULL_ENV, NEXTCLOUD_URL: 'https://cloud.example.org' }), /NEXTCLOUD_USER/);
+  assert.throws(() => loadConfig({ ...FULL_ENV, ...nc, NEXTCLOUD_APP_PASSWORD: '' }), /NEXTCLOUD_APP_PASSWORD/);
+  assert.throws(() => loadConfig({ ...FULL_ENV, ...nc, NEXTCLOUD_BASE_FOLDER: '../x' }), /NEXTCLOUD_BASE_FOLDER/);
+});

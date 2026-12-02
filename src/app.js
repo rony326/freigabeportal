@@ -95,6 +95,7 @@ import { createRapporteRouter } from './routes/rapporte.js';
 import { createAuditPruefenRouter } from './routes/auditPruefen.js';
 import { createKreditkarteRouter } from './routes/kreditkarte.js';
 import { createVertraegeRouter } from './routes/vertraege.js';
+import { createNextcloudClient } from './services/nextcloudClient.js';
 import { createMailerOrFallback } from './services/mailer.js';
 import { createTestMailer } from './services/testmodus/testMailer.js';
 import { createTestmodusSteuerung } from './services/testmodus/steuerung.js';
@@ -127,7 +128,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
  * @param {object} [opts.limiter] fertige Rate-Limiter (nur für die Test-Instanz)
  * @returns {import('express').Express}
  */
-export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuch = undefined, testmodus = false, limiter = null }) {
+export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuch = undefined, testmodus = false, limiter = null, nextcloudClient = undefined }) {
+  // Vertragsdokumente: Nextcloud-Client aus der Konfiguration (null = Ablage nicht eingerichtet); Tests geben einen Fake.
+  const vertragDokumenteClient = nextcloudClient !== undefined ? nextcloudClient : (config.nextcloud ? createNextcloudClient(config.nextcloud) : null);
   const app = express();
   // AUS-03: kein `X-Powered-By: Express`-Header — verrät sonst die eingesetzte Technik (Fingerprint).
   app.disable('x-powered-by');

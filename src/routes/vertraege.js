@@ -23,6 +23,10 @@ import {
   MAX_DOKUMENT_BYTES, ladeDokumentHoch, liefereDokument, loescheDokument, loescheAlleDokumente, uebernehmeGeaenderteFassung,
   ordneDateiNeuZu, DokumentFehler,
 } from '../services/vertragDokumente.js';
+import { getConfigValue } from '../db/adminConfigRepo.js';
+import { getSnipeitStatus } from '../db/vertragSnipeitRepo.js';
+import { snipeitClientAusConfig, verknuepfeBestehende, legeNeuAn, uebertrage, markiereVeraltet } from '../services/snipeitSync.js';
+import { SnipeitFehler } from '../services/snipeitClient.js';
 
 const uploadDokument = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DOKUMENT_BYTES, files: 1 } });
 const AUSFALL_MELDUNG = 'Nextcloud ist gerade nicht erreichbar, bitte später erneut versuchen.';
@@ -32,6 +36,16 @@ export const INTERVALL_AUSWAHL = [1, 3, 6, 12, 24];
 export const KOSTEN_INTERVALLE = { monatlich: 'monatlich', vierteljaehrlich: 'vierteljährlich', halbjaehrlich: 'halbjährlich', jaehrlich: 'jährlich', einmalig: 'einmalig' };
 export const VERTRAGSARTEN = { abo: 'Abo', versicherung: 'Versicherung', miete: 'Miete', wartung: 'Wartung', sonstiges: 'Sonstiges' };
 export const ZAHLUNGSWEGE = { rechnung: 'Rechnung', lastschrift: 'Lastschrift', firmenkarte: 'Firmenkarte' };
+export const SNIPEIT_STATUS_TEXT = {
+  anlage_laeuft: 'Anlage läuft', anlage_unklar: 'Anlage unklar (erneut «Neue Lizenz anlegen» gleicht ab)', verknuepft: 'verknüpft',
+  veraltet: 'veraltet (im Portal geändert, noch nicht übertragen)', fehler: 'Fehler',
+};
+const SNIPEIT_FEHLER_TEXT = {
+  ausfall: 'Snipe-IT ist nicht erreichbar, bitte später erneut versuchen.',
+  abgelehnt: 'Zugriff von Snipe-IT abgelehnt (Token prüfen).',
+  ungueltig: 'Snipe-IT hat die Daten abgelehnt.',
+  nicht_gefunden: 'Diese Lizenz wurde in Snipe-IT nicht gefunden.',
+};
 export const STATUS_TEXT = { aktiv: 'aktiv', gekuendigt: 'gekündigt', ausgelaufen: 'ausgelaufen' };
 
 // Felder, die die verantwortliche Person ohne Verwaltungsrecht ändern darf.
@@ -149,8 +163,13 @@ function werteAusVertrag(v) {
 
 const NEU_STANDARD = { vertragsart: 'sonstiges', verlaengerungsintervall_monate: '12', kuendigungsfrist_tage: '90', automatische_verlaengerung: '1' };
 
-export function createVertraegeRouter({ db, config, csrfProtection = (req, res, next) => next(), nextcloudClient = null }) {
+export function createVertraegeRouter({
+  db, config, csrfProtection = (req, res, next) => next(), nextcloudClient = null, snipeitClientFactory = () => snipeitClientAusConfig(db),
+}) {
   const router = Router();
+  // Snipe-IT-Client nur bei eingeschalteter Anbindung (Admin → Verträge), sonst null.
+  const snipeit = () => (getConfigValue(db, 'snipeit_aktiv') === '1' ? snipeitClientFactory() : null);
+  const snipeitCtx = { portalBaseUrl: config.publicBaseUrl || '' };
   const ich = (req) => req.currentPerson;
   const verwalten = (req) => kannVerwalten(db, config, ich(req));
 
@@ -221,11 +240,18 @@ export function createVertraegeRouter({ db, config, csrfProtection = (req, res, 
   function zeigeDetail(req, res, vertrag, { status = 200, errors = [], meldung = null } = {}) {
     const karte = vertrag.kreditkarte_id ? getKreditkarteById(db, vertrag.kreditkarte_id) : null;
     const gekuendigtVon = vertrag.gekuendigt_von_person_id ? getPersonById(db, vertrag.gekuendigt_von_person_id) : null;
+    const darfVerwalten = verwalten(req);
+    const snipeitVerknuepfung = getSnipeitStatus(db, vertrag.id);
+    // Snipe-IT-Rubrik nur für die Verwaltung, bei eingeschalteter Anbindung und für Abos (oder bestehende Verknüpfung).
+    const snipeitSichtbar = darfVerwalten && getConfigValue(db, 'snipeit_aktiv') === '1' && (vertrag.vertragsart === 'abo' || Boolean(snipeitVerknuepfung));
     res.status(status).render('vertrag', {
-      vertrag, karte, gekuendigtVon, darfVerwalten: verwalten(req), STATUS_TEXT, KOSTEN_INTERVALLE, VERTRAGSARTEN, ZAHLUNGSWEGE,
+      vertrag, karte, gekuendigtVon, darfVerwalten,
+      snipeit: snipeitSichtbar ? { verknuepfung: snipeitVerknuepfung ?? null, STATUS: SNIPEIT_STATUS_TEXT } : null, STATUS_TEXT, KOSTEN_INTERVALLE, VERTRAGSARTEN, ZAHLUNGSWEGE,
       gespeichert: req.query.gespeichert === '1', gekuendigt: req.query.gekuendigt === '1',
       dokumente: listDokumente(db, vertrag.id), dokumentablage: Boolean(nextcloudClient), errors,
-      meldung: meldung ?? ({ hochgeladen: 'Dokument hochgeladen.', geloescht: 'Dokument gelöscht.', uebernommen: 'Geänderte Fassung übernommen.', zugeordnet: 'Datei neu zugeordnet.' }[req.query.dokument] || null),
+      meldung: meldung ?? ({ hochgeladen: 'Dokument hochgeladen.', geloescht: 'Dokument gelöscht.', uebernommen: 'Geänderte Fassung übernommen.', zugeordnet: 'Datei neu zugeordnet.' }[req.query.dokument]
+        || { verknuepft: 'Snipe-IT-Lizenz verknüpft.', neu: 'Snipe-IT: Anlage ausgeführt (Status siehe unten).', uebertragen: 'Snipe-IT: Übertragung ausgeführt (Status siehe unten).' }[req.query.snipeit]
+        || null),
     });
   }
 
@@ -244,15 +270,25 @@ export function createVertraegeRouter({ db, config, csrfProtection = (req, res, 
   });
 
   // POST /vertraege/:id – speichern. Felder ausserhalb der eigenen Befugnis werden ignoriert.
-  router.post('/:id', csrfProtection, (req, res) => {
+  // Verknüpfte Snipe-IT-Lizenz: Verwaltung überträgt gleich (Fehler blockieren das Speichern nie, sie stehen in der
+  // Statuszeile); speichert der Eigentümer oder ist die Anbindung aus, wird die Verknüpfung nur als veraltet markiert.
+  router.post('/:id', csrfProtection, asyncHandler(async (req, res) => {
     const vertrag = ladeVertrag(req, res);
     if (!vertrag) return;
     const darfVerwalten = verwalten(req);
     const { felder, errors, werte } = leseFormular(db, req.body, { verwalten: darfVerwalten, bisher: vertrag });
     if (errors.length > 0) return zeigeFormular(res, { status: 400, vertrag, werte, errors, darfVerwalten });
     updateVertrag(db, vertrag.id, felder);
+    if (getSnipeitStatus(db, vertrag.id)?.lizenz_id) {
+      const client = darfVerwalten ? snipeit() : null;
+      if (client) {
+        try { await uebertrage(db, client, vertrag.id, snipeitCtx); } catch { markiereVeraltet(db, vertrag.id); }
+      } else {
+        markiereVeraltet(db, vertrag.id);
+      }
+    }
     res.redirect(`/vertraege/${vertrag.id}?gespeichert=1`);
-  });
+  }));
 
   // POST /vertraege/:id/kuendigen – Kündigung erfassen (Eigentümer oder Verwaltung); nur aus «aktiv».
   router.post('/:id/kuendigen', csrfProtection, (req, res) => {
@@ -280,6 +316,62 @@ export function createVertraegeRouter({ db, config, csrfProtection = (req, res, 
     }
     deleteVertrag(db, vertrag.id);
     res.redirect('/vertraege?geloescht=1');
+  }));
+
+  // ---- Snipe-IT (nur `vertraege_verwalten`, geprüft vor jedem Client-Aufruf). Kündigen/Löschen rufen Snipe-IT nie auf. ----
+
+  // Lädt den Vertrag, prüft das Verwaltungsrecht und die eingeschaltete Anbindung; liefert { vertrag, client } oder null.
+  function snipeitVorbereitung(req, res) {
+    const vertrag = ladeVertrag(req, res);
+    if (!vertrag) return null;
+    if (!verwalten(req)) { verweigereOhneBerechtigung(req, res, 'fehlendes_recht', 'vertraege_verwalten'); return null; }
+    const client = snipeit();
+    if (!client) { zeigeDetail(req, res, vertrag, { status: 409, errors: ['Die Snipe-IT-Anbindung ist nicht eingeschaltet (Admin → Verträge).'] }); return null; }
+    return { vertrag, client };
+  }
+
+  function snipeitFehlerAnzeigen(req, res, vertrag, err) {
+    if (!(err instanceof SnipeitFehler)) throw err;
+    const status = err.code === 'ausfall' ? 503 : 400;
+    return zeigeDetail(req, res, vertrag, { status, errors: [SNIPEIT_FEHLER_TEXT[err.code] || 'Snipe-IT-Fehler.'] });
+  }
+
+  // POST /vertraege/:id/snipeit/verknuepfen – vorhandene Lizenz (Feld lizenz_id) verknüpfen, ohne sie zu ändern.
+  router.post('/:id/snipeit/verknuepfen', csrfProtection, asyncHandler(async (req, res) => {
+    const vorbereitet = snipeitVorbereitung(req, res);
+    if (!vorbereitet) return;
+    const { vertrag, client } = vorbereitet;
+    const lizenzId = String(req.body.lizenz_id ?? '').trim();
+    if (!/^\d{1,10}$/.test(lizenzId) || Number(lizenzId) < 1) return zeigeDetail(req, res, vertrag, { status: 400, errors: ['Bitte die Lizenz-Nummer aus Snipe-IT als ganze Zahl angeben.'] });
+    try {
+      await verknuepfeBestehende(db, client, vertrag.id, Number(lizenzId), ich(req).churchtools_person_id);
+    } catch (err) {
+      if (err.message === 'Lizenz ist bereits mit einem anderen Vertrag verknüpft') {
+        return zeigeDetail(req, res, vertrag, { status: 409, errors: ['Diese Lizenz ist bereits mit einem anderen Vertrag verknüpft.'] });
+      }
+      return snipeitFehlerAnzeigen(req, res, vertrag, err);
+    }
+    res.redirect(`/vertraege/${vertrag.id}?snipeit=verknuepft`);
+  }));
+
+  // POST /vertraege/:id/snipeit/neu – Lizenz anlegen (gleicht zuerst ab, legt nie doppelt an). Ergebnis in der Statuszeile.
+  router.post('/:id/snipeit/neu', csrfProtection, asyncHandler(async (req, res) => {
+    const vorbereitet = snipeitVorbereitung(req, res);
+    if (!vorbereitet) return;
+    const { vertrag, client } = vorbereitet;
+    if (getSnipeitStatus(db, vertrag.id)?.lizenz_id) return zeigeDetail(req, res, vertrag, { status: 409, errors: ['Der Vertrag ist bereits mit einer Lizenz verknüpft.'] });
+    await legeNeuAn(db, client, vertrag.id, ich(req).churchtools_person_id, snipeitCtx);
+    res.redirect(`/vertraege/${vertrag.id}?snipeit=neu`);
+  }));
+
+  // POST /vertraege/:id/snipeit/uebertragen – Stammdaten erneut auf die verknüpfte Lizenz schreiben.
+  router.post('/:id/snipeit/uebertragen', csrfProtection, asyncHandler(async (req, res) => {
+    const vorbereitet = snipeitVorbereitung(req, res);
+    if (!vorbereitet) return;
+    const { vertrag, client } = vorbereitet;
+    if (!getSnipeitStatus(db, vertrag.id)?.lizenz_id) return zeigeDetail(req, res, vertrag, { status: 409, errors: ['Der Vertrag ist mit keiner Snipe-IT-Lizenz verknüpft.'] });
+    await uebertrage(db, client, vertrag.id, snipeitCtx);
+    res.redirect(`/vertraege/${vertrag.id}?snipeit=uebertragen`);
   }));
 
   // ---- Dokumente (Nextcloud). Zugriff wie beim Vertrag, geprüft vor jedem Nextcloud-Aufruf. ----

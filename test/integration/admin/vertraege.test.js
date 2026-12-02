@@ -111,3 +111,41 @@ test('Nextcloud-Verbindungstest, offene Bereinigungen, manuelle Bereinigung; ohn
   assert.match(res.text, /bereinigt: 1/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vertrag_dokumente').get().n, 0);
 });
+
+test('Snipe-IT-Einstellungen: Token nie im HTML, leeres Feld behält ihn, http abgelehnt, Audit geschwärzt, Verbindungstest', async (t) => {
+  const { fakeSnipeit } = await import('../../helpers/fakeSnipeit.js');
+  const fake = fakeSnipeit();
+  const { db, app, client } = setupVertraege(t, { snipeitClientFactory: () => fake });
+  const agent = await loginAs(app, client, ADMIN);
+  let token = await fetchCsrfToken(agent, '/admin/vertraege');
+  let res = await agent.post('/admin/vertraege/snipeit').type('form')
+    .send({ _csrf: token, aktiv: '1', url: 'https://assets.example.org', kategorie_id: '4', token: 'geheimer-token-123' });
+  assert.equal(res.status, 302);
+  assert.equal(getConfigValue(db, 'snipeit_token'), 'geheimer-token-123');
+  res = await agent.get('/admin/vertraege');
+  assert.doesNotMatch(res.text, /geheimer-token-123/);
+  assert.match(res.text, /Token gesetzt/);
+  token = await fetchCsrfToken(agent, '/admin/vertraege');
+  res = await agent.post('/admin/vertraege/snipeit').type('form').send({ _csrf: token, aktiv: '1', url: 'https://assets.example.org', kategorie_id: '5', token: '' });
+  assert.equal(res.status, 302);
+  assert.equal(getConfigValue(db, 'snipeit_token'), 'geheimer-token-123');
+  assert.equal(getConfigValue(db, 'snipeit_kategorie_id'), '5');
+  res = await agent.post('/admin/vertraege/snipeit').type('form').send({ _csrf: token, aktiv: '1', url: 'http://assets.example.org', kategorie_id: '5', token: '' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /https:\/\//);
+  assert.equal(getConfigValue(db, 'snipeit_url'), 'https://assets.example.org');
+  res = await agent.post('/admin/vertraege/snipeit').type('form').send({ _csrf: token, aktiv: '1', url: 'https://assets.example.org', kategorie_id: 'x', token: '' });
+  assert.equal(res.status, 400);
+  const ev = db.prepare("SELECT vorher, nachher FROM audit_ereignisse WHERE objekt = 'admin_config' AND objekt_id = 'snipeit_token'").all();
+  assert.ok(ev.length > 0);
+  for (const e of ev) assert.ok(!`${e.vorher}${e.nachher}`.includes('geheimer-token-123'));
+  res = await agent.post('/admin/vertraege/snipeit-test').type('form').send({ _csrf: token });
+  assert.match(res.text, /Verbindung ok/);
+  fake.ausfall = true;
+  res = await agent.post('/admin/vertraege/snipeit-test').type('form').send({ _csrf: token });
+  assert.match(res.text, /Snipe-IT ist nicht erreichbar/);
+  // ohne Recht: 403
+  const eigen = await loginAs(app, client, EIGEN);
+  assert.equal((await eigen.post('/admin/vertraege/snipeit').type('form').send({ aktiv: '1' })).status, 403);
+  assert.equal((await eigen.post('/admin/vertraege/snipeit-test').type('form').send({})).status, 403);
+});

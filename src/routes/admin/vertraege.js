@@ -1,5 +1,6 @@
 // Admin → Verträge (`/admin/vertraege`, Recht `vertraege_verwalten`, docs/vertraege.md): Vertragskategorien anlegen und
-// (de)aktivieren sowie die Vorlaufzeiten für Erinnerung und Eskalation (Job vertrag-erinnerungen) festlegen.
+// (de)aktivieren, die Vorlaufzeiten für Erinnerung und Eskalation (Job vertrag-erinnerungen) festlegen, die
+// Dokumentablage prüfen und die optionale Snipe-IT-Anbindung einstellen (der Token erscheint nie im HTML).
 // Bewusst eine Seite für Kategorien und Einstellungen. Deaktivierte Kategorien verschwinden nur aus der Auswahl;
 // bestehende Verträge behalten sie.
 
@@ -9,6 +10,14 @@ import { listKategorien, createKategorie, setKategorieAktiv, getKategorie } from
 import { listOffeneBereinigungen } from '../../db/vertragDokumenteRepo.js';
 import { bereinigeDokumente } from '../../services/vertragDokumente.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
+import { snipeitClientAusConfig } from '../../services/snipeitSync.js';
+
+const SNIPEIT_FEHLER = {
+  ausfall: 'Snipe-IT ist nicht erreichbar.',
+  abgelehnt: 'Zugriff von Snipe-IT abgelehnt (Token prüfen).',
+  nicht_gefunden: 'Snipe-IT: Schnittstelle nicht gefunden (Adresse prüfen).',
+  ungueltig: 'Snipe-IT hat die Anfrage abgelehnt.',
+};
 
 // Fehlerarten des Nextcloud-Clients als Text (nie mit Zugangsdaten).
 const NEXTCLOUD_FEHLER = {
@@ -17,7 +26,9 @@ const NEXTCLOUD_FEHLER = {
   nicht_gefunden: 'Der Basisordner wurde in Nextcloud nicht gefunden.',
 };
 
-export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, next) => next(), nextcloudClient = null }) {
+export function createVertraegeAdminRouter({
+  db, csrfProtection = (req, res, next) => next(), nextcloudClient = null, snipeitClientFactory = () => snipeitClientAusConfig(db),
+}) {
   const router = Router();
 
   function zeige(res, { status = 200, errors = [], meldung = null, werte = {} } = {}) {
@@ -30,10 +41,16 @@ export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, nex
       meldung,
       dokumentablage: Boolean(nextcloudClient),
       offeneBereinigungen: listOffeneBereinigungen(db, { aelterAlsMinuten: 0 }),
+      snipeit: {
+        aktiv: (werte.snipeit_aktiv ?? getConfigValue(db, 'snipeit_aktiv')) === '1',
+        url: werte.snipeit_url ?? getConfigValue(db, 'snipeit_url'),
+        kategorieId: werte.snipeit_kategorie_id ?? getConfigValue(db, 'snipeit_kategorie_id'),
+        tokenGesetzt: Boolean(getConfigValue(db, 'snipeit_token')),
+      },
     });
   }
 
-  const MELDUNGEN = { kategorie: 'Kategorie angelegt.', status: 'Kategorie gespeichert.', einstellungen: 'Vorlaufzeiten gespeichert.' };
+  const MELDUNGEN = { kategorie: 'Kategorie angelegt.', status: 'Kategorie gespeichert.', einstellungen: 'Vorlaufzeiten gespeichert.', snipeit: 'Snipe-IT-Einstellungen gespeichert.' };
 
   // GET /admin/vertraege
   router.get('/', (req, res) => zeige(res, { meldung: MELDUNGEN[req.query.gespeichert] || null }));
@@ -95,6 +112,43 @@ export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, nex
     const text = `Bereinigung: bereinigt: ${r.bereinigt}, offen: ${r.offen}.`;
     if (r.fehler) return zeige(res, { errors: [`${text} ${NEXTCLOUD_FEHLER[r.fehler] || ''}`.trim()] });
     zeige(res, { meldung: text });
+  }));
+
+  // POST /admin/vertraege/snipeit – Felder aktiv, url (https://), kategorie_id (Zahl oder leer), token (leer = behalten).
+  router.post('/snipeit', csrfProtection, (req, res) => {
+    const aktiv = req.body.aktiv === '1' ? '1' : '0';
+    const url = String(req.body.url ?? '').trim().replace(/\/+$/, '');
+    const kategorieId = String(req.body.kategorie_id ?? '').trim();
+    const token = String(req.body.token ?? '').trim();
+    const werte = { snipeit_aktiv: aktiv, snipeit_url: url, snipeit_kategorie_id: kategorieId };
+    const errors = [];
+    if (url) {
+      let ok = false;
+      try { ok = new URL(url).protocol === 'https:'; } catch { ok = false; }
+      if (!ok) errors.push('Snipe-IT-Adresse: bitte eine Adresse mit https:// angeben.');
+    } else if (aktiv === '1') {
+      errors.push('Snipe-IT-Adresse: bitte eine Adresse mit https:// angeben.');
+    }
+    if (kategorieId && !/^\d{1,10}$/.test(kategorieId)) errors.push('Lizenzkategorie: bitte die Nummer der Kategorie aus Snipe-IT angeben.');
+    if (aktiv === '1' && !token && !getConfigValue(db, 'snipeit_token')) errors.push('Bitte einen API-Token angeben.');
+    if (errors.length > 0) return zeige(res, { status: 400, errors, werte });
+    setConfigValue(db, 'snipeit_url', url);
+    setConfigValue(db, 'snipeit_kategorie_id', kategorieId);
+    if (token) setConfigValue(db, 'snipeit_token', token);
+    setConfigValue(db, 'snipeit_aktiv', aktiv);
+    res.redirect('/admin/vertraege?gespeichert=snipeit');
+  });
+
+  // POST /admin/vertraege/snipeit-test – Verbindung mit den gespeicherten Einstellungen prüfen.
+  router.post('/snipeit-test', csrfProtection, asyncHandler(async (req, res) => {
+    const client = getConfigValue(db, 'snipeit_aktiv') === '1' ? snipeitClientFactory() : null;
+    if (!client) return zeige(res, { status: 409, errors: ['Die Snipe-IT-Anbindung ist nicht eingeschaltet oder unvollständig.'] });
+    try {
+      await client.ping();
+    } catch (err) {
+      return zeige(res, { errors: [SNIPEIT_FEHLER[err.code] || 'Verbindung fehlgeschlagen.'] });
+    }
+    zeige(res, { meldung: 'Snipe-IT: Verbindung ok.' });
   }));
 
   return router;

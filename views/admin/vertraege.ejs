@@ -86,4 +86,33 @@
         </table>
       </div>
     <% } %>
+
+    <h2 class="h5 mt-4">Snipe-IT (optional)</h2>
+    <p class="text-muted">Software-Abos lassen sich mit einer Lizenz in Snipe-IT verknüpfen. Das Portal überträgt nur Name, Lizenzanzahl, Lizenznehmer-E-Mail, Anbieter und Lizenzablauf; Kosten, Fristen und Zuweisungen bleiben unberührt.</p>
+    <form method="post" action="/admin/vertraege/snipeit" class="row g-2 align-items-end mb-2" style="max-width: 720px" autocomplete="off">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="col-12 form-check ms-2">
+        <input class="form-check-input" type="checkbox" id="snipeit_aktiv" name="aktiv" value="1" <%= snipeit.aktiv ? 'checked' : '' %>>
+        <label class="form-check-label" for="snipeit_aktiv">Snipe-IT-Anbindung einschalten</label>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="snipeit_url">Adresse</label>
+        <input type="url" class="form-control" id="snipeit_url" name="url" placeholder="https://assets.example.org" value="<%= snipeit.url %>">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="snipeit_kategorie_id">Lizenzkategorie (Nummer in Snipe-IT)</label>
+        <input class="form-control" id="snipeit_kategorie_id" name="kategorie_id" inputmode="numeric" value="<%= snipeit.kategorieId %>">
+      </div>
+      <div class="col-sm-8">
+        <label class="form-label" for="snipeit_token">API-Token <span class="text-muted">(<%= snipeit.tokenGesetzt ? 'Token gesetzt; leer lassen = unverändert' : 'Token nicht gesetzt' %>)</span></label>
+        <input type="password" class="form-control" id="snipeit_token" name="token" autocomplete="new-password" value="">
+      </div>
+      <div class="col-sm-4"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+    <% if (snipeit.aktiv) { %>
+      <form method="post" action="/admin/vertraege/snipeit-test">
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Verbindung testen</button>
+      </form>
+    <% } %>
 <%- include('../_seite_ende') %>

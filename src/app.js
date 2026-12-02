@@ -96,6 +96,7 @@ import { createAuditPruefenRouter } from './routes/auditPruefen.js';
 import { createKreditkarteRouter } from './routes/kreditkarte.js';
 import { createVertraegeRouter } from './routes/vertraege.js';
 import { createNextcloudClient } from './services/nextcloudClient.js';
+import { snipeitClientAusConfig } from './services/snipeitSync.js';
 import { createMailerOrFallback } from './services/mailer.js';
 import { createTestMailer } from './services/testmodus/testMailer.js';
 import { createTestmodusSteuerung } from './services/testmodus/steuerung.js';
@@ -128,9 +129,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
  * @param {object} [opts.limiter] fertige Rate-Limiter (nur für die Test-Instanz)
  * @returns {import('express').Express}
  */
-export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuch = undefined, testmodus = false, limiter = null, nextcloudClient = undefined }) {
+export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuch = undefined, testmodus = false, limiter = null, nextcloudClient = undefined, snipeitClientFactory = undefined }) {
   // Vertragsdokumente: Nextcloud-Client aus der Konfiguration (null = Ablage nicht eingerichtet); Tests geben einen Fake.
   const vertragDokumenteClient = nextcloudClient !== undefined ? nextcloudClient : (config.nextcloud ? createNextcloudClient(config.nextcloud) : null);
+  // Snipe-IT: Client je Aufruf aus Admin → Verträge (Einstellungen können sich ändern); Tests geben eine Fabrik mit Fake.
+  const snipeitFabrik = snipeitClientFactory ?? (() => snipeitClientAusConfig(db));
   const app = express();
   // AUS-03: kein `X-Powered-By: Express`-Header — verrät sonst die eingesetzte Technik (Fingerprint).
   app.disable('x-powered-by');
@@ -359,7 +362,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   // Formulare werden weitergeleitet; 308 erhaelt Methode und Body, die Pruefungen gelten am Ziel.
   app.use('/admin/debitoren', (req, res) => res.redirect(req.method === 'GET' || req.method === 'HEAD' ? 301 : 308, `/admin/kreditoren${req.url.replace(/^\/(?=\?|$)/, '')}`));
   app.use('/admin/kreditkarten', requirePermission(db, config, 'kreditkarten_verwalten'), createKreditkartenAdminRouter({ db, csrfProtection }));
-  app.use('/admin/vertraege', requirePermission(db, config, 'vertraege_verwalten'), createVertraegeAdminRouter({ db, csrfProtection, nextcloudClient: vertragDokumenteClient }));
+  app.use('/admin/vertraege', requirePermission(db, config, 'vertraege_verwalten'), createVertraegeAdminRouter({ db, csrfProtection, nextcloudClient: vertragDokumenteClient, snipeitClientFactory: snipeitFabrik }));
   app.use('/admin/budgets', requirePermission(db, config, 'budgets_verwalten'), createBudgetsRouter({ db, csrfProtection }));
   app.use('/admin/benachrichtigungen', requirePermission(db, config, 'benachrichtigungen_verwalten'), createBenachrichtigungenRouter({ db, config, mailer, csrfProtection }));
   // Frühere Seiten (Lesezeichen): Eskalationszeiten und Mail-Einstellungen sind jetzt Ereignisse dort.
@@ -407,7 +410,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   app.use('/auswertung', sessionLimiter, requireLogin(), createAuswertungRouter({ db, config }));
   app.use('/meine-spesen', sessionLimiter, requireLogin(), createMeineSpesenRouter({ db, config }));
   app.use('/kreditkarte', sessionLimiter, requireLogin(), createKreditkarteRouter({ db, config, csrfProtection }));
-  app.use('/vertraege', sessionLimiter, requireLogin(), createVertraegeRouter({ db, config, csrfProtection, nextcloudClient: vertragDokumenteClient }));
+  app.use('/vertraege', sessionLimiter, requireLogin(), createVertraegeRouter({ db, config, csrfProtection, nextcloudClient: vertragDokumenteClient, snipeitClientFactory: snipeitFabrik }));
   app.use('/banner', sessionLimiter, requireLogin(), createBannerRouter({ db, csrfProtection }));
   app.use('/datenschutz', sessionLimiter, requireLogin(), createDatenschutzRouter({ db }));
   app.use('/fehler-melden', sessionLimiter, requireLogin(), fehlerMeldenLimiter, createFehlerMeldenRouter({ db, config, mailer, csrfProtection }));

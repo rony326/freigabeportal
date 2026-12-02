@@ -53,6 +53,7 @@
     </div>
 
     <%- include('_vertrag_dokumente') %>
+    <% if (snipeit) { %><%- include('_vertrag_snipeit') %><% } %>
 
     <div class="d-flex flex-wrap gap-2 mt-4">
       <% if (vertrag.status === 'aktiv') { %>

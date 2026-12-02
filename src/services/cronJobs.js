@@ -72,6 +72,8 @@ import { pruefeUndFinalisiereSplitGruppe } from './splitGruppenExport.js';
 import { listFaelligeFuerJob } from '../db/vertraegeRepo.js';
 import { personenMitVerwaltungsrecht } from './vertraegeZugriff.js';
 import { fristDatum as berechneFristDatum, ruecktTermin, zuerichHeute } from './vertraege.js';
+import { bereinigeDokumente } from './vertragDokumente.js';
+import { createNextcloudClient } from './nextcloudClient.js';
 
 // Ab diesem Alter dürfen liegengebliebene temporäre Dateien von pdf-bereinigung gelöscht werden.
 const TMP_MAX_ALTER_MS = 60 * 60 * 1000; // 1 Stunde
@@ -904,7 +906,9 @@ function datumCh(iso) {
   return `${t}.${m}.${j}`;
 }
 
-async function runVertragErinnerungenJobInternal(db, config, mailer, jetzt = new Date()) {
+// Danach räumt er die Vertragsdokumente in Nextcloud auf (abgebrochene Uploads, offene Löschungen); ein Nextcloud-Fehler
+// ändert den Jobstatus nicht, steht aber in den Details.
+async function runVertragErinnerungenJobInternal(db, config, mailer, jetzt = new Date(), { nextcloudClient } = {}) {
   if (getConfigValue(db, 'vertrag_erinnerungen_aktiv') !== '1') return { status: 'uebersprungen' };
   const gestartetAm = new Date().toISOString();
   try {
@@ -976,7 +980,16 @@ async function runVertragErinnerungenJobInternal(db, config, mailer, jetzt = new
     });
 
     const bilanz = await stelleEintraegeZu(db, mailer, plan.eintraege);
-    const fachlich = `Erinnerungen: ${plan.erinnerungen}, Eskalationen: ${plan.eskalationen}, verlängert: ${plan.verlaengert}, ausgelaufen: ${plan.ausgelaufen}`;
+    let fachlich = `Erinnerungen: ${plan.erinnerungen}, Eskalationen: ${plan.eskalationen}, verlängert: ${plan.verlaengert}, ausgelaufen: ${plan.ausgelaufen}`;
+    const client = nextcloudClient !== undefined ? nextcloudClient : (config.nextcloud ? createNextcloudClient(config.nextcloud) : null);
+    if (client) {
+      try {
+        const b = await bereinigeDokumente(db, client);
+        fachlich += `; Dokumente: bereinigt ${b.bereinigt}, offen ${b.offen}${b.fehler ? `, Nextcloud-Fehler: ${b.fehler}` : ''}`;
+      } catch (err) {
+        fachlich += `; Dokumente: Bereinigung fehlgeschlagen (${err.code || 'unbekannt'})`;
+      }
+    }
     const abschluss = abschlussMitBilanz(fachlich, bilanz);
     logCronLauf(db, { job: 'vertrag-erinnerungen', gestartetAm, beendetAm: new Date().toISOString(), status: abschluss.status, details: abschluss.details });
     return {

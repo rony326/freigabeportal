@@ -172,19 +172,22 @@ export async function ordneDateiNeuZu(db, client, dokumentId, relPfad) {
 }
 
 // Räumt auf: ausstehende Uploads älter als 60 min (Datei löschen, Zeile entfernen) und offene Löschungen (erneut versuchen).
+// `fehler`: Fehlerart des letzten gescheiterten Versuchs (z. B. 'ausfall') oder null.
 export async function bereinigeDokumente(db, client) {
   brauchtClient(client);
   let bereinigt = 0;
   let offen = 0;
+  let fehler = null;
   for (const dok of listOffeneBereinigungen(db, { aelterAlsMinuten: BEREINIGEN_NACH_MINUTEN })) {
     try {
       if (dok.status === 'ausstehend') markiereLoeschungOffen(db, dok.id);
       await client.deleteFile(dok.nextcloud_pfad);
       entferneZeile(db, dok.id);
       bereinigt += 1;
-    } catch {
+    } catch (err) {
       offen += 1;
+      fehler = err.code || 'unbekannt';
     }
   }
-  return { bereinigt, offen };
+  return { bereinigt, offen, fehler };
 }

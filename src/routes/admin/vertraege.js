@@ -6,8 +6,18 @@
 import { Router } from 'express';
 import { getConfigValue, setConfigValue } from '../../db/adminConfigRepo.js';
 import { listKategorien, createKategorie, setKategorieAktiv, getKategorie } from '../../db/vertraegeRepo.js';
+import { listOffeneBereinigungen } from '../../db/vertragDokumenteRepo.js';
+import { bereinigeDokumente } from '../../services/vertragDokumente.js';
+import { asyncHandler } from '../../middleware/asyncHandler.js';
 
-export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, next) => next() }) {
+// Fehlerarten des Nextcloud-Clients als Text (nie mit Zugangsdaten).
+const NEXTCLOUD_FEHLER = {
+  ausfall: 'Nextcloud ist nicht erreichbar.',
+  abgelehnt: 'Nextcloud hat den Zugriff abgelehnt (Benutzer/App-Passwort prüfen).',
+  nicht_gefunden: 'Der Basisordner wurde in Nextcloud nicht gefunden.',
+};
+
+export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, next) => next(), nextcloudClient = null }) {
   const router = Router();
 
   function zeige(res, { status = 200, errors = [], meldung = null, werte = {} } = {}) {
@@ -18,6 +28,8 @@ export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, nex
       neueKategorie: werte.name ?? '',
       errors,
       meldung,
+      dokumentablage: Boolean(nextcloudClient),
+      offeneBereinigungen: listOffeneBereinigungen(db, { aelterAlsMinuten: 0 }),
     });
   }
 
@@ -64,6 +76,26 @@ export function createVertraegeAdminRouter({ db, csrfProtection = (req, res, nex
     setConfigValue(db, 'vertrag_eskalation_vorlauf_tage', String(eskalation));
     res.redirect('/admin/vertraege?gespeichert=einstellungen');
   });
+
+  // POST /admin/vertraege/nextcloud-test – Verbindung zur Dokumentablage prüfen.
+  router.post('/nextcloud-test', csrfProtection, asyncHandler(async (req, res) => {
+    if (!nextcloudClient) return zeige(res, { status: 409, errors: ['Die Dokumentablage ist nicht eingerichtet (NEXTCLOUD_URL fehlt).'] });
+    try {
+      await nextcloudClient.ping();
+    } catch (err) {
+      return zeige(res, { errors: [NEXTCLOUD_FEHLER[err.code] || 'Verbindung fehlgeschlagen.'] });
+    }
+    zeige(res, { meldung: 'Verbindung ok.' });
+  }));
+
+  // POST /admin/vertraege/bereinigung – abgebrochene Uploads und offene Löschungen jetzt aufräumen.
+  router.post('/bereinigung', csrfProtection, asyncHandler(async (req, res) => {
+    if (!nextcloudClient) return zeige(res, { status: 409, errors: ['Die Dokumentablage ist nicht eingerichtet (NEXTCLOUD_URL fehlt).'] });
+    const r = await bereinigeDokumente(db, nextcloudClient);
+    const text = `Bereinigung: bereinigt: ${r.bereinigt}, offen: ${r.offen}.`;
+    if (r.fehler) return zeige(res, { errors: [`${text} ${NEXTCLOUD_FEHLER[r.fehler] || ''}`.trim()] });
+    zeige(res, { meldung: text });
+  }));
 
   return router;
 }

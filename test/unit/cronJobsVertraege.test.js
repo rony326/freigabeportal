@@ -165,3 +165,34 @@ test('cron_log erhält einen Eintrag mit Bilanz', async () => {
   assert.equal(log[0].status, 'erfolg');
   assert.match(log[0].details, /Erinnerungen: 1/);
 });
+
+test('Nextcloud-Ausfall: Erinnerungen gehen trotzdem raus, Status erfolg, details nennen den Ausfall', async () => {
+  const { fakeNextcloud } = await import('../helpers/fakeNextcloud.js');
+  const { db, vertrag } = setup();
+  vertrag({ naechster_verlaengerungstermin: plus(60) });
+  const nc = fakeNextcloud();
+  nc.ausfall = true;
+  // offene Bereinigung, damit Nextcloud überhaupt angefragt wird
+  db.prepare(`INSERT INTO vertrag_dokumente (vertrag_id, dateiname, nextcloud_pfad, mime_typ, groesse_bytes, status, erstellt_am)
+    VALUES ((SELECT MIN(id) FROM vertraege), 'a.pdf', '1-x/a.pdf', 'application/pdf', 1, 'loeschung_offen', '2026-01-01T00:00:00Z')`).run();
+  const r = await runVertragErinnerungenJob(db, CONFIG, mailer(), JETZT, { nextcloudClient: nc });
+  assert.equal(r.status, 'erfolg');
+  assert.equal(nachTyp(db, 'vertrag-erinnerung').length, 1);
+  const log = listRecentCronLog(db, 'vertrag-erinnerungen', 1)[0];
+  assert.match(log.details, /Dokumente: bereinigt 0, offen 1/);
+  assert.match(log.details, /Nextcloud-Fehler: ausfall/);
+});
+
+test('Alte ausstehende Dokumentzeile wird im Job bereinigt und gezählt', async () => {
+  const { fakeNextcloud } = await import('../helpers/fakeNextcloud.js');
+  const { db, vertrag } = setup();
+  const id = vertrag();
+  const nc = fakeNextcloud();
+  nc.dateien.set(`${id}-x/a.pdf`, { buffer: Buffer.from('x'), etag: 'e', fileId: '1' });
+  db.prepare(`INSERT INTO vertrag_dokumente (vertrag_id, dateiname, nextcloud_pfad, mime_typ, groesse_bytes, status, erstellt_am)
+    VALUES (?, 'a.pdf', ?, 'application/pdf', 1, 'ausstehend', '2026-01-01T00:00:00Z')`).run(id, `${id}-x/a.pdf`);
+  await runVertragErinnerungenJob(db, CONFIG, mailer(), JETZT, { nextcloudClient: nc });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vertrag_dokumente').get().n, 0);
+  assert.equal(nc.dateien.size, 0);
+  assert.match(listRecentCronLog(db, 'vertrag-erinnerungen', 1)[0].details, /Dokumente: bereinigt 1, offen 0/);
+});

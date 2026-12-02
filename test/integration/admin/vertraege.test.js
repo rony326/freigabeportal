@@ -79,3 +79,35 @@ test('Vorlaufzeiten speichern und ungültige ablehnen', async (t) => {
   assert.equal(getConfigValue(db, 'vertrag_eskalation_vorlauf_tage'), '10');
   assert.ok(createKategorie);
 });
+
+test('Nextcloud-Verbindungstest, offene Bereinigungen, manuelle Bereinigung; ohne Recht 403', async (t) => {
+  const { fakeNextcloud } = await import('../../helpers/fakeNextcloud.js');
+  const nc = fakeNextcloud();
+  const { db, app, client, neu } = setupVertraege(t, { nextcloudClient: nc });
+  const id = neu();
+  db.prepare(`INSERT INTO vertrag_dokumente (vertrag_id, dateiname, nextcloud_pfad, mime_typ, groesse_bytes, status, erstellt_am)
+    VALUES (?, 'offen.pdf', '1-x/a.pdf', 'application/pdf', 1, 'loeschung_offen', '2026-01-01T00:00:00Z')`).run(id);
+  const manager = await loginAs(app, client, MANAGER);
+  for (const pfad of ['/admin/vertraege/nextcloud-test', '/admin/vertraege/bereinigung']) {
+    assert.equal((await manager.post(pfad).type('form').send({})).status, 403, pfad);
+  }
+  assert.equal(nc.aufrufe, 0);
+  const admin = await loginAs(app, client, ADMIN);
+  const seite = await admin.get('/admin/vertraege');
+  assert.match(seite.text, /offen\.pdf/);
+  assert.match(seite.text, /Löschung offen/);
+  let token = await fetchCsrfToken(admin, '/admin/vertraege');
+  let res = await admin.post('/admin/vertraege/nextcloud-test').type('form').send({ _csrf: token });
+  assert.equal(res.status, 200);
+  assert.match(res.text, /Verbindung ok/);
+  nc.ausfall = true;
+  res = await admin.post('/admin/vertraege/nextcloud-test').type('form').send({ _csrf: token });
+  assert.match(res.text, /nicht erreichbar/);
+  assert.doesNotMatch(res.text, /appPassword|App-Passwort:/);
+  nc.ausfall = false;
+  token = await fetchCsrfToken(admin, '/admin/vertraege');
+  res = await admin.post('/admin/vertraege/bereinigung').type('form').send({ _csrf: token });
+  assert.equal(res.status, 200);
+  assert.match(res.text, /bereinigt: 1/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vertrag_dokumente').get().n, 0);
+});

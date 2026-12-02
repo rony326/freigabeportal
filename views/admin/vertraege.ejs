@@ -50,4 +50,40 @@
       </div>
       <div class="col-sm-4"><button type="submit" class="btn btn-outline-primary">Hinzufügen</button></div>
     </form>
+
+    <h2 class="h5 mt-4">Dokumentablage (Nextcloud)</h2>
+    <% if (!dokumentablage) { %>
+      <p class="text-muted">Nicht eingerichtet. Siehe docs/vertraege.md (Umgebungsvariablen NEXTCLOUD_*).</p>
+    <% } else { %>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <form method="post" action="/admin/vertraege/nextcloud-test">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Verbindung testen</button>
+        </form>
+        <form method="post" action="/admin/vertraege/bereinigung">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">Jetzt bereinigen</button>
+        </form>
+      </div>
+    <% } %>
+    <h2 class="h5 mt-3">Offene Bereinigungen</h2>
+    <% if (offeneBereinigungen.length === 0) { %>
+      <p class="text-muted">Keine.</p>
+    <% } else { %>
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead><tr><th>Vertrag</th><th>Datei</th><th>Status</th><th>Seit</th></tr></thead>
+          <tbody>
+            <% offeneBereinigungen.forEach((d) => { %>
+              <tr>
+                <td><a href="/vertraege/<%= d.vertrag_id %>"><%= d.anbieter %></a></td>
+                <td><%= d.dateiname %></td>
+                <td><%= d.status === 'loeschung_offen' ? 'Löschung offen' : 'Upload nicht abgeschlossen' %></td>
+                <td><%- include('../_vertrag_datum', { d: d.erstellt_am }) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
 <%- include('../_seite_ende') %>

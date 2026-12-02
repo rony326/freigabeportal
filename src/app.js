@@ -359,7 +359,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   // Formulare werden weitergeleitet; 308 erhaelt Methode und Body, die Pruefungen gelten am Ziel.
   app.use('/admin/debitoren', (req, res) => res.redirect(req.method === 'GET' || req.method === 'HEAD' ? 301 : 308, `/admin/kreditoren${req.url.replace(/^\/(?=\?|$)/, '')}`));
   app.use('/admin/kreditkarten', requirePermission(db, config, 'kreditkarten_verwalten'), createKreditkartenAdminRouter({ db, csrfProtection }));
-  app.use('/admin/vertraege', requirePermission(db, config, 'vertraege_verwalten'), createVertraegeAdminRouter({ db, csrfProtection }));
+  app.use('/admin/vertraege', requirePermission(db, config, 'vertraege_verwalten'), createVertraegeAdminRouter({ db, csrfProtection, nextcloudClient: vertragDokumenteClient }));
   app.use('/admin/budgets', requirePermission(db, config, 'budgets_verwalten'), createBudgetsRouter({ db, csrfProtection }));
   app.use('/admin/benachrichtigungen', requirePermission(db, config, 'benachrichtigungen_verwalten'), createBenachrichtigungenRouter({ db, config, mailer, csrfProtection }));
   // Frühere Seiten (Lesezeichen): Eskalationszeiten und Mail-Einstellungen sind jetzt Ereignisse dort.

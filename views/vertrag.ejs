@@ -6,6 +6,8 @@
     <p><a href="/vertraege">← Alle Verträge</a></p>
     <% if (gespeichert) { %><div class="alert alert-success">Gespeichert.</div><% } %>
     <% if (gekuendigt) { %><div class="alert alert-success">Die Kündigung ist erfasst. Bitte kündige den Vertrag auch beim Anbieter.</div><% } %>
+    <% if (locals.meldung) { %><div class="alert alert-success"><%= meldung %></div><% } %>
+    <%- include('_fehler_liste', { errors: locals.errors || [] }) %>
 
     <% if (vertrag.status === 'gekuendigt') { %>
       <div class="alert alert-warning">Gekündigt, läuft aus am <%- include('_vertrag_datum', { d: vertrag.naechster_verlaengerungstermin }) %>.
@@ -49,6 +51,8 @@
         <div class="col-12"><h2 class="h5">Beschreibung</h2><p style="white-space: pre-line"><%= vertrag.beschreibung %></p></div>
       <% } %>
     </div>
+
+    <%- include('_vertrag_dokumente') %>
 
     <div class="d-flex flex-wrap gap-2 mt-4">
       <% if (vertrag.status === 'aktiv') { %>

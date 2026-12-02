@@ -13,6 +13,20 @@ import {
 import { kannVerwalten, kannSehen, kannNeuAnlegen, kannLoeschen } from '../services/vertraegeZugriff.js';
 import { normalisiereBetrag, zuerichHeute } from '../services/vertraege.js';
 import { verweigereOhneBerechtigung } from '../middleware/roles.js';
+import multer from 'multer';
+import { mitAuditKontext } from '../services/auditContext.js';
+import { begrenzeUploadGroesse } from '../middleware/uploadLimit.js';
+import { asyncHandler, asyncCallback } from '../middleware/asyncHandler.js';
+import { listDokumente, getDokument } from '../db/vertragDokumenteRepo.js';
+import { NextcloudFehler } from '../services/nextcloudClient.js';
+import {
+  MAX_DOKUMENT_BYTES, ladeDokumentHoch, liefereDokument, loescheDokument, loescheAlleDokumente, uebernehmeGeaenderteFassung,
+  ordneDateiNeuZu, DokumentFehler,
+} from '../services/vertragDokumente.js';
+
+const uploadDokument = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_DOKUMENT_BYTES, files: 1 } });
+const AUSFALL_MELDUNG = 'Nextcloud ist gerade nicht erreichbar, bitte später erneut versuchen.';
+const DATEI_GEAENDERT_MELDUNG = 'Die Datei wurde in Nextcloud geändert/verschoben oder gelöscht. Bitte Verwaltung kontaktieren.';
 
 export const INTERVALL_AUSWAHL = [1, 3, 6, 12, 24];
 export const KOSTEN_INTERVALLE = { monatlich: 'monatlich', vierteljaehrlich: 'vierteljährlich', halbjaehrlich: 'halbjährlich', jaehrlich: 'jährlich', einmalig: 'einmalig' };
@@ -135,7 +149,7 @@ function werteAusVertrag(v) {
 
 const NEU_STANDARD = { vertragsart: 'sonstiges', verlaengerungsintervall_monate: '12', kuendigungsfrist_tage: '90', automatische_verlaengerung: '1' };
 
-export function createVertraegeRouter({ db, config, csrfProtection = (req, res, next) => next() }) {
+export function createVertraegeRouter({ db, config, csrfProtection = (req, res, next) => next(), nextcloudClient = null }) {
   const router = Router();
   const ich = (req) => req.currentPerson;
   const verwalten = (req) => kannVerwalten(db, config, ich(req));
@@ -202,16 +216,24 @@ export function createVertraegeRouter({ db, config, csrfProtection = (req, res, 
     res.redirect(`/vertraege/${id}`);
   });
 
+  // Detailseite; `errors`/`status` für Rückmeldungen der Dokument-Aktionen (Seite lädt auch bei Nextcloud-Ausfall,
+  // die Dokumentliste kommt aus der Datenbank).
+  function zeigeDetail(req, res, vertrag, { status = 200, errors = [], meldung = null } = {}) {
+    const karte = vertrag.kreditkarte_id ? getKreditkarteById(db, vertrag.kreditkarte_id) : null;
+    const gekuendigtVon = vertrag.gekuendigt_von_person_id ? getPersonById(db, vertrag.gekuendigt_von_person_id) : null;
+    res.status(status).render('vertrag', {
+      vertrag, karte, gekuendigtVon, darfVerwalten: verwalten(req), STATUS_TEXT, KOSTEN_INTERVALLE, VERTRAGSARTEN, ZAHLUNGSWEGE,
+      gespeichert: req.query.gespeichert === '1', gekuendigt: req.query.gekuendigt === '1',
+      dokumente: listDokumente(db, vertrag.id), dokumentablage: Boolean(nextcloudClient), errors,
+      meldung: meldung ?? ({ hochgeladen: 'Dokument hochgeladen.', geloescht: 'Dokument gelöscht.', uebernommen: 'Geänderte Fassung übernommen.', zugeordnet: 'Datei neu zugeordnet.' }[req.query.dokument] || null),
+    });
+  }
+
   // GET /vertraege/:id – Detail.
   router.get('/:id', (req, res) => {
     const vertrag = ladeVertrag(req, res);
     if (!vertrag) return;
-    const karte = vertrag.kreditkarte_id ? getKreditkarteById(db, vertrag.kreditkarte_id) : null;
-    const gekuendigtVon = vertrag.gekuendigt_von_person_id ? getPersonById(db, vertrag.gekuendigt_von_person_id) : null;
-    res.render('vertrag', {
-      vertrag, karte, gekuendigtVon, darfVerwalten: verwalten(req), STATUS_TEXT, KOSTEN_INTERVALLE, VERTRAGSARTEN, ZAHLUNGSWEGE,
-      gespeichert: req.query.gespeichert === '1', gekuendigt: req.query.gekuendigt === '1',
-    });
+    zeigeDetail(req, res, vertrag);
   });
 
   // GET /vertraege/:id/bearbeiten – Formular (Eigentümer: eigene Felder, Verwaltung: alle).
@@ -246,14 +268,126 @@ export function createVertraegeRouter({ db, config, csrfProtection = (req, res, 
   });
 
   // POST /vertraege/:id/loeschen – Vertrag endgültig löschen (nur Verwaltung, für Fehlerfassungen; der Audit-Trigger
-  // sichert den letzten Stand im Audit-Log).
-  router.post('/:id/loeschen', csrfProtection, (req, res) => {
+  // sichert den letzten Stand im Audit-Log). Zuerst alle Dokumente in Nextcloud; bleibt eines offen, bleibt der Vertrag.
+  router.post('/:id/loeschen', csrfProtection, asyncHandler(async (req, res) => {
     const vertrag = ladeVertrag(req, res);
     if (!vertrag) return;
     if (!kannLoeschen(db, config, ich(req))) return verweigereOhneBerechtigung(req, res, 'fehlendes_recht', 'vertraege_verwalten');
+    const hatDokumente = db.prepare('SELECT 1 FROM vertrag_dokumente WHERE vertrag_id = ? LIMIT 1').get(vertrag.id);
+    if (hatDokumente) {
+      const { offen } = nextcloudClient ? await loescheAlleDokumente(db, nextcloudClient, vertrag.id) : { offen: 1 };
+      if (offen > 0) return zeigeDetail(req, res, vertrag, { status: 409, errors: ['Dokumente konnten nicht gelöscht werden, bitte erneut versuchen.'] });
+    }
     deleteVertrag(db, vertrag.id);
     res.redirect('/vertraege?geloescht=1');
+  }));
+
+  // ---- Dokumente (Nextcloud). Zugriff wie beim Vertrag, geprüft vor jedem Nextcloud-Aufruf. ----
+
+  // Lädt Vertrag und Dokument (muss zum Vertrag gehören); schickt sonst 404/403.
+  function ladeDokument(req, res) {
+    const vertrag = ladeVertrag(req, res);
+    if (!vertrag) return null;
+    const dok = /^\d+$/.test(req.params.docId) ? getDokument(db, Number(req.params.docId)) : null;
+    if (!dok || dok.vertrag_id !== vertrag.id || dok.status === 'ausstehend') {
+      res.status(404).render('error', { message: 'Dokument nicht gefunden.' });
+      return null;
+    }
+    return { vertrag, dok };
+  }
+
+  function ausfallOderFehler(err) {
+    return err instanceof NextcloudFehler || (err instanceof DokumentFehler && err.code === 'ausfall');
+  }
+
+  // POST /vertraege/:id/dokumente – PDF/JPG/PNG hochladen (Feld `datei`, höchstens 20 MB).
+  router.post('/:id/dokumente', (req, res, next) => {
+    const vertrag = ladeVertrag(req, res);
+    if (!vertrag) return;
+    mitAuditKontext(begrenzeUploadGroesse(uploadDokument.single('datei')))(req, res, (uploadErr) => {
+      csrfProtection(req, res, asyncCallback(next, async (csrfErr) => {
+        if (csrfErr) return next(csrfErr);
+        try {
+          if (!nextcloudClient) return zeigeDetail(req, res, vertrag, { status: 409, errors: ['Die Dokumentablage ist nicht eingerichtet.'] });
+          if (uploadErr) {
+            const text = uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Die Datei darf höchstens 20 MB gross sein.' : 'Fehler beim Datei-Upload.';
+            return zeigeDetail(req, res, vertrag, { status: 400, errors: [text] });
+          }
+          if (!req.file) return zeigeDetail(req, res, vertrag, { status: 400, errors: ['Bitte eine Datei auswählen.'] });
+          try {
+            await ladeDokumentHoch(db, nextcloudClient, { vertrag, datei: req.file, personId: ich(req).churchtools_person_id });
+          } catch (err) {
+            if (ausfallOderFehler(err)) return zeigeDetail(req, res, vertrag, { status: 503, errors: [AUSFALL_MELDUNG] });
+            if (/höchstens 20 MB|PDF, JPG oder PNG/.test(err.message)) return zeigeDetail(req, res, vertrag, { status: 400, errors: [err.message] });
+            throw err;
+          }
+          res.redirect(`/vertraege/${vertrag.id}?dokument=hochgeladen`);
+        } catch (err) {
+          next(err);
+        }
+      }));
+    });
   });
+
+  // GET /vertraege/:id/dokumente/:docId – Datei ausliefern (nur bei stimmender Prüfsumme).
+  router.get('/:id/dokumente/:docId', asyncHandler(async (req, res) => {
+    const geladen = ladeDokument(req, res);
+    if (!geladen) return;
+    if (!nextcloudClient) return res.status(409).render('error', { message: 'Die Dokumentablage ist nicht eingerichtet.', hinweisArt: 'warning' });
+    let datei;
+    try {
+      datei = await liefereDokument(db, nextcloudClient, geladen.dok.id);
+    } catch (err) {
+      if (err instanceof DokumentFehler && err.code !== 'ausfall') return res.status(409).render('error', { message: DATEI_GEAENDERT_MELDUNG, hinweisArt: 'warning' });
+      if (ausfallOderFehler(err)) return res.status(503).render('error', { message: AUSFALL_MELDUNG, hinweisArt: 'warning' });
+      throw err;
+    }
+    res.setHeader('Content-Type', datei.mime);
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(datei.dateiname)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(datei.buffer);
+  }));
+
+  // POST /vertraege/:id/dokumente/:docId/loeschen – Datei in Nextcloud löschen, erst danach die Zeile.
+  router.post('/:id/dokumente/:docId/loeschen', csrfProtection, asyncHandler(async (req, res) => {
+    const geladen = ladeDokument(req, res);
+    if (!geladen) return;
+    if (!nextcloudClient) return zeigeDetail(req, res, geladen.vertrag, { status: 409, errors: ['Die Dokumentablage ist nicht eingerichtet.'] });
+    const { geloescht } = await loescheDokument(db, nextcloudClient, geladen.dok.id);
+    if (!geloescht) return zeigeDetail(req, res, geladen.vertrag, { status: 503, errors: [`${AUSFALL_MELDUNG} Die Löschung bleibt vorgemerkt.`] });
+    res.redirect(`/vertraege/${geladen.vertrag.id}?dokument=geloescht`);
+  }));
+
+  // POST /vertraege/:id/dokumente/:docId/uebernehmen – extern geänderte Fassung als Original übernehmen (nur Verwaltung).
+  router.post('/:id/dokumente/:docId/uebernehmen', csrfProtection, asyncHandler(async (req, res) => {
+    const geladen = ladeDokument(req, res);
+    if (!geladen) return;
+    if (!verwalten(req)) return verweigereOhneBerechtigung(req, res, 'fehlendes_recht', 'vertraege_verwalten');
+    if (!nextcloudClient) return zeigeDetail(req, res, geladen.vertrag, { status: 409, errors: ['Die Dokumentablage ist nicht eingerichtet.'] });
+    try {
+      await uebernehmeGeaenderteFassung(db, nextcloudClient, geladen.dok.id);
+    } catch (err) {
+      if (ausfallOderFehler(err) && err.code !== 'nicht_gefunden') return zeigeDetail(req, res, geladen.vertrag, { status: 503, errors: [AUSFALL_MELDUNG] });
+      return zeigeDetail(req, res, geladen.vertrag, { status: 400, errors: [err.code === 'nicht_gefunden' ? 'Die Datei fehlt in Nextcloud. Bitte neu zuordnen.' : err.message] });
+    }
+    res.redirect(`/vertraege/${geladen.vertrag.id}?dokument=uebernommen`);
+  }));
+
+  // POST /vertraege/:id/dokumente/:docId/neu-zuordnen – verschobene Datei im Vertragsordner zuordnen (nur Verwaltung, Feld `pfad`).
+  router.post('/:id/dokumente/:docId/neu-zuordnen', csrfProtection, asyncHandler(async (req, res) => {
+    const geladen = ladeDokument(req, res);
+    if (!geladen) return;
+    if (!verwalten(req)) return verweigereOhneBerechtigung(req, res, 'fehlendes_recht', 'vertraege_verwalten');
+    if (!nextcloudClient) return zeigeDetail(req, res, geladen.vertrag, { status: 409, errors: ['Die Dokumentablage ist nicht eingerichtet.'] });
+    try {
+      await ordneDateiNeuZu(db, nextcloudClient, geladen.dok.id, String(req.body.pfad ?? '').trim());
+    } catch (err) {
+      if (err instanceof NextcloudFehler && err.code !== 'nicht_gefunden') return zeigeDetail(req, res, geladen.vertrag, { status: 503, errors: [AUSFALL_MELDUNG] });
+      return zeigeDetail(req, res, geladen.vertrag, { status: 400, errors: [err.code === 'nicht_gefunden' ? 'Datei in Nextcloud nicht gefunden.' : err.message] });
+    }
+    res.redirect(`/vertraege/${geladen.vertrag.id}?dokument=zugeordnet`);
+  }));
 
   return router;
 }

@@ -3,7 +3,7 @@
 // Die Vorlagen-Texte selbst liegen weiter in admin_config (mail_vorlage_*, siehe mailTemplates.js).
 
 // Gruppen der Seite (Reihenfolge der Abschnitte).
-export const BEREICHE = ['Allgemein', 'Rechnungen', 'Freigabe 2', 'Warnungen', 'Spesen', 'Rapporte', 'Kreditkarten', 'System & Sicherheit'];
+export const BEREICHE = ['Allgemein', 'Rechnungen', 'Freigabe 2', 'Warnungen', 'Spesen', 'Rapporte', 'Kreditkarten', 'Verträge', 'System & Sicherheit'];
 
 // Variable einer Mail-Vorlage: Name im Platzhalter (%name%), Anzeigename und Beispielwert für die Vorschau.
 const v = (name, label, beispiel) => ({ name, label, beispiel });
@@ -289,6 +289,24 @@ export const EREIGNISSE = [
     // Die Tage-Schwelle (kk_beleg_erinnerung_tage) wird unter /admin/geplante-jobs bearbeitet.
     sofort: true,
     variablen: [NAME, v('tage', 'Tage', '45'), v('anzahl', 'Anzahl', '3'), v('eintraege', 'Liste der offenen Belege', '- Beleg vom 01.10.2026'), LINK, PORTAL],
+  }),
+  ereignis({
+    id: 'vertrag-erinnerung',
+    bereich: 'Verträge',
+    titel: 'Kündigungsfrist-Erinnerung',
+    beschreibung: 'Die Kündigungsfrist eines Vertrags rückt näher (Vorlauf unter Admin → Verträge).',
+    vorlagenTyp: 'vertrag-erinnerung',
+    automatisch: 'Die verantwortliche Person des Vertrags (ist sie deaktiviert oder ohne E-Mail: die Personen mit «Verträge verwalten»).',
+    variablen: [NAME, v('anbieter', 'Anbieter', 'Swisscom'), v('kategorie', 'Kategorie', 'Internet'), v('fristDatum', 'Kündigungsfrist', '02.10.2026'), LINK, PORTAL],
+  }),
+  ereignis({
+    id: 'vertrag-eskalation',
+    bereich: 'Verträge',
+    titel: 'Kündigungsfrist-Eskalation',
+    beschreibung: 'Die Kündigungsfrist eines Vertrags läuft bald ab und es ist keine Kündigung erfasst.',
+    vorlagenTyp: 'vertrag-eskalation',
+    automatisch: 'Alle aktiven Personen mit «Verträge verwalten».',
+    variablen: [NAME, v('anbieter', 'Anbieter', 'Swisscom'), v('kategorie', 'Kategorie', 'Internet'), v('eigentuemerName', 'Verantwortliche Person', 'Eva Eigen'), v('fristDatum', 'Kündigungsfrist', '02.10.2026'), LINK, PORTAL],
   }),
   ereignis({
     id: 'kk-beleg-eingegangen',

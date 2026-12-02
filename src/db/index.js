@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { currentAuditActor, currentAuditRequestId, currentAuditOperation } from '../services/auditContext.js';
 import { migrateAuditRequestSchema } from './auditRequestSchema.js';
 import { migrateSecuritySchema } from './securitySchema.js';
+import { migrateVertraegeSchema } from './vertraegeSchema.js';
 import { migrateBetriebSchema } from './betriebSchema.js';
 import { migrateExportIntegritaetSchema } from './exportIntegritaetSchema.js';
 import { migrateZugriffsAuditSchema } from './zugriffsAuditSchema.js';
@@ -1325,6 +1326,47 @@ function migrateSpesenBestaetigungMailTyp(db) {
   db.exec('CREATE INDEX IF NOT EXISTS mail_log_zustellung_idx ON mail_log(status, naechster_versuch_am)');
 }
 
+// Vertragsverwaltung: Mailtypen vertrag-erinnerung/-eskalation und Cron-Job vertrag-erinnerungen. Läuft nach
+// migrateSpesenBestaetigungMailTyp und vor migrateSecuritySchema (das die Audit-Trigger neu anlegt).
+function migrateVertragChecks(db) {
+  erweitereCheckPerRebuild(db, {
+    tabelle: 'mail_log',
+    marker: 'vertrag-eskalation',
+    createSql: `CREATE TABLE mail_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      typ TEXT NOT NULL CHECK (typ IN ('zuweisung', 'reminder', 'eskalation', 'ablehnung', 'sync-fehler', 'iban-warnung', 'rechnungsnummer-warnung', 'freigabe2-reminder', 'freigabe2-eskalation', 'kk-abrechnung-zugewiesen', 'kk-beleg-erinnerung', 'kk-beleg-eingegangen', 'sicherheitsalarm', 'admin-umzuweisung', 'duplikat-warnung', 'audit-pruefnummer', 'neues-geraet', 'fehlermeldung', 'testmail', 'kommentar', 'rapport-zuweisung', 'rapport-reminder', 'rapport-eskalation', 'auffaelligkeiten-warnung', 'iban-aenderung', 'spesen-bestaetigung', 'vertrag-erinnerung', 'vertrag-eskalation')),
+      job_id INTEGER REFERENCES jobs(id),
+      empfaenger TEXT NOT NULL,
+      betreff TEXT NOT NULL,
+      text TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('eingereiht', 'versendet', 'fehlgeschlagen', 'geplant')),
+      fehler_details TEXT,
+      versucht_am TEXT NOT NULL,
+      eingereiht_am TEXT,
+      versuche INTEGER NOT NULL DEFAULT 0,
+      naechster_versuch_am TEXT,
+      sperre_token TEXT,
+      sperre_bis TEXT,
+      versendet_am TEXT
+    )`,
+    spalten: ['id', 'typ', 'job_id', 'empfaenger', 'betreff', 'text', 'status', 'fehler_details', 'versucht_am', 'eingereiht_am', 'versuche', 'naechster_versuch_am', 'sperre_token', 'sperre_bis', 'versendet_am'],
+  });
+  db.exec('CREATE INDEX IF NOT EXISTS mail_log_zustellung_idx ON mail_log(status, naechster_versuch_am)');
+  erweitereCheckPerRebuild(db, {
+    tabelle: 'cron_log',
+    marker: 'vertrag-erinnerungen',
+    createSql: `CREATE TABLE cron_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      job TEXT NOT NULL CHECK(job IN ('pool-erinnerungen', 'pdf-bereinigung', 'zeitstempel-nachholen', 'datenbank-sicherung', 'split-gruppen-nachholen', 'mail-digest', 'freigabe2-erinnerungen', 'kk-beleg-erinnerungen', 'mail-zustellung', 'rapport-erinnerungen', 'vertrag-erinnerungen')),
+      gestartet_am TEXT NOT NULL,
+      beendet_am TEXT,
+      status TEXT NOT NULL CHECK(status IN ('erfolg', 'fehler', 'laufend')),
+      details TEXT
+    )`,
+    spalten: ['id', 'job', 'gestartet_am', 'beendet_am', 'status', 'details'],
+  });
+}
+
 const SPESENABRECHNUNGEN_TABLE_MIGRATIONS = [
   { column: 'bestaetigung_am', ddl: 'ALTER TABLE spesenabrechnungen ADD COLUMN bestaetigung_am TEXT' },
   { column: 'bestaetigung_vermerk', ddl: "ALTER TABLE spesenabrechnungen ADD COLUMN bestaetigung_vermerk TEXT CHECK (bestaetigung_vermerk IN ('versendet','keine','deaktiviert','altbestand'))" },
@@ -1436,12 +1478,15 @@ export function openDatabase(dbPath) {
   migrateKreditorIbansErstelltVon(db);
   migrateIbanAenderungMailTyp(db);
   migrateSpesenBestaetigungMailTyp(db);
+  migrateVertragChecks(db);
   migrateBenachrichtigungEinstellung(db);
   migrateBetriebSchema(db);
   // Muss NACH migrateKreditkartenChecks laufen: die CHECK-Rebuilds (freigaben, mail_log, cron_log)
   // verwerfen die Trigger der alten Tabelle, und migrateSecuritySchema legt die Audit-Trigger mit
   // der aktuellen Spaltenliste neu an. person_berechtigungen gehört allein migrateSecuritySchema.
   migrateExportIntegritaetSchema(db);
+  // Vertragstabellen vor migrateSecuritySchema, damit ihre Audit-Trigger angelegt werden.
+  migrateVertraegeSchema(db);
   migrateSecuritySchema(db);
   // Braucht bexio_versand (migrateSecuritySchema) für die einmalige Altbestand-Markierung.
   migrateSpesenBestaetigung(db);

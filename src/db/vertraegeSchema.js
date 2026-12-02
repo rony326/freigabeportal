@@ -47,6 +47,27 @@ export function migrateVertraegeSchema(db) {
       aktualisiert_am TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS vertraege_eigentuemer_idx ON vertraege(eigentuemer_person_id);
+    -- Dokumente in Nextcloud (services/vertragDokumente.js). status: 'ausstehend' (reserviert, Datei unbestätigt) →
+    -- 'aktiv' (Prüfsumme Pflicht) → 'loeschung_offen'. RESTRICT: ein Vertrag lässt sich erst löschen, wenn alle
+    -- Dateien bestätigt gelöscht sind.
+    CREATE TABLE IF NOT EXISTS vertrag_dokumente (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      vertrag_id INTEGER NOT NULL REFERENCES vertraege(id) ON DELETE RESTRICT,
+      dateiname TEXT NOT NULL,
+      nextcloud_datei_id TEXT,
+      nextcloud_pfad TEXT NOT NULL UNIQUE,
+      sha256 TEXT,
+      etag TEXT,
+      mime_typ TEXT NOT NULL,
+      groesse_bytes INTEGER NOT NULL,
+      hochgeladen_von_person_id TEXT REFERENCES personen(churchtools_person_id),
+      hochgeladen_am TEXT,
+      status TEXT NOT NULL DEFAULT 'ausstehend' CHECK (status IN ('ausstehend', 'aktiv', 'loeschung_offen')),
+      erstellt_am TEXT NOT NULL,
+      pruefung_hinweis TEXT,
+      CHECK (status <> 'aktiv' OR sha256 IS NOT NULL)
+    );
+    CREATE INDEX IF NOT EXISTS vertrag_dokumente_vertrag_idx ON vertrag_dokumente(vertrag_id);
   `);
   // Startkategorien nur in eine leere Tabelle (danach pflegt sie Admin → Verträge).
   if (!db.prepare('SELECT 1 FROM vertrag_kategorien LIMIT 1').get()) {

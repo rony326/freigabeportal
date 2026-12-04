@@ -21,10 +21,11 @@ const ROLLEN_LABEL = {
  */
 export function normalisiereName(text) {
   return String(text ?? '')
+    .normalize('NFC')
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
     .replace(/Ä/g, 'ae').replace(/Ö/g, 'oe').replace(/Ü/g, 'ue')
     .replace(/ß/g, 'ss').replace(/ẞ/g, 'ss')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[,.]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -120,8 +121,8 @@ export function erkenneSpalten(kopf) {
     if (/\b(stv|stellvertret\w*)/.test(n) && ziffer) setze(`stellvertreter${ziffer}`, i);
     else if (/\b(freigeber|freigabe\w*)/.test(n) && ziffer) setze(`freigeber${ziffer}`, i);
     else if (/bezeichnung|\b(name|beschreibung)\b/.test(n)) setze('bezeichnung', i);
+    else if (/\b(buchungsart|kontoart|art|typ)\b/.test(n)) setze('buchungsart', i);
     else if (/\b(konto\w*|nummer|nr)\b/.test(n)) setze('kontonummer', i);
-    else if (/\b(buchungsart|art|typ)\b/.test(n)) setze('buchungsart', i);
   });
   return spalten;
 }

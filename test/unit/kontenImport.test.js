@@ -12,6 +12,7 @@ const ok = ['4000', 'Miete', 'Muster, Hans', 'anna mueller', 'Brun Eva', 'ROLF K
 test('normalisiereName', () => {
   assert.equal(normalisiereName('  hans  MUSTER '), 'hans muster');
   assert.equal(normalisiereName('Müller'), normalisiereName('Mueller'));
+  assert.equal(normalisiereName('Mu\u0308ller'), normalisiereName('M\u00fcller'));
   assert.equal(normalisiereName('Zoë'), 'zoe');
   assert.equal(normalisiereName('Muster, Hans'), 'muster hans');
   assert.equal(normalisiereName('STRASSE Äß'), 'strasse aess');
@@ -105,6 +106,11 @@ test('erkenneSpalten', () => {
     { kontonummer: 0, bezeichnung: 1, freigeber1: 2, stellvertreter1: 3, freigeber2: 4, stellvertreter2: 5, buchungsart: -1 });
   assert.equal(erkenneSpalten(['foo', 'Art']).buchungsart, 1);
   assert.equal(erkenneSpalten(['foo']).kontonummer, -1);
+  for (const k of ['Kontoart', 'Buchungsart', 'Konto-Art']) {
+    const r = erkenneSpalten(['Konto-Nr.', k]);
+    assert.equal(r.buchungsart, 1);
+    assert.equal(r.kontonummer, 0);
+  }
 });
 
 test('schlageVor', () => {

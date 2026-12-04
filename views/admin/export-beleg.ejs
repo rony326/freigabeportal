@@ -20,7 +20,7 @@
       <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= beleg.kontoLabel %></dd>
       <% if (beleg.zahlungsziel) { %><dt class="col-sm-3">Zahlungsziel</dt><dd class="col-sm-9"><%= beleg.zahlungsziel %></dd><% } %>
       <% if (beleg.eingereichtVon) { %><dt class="col-sm-3">Eingereicht von</dt><dd class="col-sm-9"><%= beleg.eingereichtVon %></dd><% } %>
-      <% if (pdfUrl) { %><dt class="col-sm-3">Beleg</dt><dd class="col-sm-9"><a href="<%= pdfUrl %>" target="_blank" rel="noopener">PDF öffnen</a></dd><% } %>
+      <% if (archiviert) { %><dt class="col-sm-3">Beleg</dt><dd class="col-sm-9 text-body-secondary">Im Archiv (lokale PDF gelöscht, siehe Archivquittung)</dd><% } else if (pdfUrl) { %><dt class="col-sm-3">Beleg</dt><dd class="col-sm-9"><a href="<%= pdfUrl %>" target="_blank" rel="noopener">PDF öffnen</a></dd><% } %>
     </dl>
 
     <h2 class="h5">Exportweg<% if (beleg.teilVon) { %> <small class="text-body-secondary">(der Splitgruppe #<%= beleg.exportId %>)</small><% } %></h2>

@@ -38,7 +38,9 @@ export function createExportUebersichtRouter({ db, config }) {
     res.render('admin/export-beleg', {
       beleg,
       auditLog: buildAuditLog(db, id),
-      pdfUrl: canViewJobPdf(db, config, req.currentPerson, job) ? buildSignedDownloadUrl(config, id, PDF_PREVIEW_TTL_SECONDS) : null,
+      // Archivierte Belege: die lokale PDF ist nach der Archivquittung gelöscht, ein Link liefe ins Leere.
+      archiviert: job.status === 'archiviert',
+      pdfUrl: job.status !== 'archiviert' && canViewJobPdf(db, config, req.currentPerson, job) ? buildSignedDownloadUrl(config, id, PDF_PREVIEW_TTL_SECONDS) : null,
       darfAltfaelle: personHasPermission(db, config, req.currentPerson, 'workflow_eingreifen'),
     });
   });

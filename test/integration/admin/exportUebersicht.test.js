@@ -157,6 +157,10 @@ test('Seiten: 401 ohne Session, 403 ohne Recht, Liste, Suche und Detail für Adm
   const detail = await request(app).get(`/admin/export/${ids.fertig}`).set('x-test-person-id', '99');
   assert.equal(detail.status, 200);
   assert.match(detail.text, /Dokument paperless-17/);
+  assert.doesNotMatch(detail.text, /PDF öffnen/, 'archivierter Beleg: lokale PDF ist gelöscht, kein Link');
+  assert.match(detail.text, /Im Archiv/);
+  const archiv = await request(app).get(`/admin/export/${ids.archiv}`).set('x-test-person-id', '99');
+  assert.match(archiv.text, /PDF öffnen/, 'abgeholter, noch nicht archivierter Beleg behält den Link');
   const laufend = await request(app).get(`/admin/export/${ids.laufend}`).set('x-test-person-id', '99');
   assert.match(laufend.text, new RegExp(`href="/admin/vorgaenge/${ids.laufend}"`));
   assert.equal((await request(app).get('/admin/export/999999').set('x-test-person-id', '99')).status, 404);

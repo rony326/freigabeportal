@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { BUCHUNGSARTEN, BUCHUNGSART_LABEL, createKonto, updateKonto, deactivateKonto, activateKonto, getKontoById, listKonten, validateKontoRoles } from '../../db/kontenRepo.js';
 import { listActivePersons, getPersonById } from '../../db/personenRepo.js';
+import { createKontenImportRouter } from './kontenImport.js';
 
 // Anzeigename einer Person oder 'Unbekannt'.
 function personDisplayName(db, id) {
@@ -34,6 +35,9 @@ function pruefeBuchungsart(values, errors) {
 
 export function createKontenRouter({ db, csrfProtection = (req, res, next) => next() }) {
   const router = Router();
+
+  // Import vor allen /:id-Routen, sonst fängt POST /:id den Pfad /import ab.
+  router.use('/import', createKontenImportRouter({ db, csrfProtection }));
 
   // GET /admin/konten – Liste (aktive und inaktive).
   router.get('/', (req, res) => {

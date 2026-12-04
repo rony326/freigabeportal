@@ -1,0 +1,130 @@
+// Admin → Konten importieren (`/admin/konten/import`, Recht `konten_verwalten`): Datei (CSV/xlsx) hochladen, Spalten zuordnen,
+// nicht eindeutige Personennamen im Assistenten zuordnen und die Vorschau prüfen (15 Minuten gültig, Zustand in der Sitzung).
+// Das Anlegen der Konten (POST /bestaetigen) folgt separat.
+
+import { Router } from 'express';
+import multer from 'multer';
+import { BUCHUNGSART_LABEL, listKonten } from '../../db/kontenRepo.js';
+import { listActivePersons } from '../../db/personenRepo.js';
+import { mitAuditKontext } from '../../services/auditContext.js';
+import { asyncCallback } from '../../middleware/asyncHandler.js';
+import { leseTabelle } from '../../services/budgetImport.js';
+import { ROLLEN, erkenneSpalten, pruefeImport } from '../../services/kontenImport.js';
+
+const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+const VORSCHAU_GUELTIG_MS = 15 * 60 * 1000;
+const ABGELAUFEN = 'Die Vorschau ist abgelaufen. Bitte die Datei erneut hochladen.';
+const uploadImport = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } });
+
+const VORLAGE_CSV = '﻿Kontonummer;Bezeichnung;Freigeber 1;Stellvertreter 1;Freigeber 2;Stellvertreter 2;Buchungsart\r\n'
+  + '4000;Jugendarbeit;Hans Muster;Anna Müller;Eva Brun;Rolf Keller;beides\r\n';
+
+// Einzelner Formularwert oder Array als Array.
+function alsListe(wert) {
+  if (wert === undefined) return [];
+  return Array.isArray(wert) ? wert : [wert];
+}
+
+export function createKontenImportRouter({ db, csrfProtection = (req, res, next) => next() }) {
+  const router = Router();
+
+  // Aktive, in ChurchTools auflösbare Personen.
+  const personenListe = () => listActivePersons(db).filter((p) => !p.ct_person_unresolved);
+
+  // Rendert die Upload-Seite (optional mit Fehlermeldung).
+  function uploadSeite(res, status, fehler = null) {
+    return res.status(status).render('admin/konten-import', { fehler });
+  }
+
+  // Zwischengespeicherter Import der Sitzung (höchstens 15 Minuten alt) oder null.
+  function gueltigerImport(req) {
+    const daten = req.session?.kontenImport;
+    if (!daten || Date.now() - daten.erstelltAm > VORSCHAU_GUELTIG_MS) {
+      if (req.session) delete req.session.kontenImport;
+      return null;
+    }
+    return daten;
+  }
+
+  // Rendert die Vorschau.
+  function vorschau(res, daten) {
+    const personen = personenListe();
+    const ergebnis = pruefeImport(daten.zeilen, { spalten: daten.spalten, hatKopfzeile: daten.hatKopfzeile }, {
+      personen,
+      bestehendeNummern: new Set(listKonten(db, { includeInactive: true }).map((k) => String(k.kontonummer).trim())),
+      zuordnungen: daten.zuordnungen,
+    });
+    const breite = Math.max(1, ...daten.zeilen.map((z) => z.length));
+    const kopf = daten.hatKopfzeile && daten.zeilen.length ? daten.zeilen[0] : [];
+    const spaltenwahl = Array.from({ length: breite }, (_, i) => ({ index: i, name: kopf[i] ? `${String.fromCharCode(65 + (i % 26))}: ${kopf[i]}` : `Spalte ${String.fromCharCode(65 + (i % 26))}` }));
+    const personenName = new Map(personen.map((p) => [String(p.churchtools_person_id), `${p.vorname} ${p.nachname}`.trim()]));
+    res.render('admin/konten-import-vorschau', { daten, ergebnis, ROLLEN, BUCHUNGSART_LABEL, spaltenwahl, personen, personenName });
+  }
+
+  // GET /admin/konten/import – Upload-Seite.
+  router.get('/', (req, res) => uploadSeite(res, 200));
+
+  // GET /admin/konten/import/vorlage – CSV-Vorlage zum Herunterladen.
+  router.get('/vorlage', (req, res) => {
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="konten-vorlage.csv"');
+    res.send(VORLAGE_CSV);
+  });
+
+  // POST /admin/konten/import – Datei hochladen (höchstens 2 MB, CSV oder .xlsx), Spalten erkennen, Vorschau vorbereiten.
+  router.post('/', (req, res, next) => {
+    // multer vor csrfProtection: das Token steht im multipart-Body.
+    mitAuditKontext(uploadImport.single('datei'))(req, res, (uploadErr) => {
+      csrfProtection(req, res, asyncCallback(next, async (csrfErr) => {
+        if (csrfErr) return next(csrfErr);
+        if (uploadErr) return uploadSeite(res, 400, uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Die Datei darf höchstens 2 MB gross sein.' : 'Fehler beim Hochladen der Datei.');
+        if (!req.file) return uploadSeite(res, 400, 'Bitte eine Datei wählen.');
+        let tabelle;
+        try {
+          tabelle = await leseTabelle(req.file.buffer, req.file.originalname);
+        } catch (err) {
+          return uploadSeite(res, 400, err.message);
+        }
+        if (!tabelle.length) return uploadSeite(res, 400, 'Die Datei enthält keine Zeilen.');
+        const spalten = erkenneSpalten(tabelle[0]);
+        const hatKopfzeile = Object.values(spalten).filter((i) => i >= 0).length >= 3;
+        req.session.kontenImport = {
+          zeilen: tabelle, dateiname: String(req.file.originalname).slice(0, 200), erstelltAm: Date.now(), spalten, hatKopfzeile, zuordnungen: {},
+        };
+        res.redirect('/admin/konten/import/vorschau');
+      }));
+    });
+  });
+
+  // GET /admin/konten/import/vorschau – Vorschau; übernimmt geänderte Spaltenwahl aus der Query.
+  router.get('/vorschau', (req, res) => {
+    const daten = gueltigerImport(req);
+    if (!daten) return uploadSeite(res, 400, ABGELAUFEN);
+    const breite = Math.max(1, ...daten.zeilen.map((z) => z.length));
+    for (const feld of Object.keys(daten.spalten)) {
+      const roh = req.query[`spalte_${feld}`];
+      if (roh === undefined) continue;
+      const n = Number(roh);
+      if (Number.isInteger(n) && n < breite && (n >= 0 || (n === -1 && feld === 'buchungsart'))) daten.spalten[feld] = n;
+    }
+    if (req.query.kopfzeile !== undefined) daten.hatKopfzeile = req.query.kopfzeile === '1';
+    vorschau(res, daten);
+  });
+
+  // POST /admin/konten/import/zuordnen – speichert die im Assistenten gewählten Personen (leer = Zuordnung entfernen).
+  router.post('/zuordnen', csrfProtection, (req, res) => {
+    const daten = gueltigerImport(req);
+    if (!daten) return uploadSeite(res, 400, ABGELAUFEN);
+    const gueltigeIds = new Set(personenListe().map((p) => String(p.churchtools_person_id)));
+    const schluessel = alsListe(req.body.schluessel);
+    const personen = alsListe(req.body.person);
+    schluessel.forEach((s, i) => {
+      const id = String(personen[i] ?? '');
+      if (id && gueltigeIds.has(id)) daten.zuordnungen[s] = id;
+      else delete daten.zuordnungen[s];
+    });
+    res.redirect('/admin/konten/import/vorschau');
+  });
+
+  return router;
+}

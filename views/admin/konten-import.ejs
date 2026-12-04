@@ -1,0 +1,21 @@
+<%- include('../_seite_anfang', { titel: 'Konten importieren' }) %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Konten importieren</h1>
+      <div class="seitenkopf-aktionen">
+        <a href="/admin/konten" class="btn btn-outline-secondary btn-sm">Zurück zu den Konten</a>
+      </div>
+    </div>
+    <% if (fehler) { %>
+      <div class="alert alert-danger" role="alert"><%= fehler %></div>
+    <% } %>
+    <p>Lade eine CSV- oder Excel-Datei (.xlsx, höchstens 2 MB) mit neuen Konten hoch. Pro Zeile: Kontonummer, Bezeichnung, die vier Freigabe-Personen (Vorname Nachname) und optional die Buchungsart. Vor dem Anlegen siehst du eine Vorschau; es wird noch nichts gespeichert.</p>
+    <p><a href="/admin/konten/import/vorlage">Vorlage herunterladen (CSV)</a></p>
+    <form method="post" action="/admin/konten/import" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-end">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div>
+        <label class="form-label small mb-1" for="datei">Datei</label>
+        <input class="form-control" type="file" id="datei" name="datei" accept=".csv,.xlsx" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Hochladen und prüfen</button>
+    </form>
+<%- include('../_seite_ende') %>

@@ -18,7 +18,7 @@ in [`docs/`](docs/README.md).
 
 ## Version
 
-Aktuelle Version: **1.4.18** (2026-12-04).
+Aktuelle Version: **1.4.18** (2026-12-05).
 Änderungen je Version: [`CHANGELOG.md`](CHANGELOG.md), ausführliche
 Release Notes in [`docs/releases/`](docs/releases/v1.4.18.md). Die
 Fusszeile im Portal zeigt den laufenden Stand per `git describe` (Tag

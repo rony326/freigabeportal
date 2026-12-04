@@ -3,7 +3,7 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [1.4.18] – 2026-12-04
+## [1.4.18] – 2026-12-05
 
 Konten-Import. Release Notes: [docs/releases/v1.4.18.md](docs/releases/v1.4.18.md). Keine Migration,
 keine neuen Umgebungsvariablen.
@@ -11,6 +11,9 @@ keine neuen Umgebungsvariablen.
 - Neu: Konten lassen sich unter Admin → Konten → Import aus einer CSV- oder Excel-Datei (`.xlsx`) anlegen. Mit
   Spaltenerkennung, Namensabgleich mit den Personen, Zuordnungs-Assistent, Vorschau und CSV-Vorlage. Es werden nur neue
   Konten angelegt, bestehende bleiben unverändert.
+- Behoben: Export-Detailseite zeigt bei archivierten Belegen keinen toten PDF-Link mehr, sondern «Im Archiv».
+- Geändert: Link-Knöpfe (z. B. «Zurücksetzen» in Export-Übersicht und Audit-Log) in der Markenfarbe statt Bootstrap-Blau,
+  auch im Dunkelmodus.
 
 ## [1.4.17] – 2026-12-04
 

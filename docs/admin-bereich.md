@@ -85,7 +85,7 @@ Welche Gruppe welches Recht hat, stellt ein Superadmin unter [Gruppenrechte](#gr
 | Seite | Route | benötigtes Recht |
 |---|---|---|
 | Übersicht | `/admin` | mindestens ein Recht (aus Gruppe oder Einzelrecht) |
-| Konten | `/admin/konten` | Recht `konten_verwalten`; pro Konto die **Buchungsart** (Rechnung / Gutschrift / Rechnung / Gutschrift), siehe [rechnungs-workflow.md](rechnungs-workflow.md) |
+| Konten | `/admin/konten` (+ `/admin/konten/import`, `/import/vorlage`, `/import/vorschau`, `/import/zuordnen`, `/import/bestaetigen`) | Recht `konten_verwalten`; pro Konto die **Buchungsart** (Rechnung / Gutschrift / Rechnung / Gutschrift), siehe [rechnungs-workflow.md](rechnungs-workflow.md) |
 | Kreditoren | `/admin/kreditoren` | Recht `kreditoren_verwalten`; das Standard-Konto muss Rechnungen erlauben (Buchungsart `rechnung` oder `beides`), reine Gutschrift-Konten stehen nicht zur Auswahl |
 | Benachrichtigungen | `/admin/benachrichtigungen` (+ `/:id`, `/:id/zuruecksetzen`, `/:id/test-mail`, `/zusammenfassung/jetzt-ausfuehren`) | `benachrichtigungen_verwalten`; ersetzt Eskalationszeiten und Mail-Einstellungen (alte URLs leiten per GET weiter) |
 | Erscheinungsbild | `/admin/erscheinungsbild` | `erscheinungsbild_verwalten` |
@@ -132,6 +132,34 @@ unterschiedliche, aktive Personen; eine bereits zugewiesene, in
 ChurchTools nicht mehr auflösbare Person bleibt erhalten, kann aber nicht
 neu zugewiesen werden. Konten lassen sich deaktivieren statt löschen
 (historische Rechnungen bleiben referenzierbar).
+
+### Import (`/admin/konten/import`)
+
+Mit dem Import legst du viele Konten auf einmal an. Das Recht ist `konten_verwalten`. Die Vorlage (CSV) gibt es unter
+`/admin/konten/import/vorlage`.
+
+**Ablauf:**
+
+1. Datei hochladen: CSV oder `.xlsx`, höchstens 2 MB und 2000 Zeilen.
+2. Das Portal erkennt die Spalten an der Kopfzeile. Passt etwas nicht, ordnest du die Spalten von Hand zu.
+3. Die Vorschau zeigt je Zeile, ob sie angelegt wird oder übersprungen wird (mit Grund). Sie gilt 15 Minuten.
+4. «Bestätigen» prüft alles noch einmal und legt die Konten an. Ergebnis: «n Konten angelegt, m Zeilen übersprungen».
+
+**Namensabgleich:** Die vier Rollen (Freigeber 1/2 und je ein Stellvertreter) stehen als Namen in der Datei. Das Portal
+gleicht sie mit den Personen ab, ohne auf Gross-/Kleinschreibung, Umlaute oder Akzente zu achten. Erlaubt sind «Vorname
+Nachname» und «Nachname, Vorname». Es zählen nur aktive Personen, die in ChurchTools nicht als nicht auflösbar markiert
+sind. Gibt es genau einen aktiven Treffer, wird die Person automatisch gewählt.
+
+**Zuordnungs-Assistent:** Ist ein Name nicht oder mehrdeutig zuzuordnen, fragt der Assistent einmal pro Name nach. Die
+Wahl gilt für alle Zeilen mit diesem Namen.
+
+**Regeln für übersprungene Zeilen:**
+
+- Pro Konto braucht es vier verschiedene Personen.
+- Es werden nur neue Konten angelegt. Bestehende Kontonummern (auch deaktivierte) werden übersprungen und nie verändert.
+- Kommt eine Kontonummer in der Datei mehrfach vor, wird nur die erste Zeile verwendet, die weiteren werden übersprungen.
+
+Der Import schreibt keinen eigenen Audit-Eintrag, wie beim manuellen Anlegen.
 
 ## Kreditkarten (`/admin/kreditkarten`)
 

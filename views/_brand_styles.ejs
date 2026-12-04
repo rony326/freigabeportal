@@ -2,13 +2,24 @@
   // Bootstrap-eigene "Primärfarbe" (aktive Listeneinträge, angehakte Felder, Fokusrahmen, Nummern-Kreise)
   // folgt der Markenfarbe statt dem Standard-Blau. Bootstrap braucht dafür auch die RGB-Zahlen.
   const markeHex = /^#[0-9a-f]{6}$/i.test(branding.primaryColor || '') ? branding.primaryColor : '#2f4858';
-  const markeRgb = [1, 3, 5].map((i) => parseInt(markeHex.slice(i, i + 2), 16)).join(', ');
+  const markeKanaele = [1, 3, 5].map((i) => parseInt(markeHex.slice(i, i + 2), 16));
+  const markeRgb = markeKanaele.join(', ');
+  // Hover-Farbe für Links: Markenfarbe um 20 % abgedunkelt (wie Bootstraps eigenes Link-Hover).
+  const hoverKanaele = markeKanaele.map((k) => Math.round(k * 0.8));
+  const hoverHex = '#' + hoverKanaele.map((k) => k.toString(16).padStart(2, '0')).join('');
 %><style nonce="<%= locals.cspNonce %>">
   :root {
     --brand-primary: <%= branding.primaryColor || '#2f4858' %>;
     --brand-secondary: <%= branding.secondaryColor || '#4d7ea8' %>;
     --bs-primary: <%= markeHex %>;
     --bs-primary-rgb: <%= markeRgb %>;
+    /* Bootstrap färbt Link-Knöpfe (.btn-link, z. B. "Zurücksetzen") und andere Link-Bauteile über diese
+       Variablen, nicht über die Regel `a { color }` unten. Dieser Block steht nach dem Bootstrap-Stylesheet und gilt
+       darum auch gegenüber [data-bs-theme=dark]. */
+    --bs-link-color: <%= markeHex %>;
+    --bs-link-color-rgb: <%= markeRgb %>;
+    --bs-link-hover-color: <%= hoverHex %>;
+    --bs-link-hover-color-rgb: <%= hoverKanaele.join(', ') %>;
     --bg: #ffffff;
     --fg: #1a1a1a;
   }

@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.18] – 2026-12-04
+
+Konten-Import. Release Notes: [docs/releases/v1.4.18.md](docs/releases/v1.4.18.md). Keine Migration,
+keine neuen Umgebungsvariablen.
+
+- Neu: Konten lassen sich unter Admin → Konten → Import aus einer CSV- oder Excel-Datei (`.xlsx`) anlegen. Mit
+  Spaltenerkennung, Namensabgleich mit den Personen, Zuordnungs-Assistent, Vorschau und CSV-Vorlage. Es werden nur neue
+  Konten angelegt, bestehende bleiben unverändert.
+
 ## [1.4.17] – 2026-12-04
 
 Teilbelege nicht erneut aufsplitten. Release Notes: [docs/releases/v1.4.17.md](docs/releases/v1.4.17.md). Keine Migration,

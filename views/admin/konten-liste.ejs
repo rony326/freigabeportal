@@ -2,6 +2,7 @@
     <div class="seitenkopf">
       <h1 class="seitenkopf-titel">Konten</h1>
       <div class="seitenkopf-aktionen">
+        <a href="/admin/konten/import" class="btn btn-outline-secondary btn-sm">Importieren</a>
         <a href="/admin/konten/neu" class="btn btn-primary btn-sm">Neues Konto anlegen</a>
       </div>
     </div>
@@ -10,6 +11,9 @@
         Gespeichert.
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Schliessen"></button>
       </div>
+    <% } %>
+    <% if (angelegt !== null) { %>
+      <div class="alert alert-success" role="status"><%= angelegt %> <%= angelegt === 1 ? 'Konto' : 'Konten' %> angelegt<% if (uebersprungen > 0) { %>, <%= uebersprungen %> <%= uebersprungen === 1 ? 'Zeile' : 'Zeilen' %> übersprungen<% } %>.</div>
     <% } %>
     <p>
       <% if (zeigtAlle) { %>

@@ -1,0 +1,107 @@
+<%- include('../_seite_anfang', { titel: 'Vorschau Konten-Import' }) %>
+<%
+  const anzahl = ergebnis.gueltig.length;
+  const felder = [['kontonummer', 'Kontonummer'], ['bezeichnung', 'Bezeichnung'], ['freigeber1', 'Freigeber 1'], ['stellvertreter1', 'Stellvertreter 1'], ['freigeber2', 'Freigeber 2'], ['stellvertreter2', 'Stellvertreter 2'], ['buchungsart', 'Buchungsart']];
+  const rollenLabel = { freigeber1: 'Freigeber 1', stellvertreter1: 'Stellvertreter 1', freigeber2: 'Freigeber 2', stellvertreter2: 'Stellvertreter 2' };
+%>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Vorschau Konten-Import</h1>
+    </div>
+    <p class="text-body-secondary">Datei: <%= daten.dateiname %>. Noch ist nichts gespeichert.</p>
+
+    <form method="get" action="/admin/konten/import/vorschau" class="filterzeile mb-3">
+      <% felder.forEach(([feld, label]) => { %>
+        <div class="col-auto">
+          <label class="form-label small mb-1" for="spalte_<%= feld %>"><%= label %></label>
+          <select class="form-select" id="spalte_<%= feld %>" name="spalte_<%= feld %>">
+            <option value="-1"<%= daten.spalten[feld] === -1 ? ' selected' : '' %>><%= feld === 'buchungsart' ? '— keine —' : '— bitte wählen —' %></option>
+            <% spaltenwahl.forEach((s) => { %><option value="<%= s.index %>"<%= s.index === daten.spalten[feld] ? ' selected' : '' %>><%= s.name %></option><% }) %>
+          </select>
+        </div>
+      <% }) %>
+      <div class="col-auto">
+        <label class="form-label small mb-1" for="kopfzeile">Erste Zeile</label>
+        <select class="form-select" id="kopfzeile" name="kopfzeile">
+          <option value="1"<%= daten.hatKopfzeile ? ' selected' : '' %>>ist eine Kopfzeile</option>
+          <option value="0"<%= daten.hatKopfzeile ? '' : ' selected' %>>enthält Daten</option>
+        </select>
+      </div>
+      <div class="col-auto align-self-end"><button type="submit" class="btn btn-outline-secondary">Zuordnung anwenden</button></div>
+    </form>
+
+    <% if (ergebnis.namen.length) { %>
+    <h2 class="h5">Namen zuordnen</h2>
+    <p class="text-body-secondary">Diese Namen konnten keiner Person eindeutig zugeordnet werden.</p>
+    <form method="post" action="/admin/konten/import/zuordnen" class="mb-4">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <div class="table-responsive">
+        <table class="table align-middle">
+          <thead><tr><th>Name</th><th>Konten</th><th>Grund</th><th>Person</th></tr></thead>
+          <tbody>
+            <% ergebnis.namen.forEach((n) => { %>
+              <% const vorschlaege = n.vorschlaege.slice(0, 5); const rest = n.vorschlaege.slice(5); %>
+              <tr>
+                <td><%= n.name %><input type="hidden" name="schluessel" value="<%= n.schluessel %>"></td>
+                <td><%= n.anzahl %> <%= n.anzahl === 1 ? 'Konto' : 'Konten' %></td>
+                <td><%= n.treffer > 1 ? `${n.treffer} Personen mit diesem Namen` : n.inaktiv ? 'nur als inaktive Person vorhanden' : n.treffer === 1 ? 'von Hand zugeordnet' : 'nicht gefunden' %></td>
+                <td>
+                  <select class="form-select" name="person" aria-label="Person für <%= n.name %>">
+                    <option value="">bitte wählen</option>
+                    <optgroup label="Vorschläge">
+                      <% vorschlaege.forEach((p) => { %><option value="<%= p.churchtools_person_id %>"<%= String(p.churchtools_person_id) === n.gewaehlt ? ' selected' : '' %>><%= personAnzeige(p) %></option><% }) %>
+                    </optgroup>
+                    <% if (rest.length) { %>
+                    <optgroup label="Alle Personen">
+                      <% rest.forEach((p) => { %><option value="<%= p.churchtools_person_id %>"<%= String(p.churchtools_person_id) === n.gewaehlt ? ' selected' : '' %>><%= personAnzeige(p) %></option><% }) %>
+                    </optgroup>
+                    <% } %>
+                  </select>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <button type="submit" class="btn btn-outline-primary">Zuordnungen übernehmen</button>
+    </form>
+    <% } %>
+
+    <h2 class="h5">Wird angelegt (<%= anzahl %>)</h2>
+    <% if (anzahl === 0) { %>
+      <p class="text-body-secondary">Keine gültige Zeile. Prüfe die Spaltenzuordnung und die Namen.</p>
+    <% } else { %>
+    <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th>Kontonummer</th><th>Bezeichnung</th><% ROLLEN.forEach((r) => { %><th><%= rollenLabel[r] %></th><% }) %><th>Buchungsart</th></tr></thead>
+        <tbody>
+          <% ergebnis.gueltig.forEach((z) => { %>
+            <tr>
+              <td><%= z.kontonummer %></td>
+              <td><%= z.bezeichnung %></td>
+              <% ROLLEN.forEach((r) => { %><td><%= personenName.get(z[`${r}Id`]) || '—' %></td><% }) %>
+              <td><%= BUCHUNGSART_LABEL[z.buchungsart] %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% } %>
+
+    <% if (ergebnis.fehler.length) { %>
+    <h2 class="h5">Wird nicht übernommen (<%= ergebnis.fehler.length %>)</h2>
+    <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th>Zeile</th><th>Kontonummer</th><th>Grund</th></tr></thead>
+        <tbody>
+          <% ergebnis.fehler.forEach((f) => { %><tr><td><%= f.zeile %></td><td><%= f.kontonummer %></td><td><%= f.grund %></td></tr><% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% } %>
+
+    <form method="post" action="/admin/konten/import/bestaetigen" class="d-flex flex-wrap gap-2 align-items-center">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <button type="submit" class="btn btn-primary"<%= anzahl === 0 ? ' disabled' : '' %>><%= anzahl %> <%= anzahl === 1 ? 'Konto' : 'Konten' %> anlegen</button>
+      <a class="btn btn-link" href="/admin/konten">Abbrechen</a>
+    </form>
+<%- include('../_seite_ende') %>

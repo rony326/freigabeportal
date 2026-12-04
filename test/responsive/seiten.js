@@ -79,6 +79,7 @@ export const SEITEN = [
   { name: 'Admin Altfall', view: 'admin/altfall-entscheiden', pfad: '/admin/altfaelle/{abgeschlossen}' },
   { name: 'Admin Audit-Log', view: 'admin/audit-log', pfad: '/admin/audit-log' },
   { name: 'Admin Konten', view: 'admin/konten-liste', pfad: '/admin/konten' },
+  { name: 'Admin Konten-Import', view: 'admin/konten-import', pfad: '/admin/konten/import' },
   { name: 'Admin Konto neu', view: 'admin/konten-form', pfad: '/admin/konten/neu' },
   { name: 'Admin Konto bearbeiten', view: 'admin/konten-form', pfad: '/admin/konten/{konto}/bearbeiten' },
   { name: 'Admin Kreditoren', view: 'admin/kreditoren-liste', pfad: '/admin/kreditoren' },
@@ -122,6 +123,7 @@ export const AUSGENOMMEN = [
   { view: 'admin/testmodus', grund: 'Nur in der echten App: die Test-Instanz montiert /admin/testmodus nicht (Steuerung des Testmodus).' },
   { view: 'admin/backup', grund: 'Nur in der echten App: im Testmodus ist /admin/backup gesperrt (403-Fehlerseite, siehe "Fehlerseite 403").' },
   { view: 'admin/budgets-import', grund: 'Braucht einen vorherigen Datei-Upload in derselben Session (Vorschau liegt nur 15 Minuten in der Session).' },
+  { view: 'admin/konten-import-vorschau', grund: 'Braucht einen vorherigen Datei-Upload in derselben Session (Vorschau liegt nur 15 Minuten in der Session).' },
   { view: 'wartung', grund: 'Erscheint nur bei aktivem Wartungsmodus (503) in der echten App; die Test-Instanz kennt keinen Wartungsmodus.' },
   { view: 'abgemeldet', grund: 'Nur in der echten App: /auth ist in der Test-Instanz nicht montiert (keine Anmeldung im Testmodus).' },
 ];

@@ -95,7 +95,7 @@ export function personExists(db, id) {
 // Aktive Personen für Auswahllisten (nur Kernfelder), nach Name sortiert.
 export function listActivePersons(db) {
   return db
-    .prepare('SELECT churchtools_person_id, vorname, nachname, email FROM personen WHERE aktiv = 1 ORDER BY nachname, vorname')
+    .prepare('SELECT churchtools_person_id, vorname, nachname, email, ct_person_unresolved FROM personen WHERE aktiv = 1 ORDER BY nachname, vorname')
     .all();
 }
 

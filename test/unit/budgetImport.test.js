@@ -10,6 +10,11 @@ test('CSV mit Semikolon und BOM', async () => {
   assert.deepEqual(zeilen, [['Konto', 'Budget'], ['4000', "12'000.50"], ['4100', '500']]);
 });
 
+test('CSV in Windows-1252 (Excel «CSV Trennzeichen-getrennt») wird gelesen', async () => {
+  const zeilen = await leseTabelle(Buffer.from('Konto;Name\n4000;Zürich\n', 'latin1'), 'konten.csv');
+  assert.deepEqual(zeilen, [['Konto', 'Name'], ['4000', 'Zürich']]);
+});
+
 test('CSV mit Komma und Anführungszeichen', async () => {
   const zeilen = await leseTabelle(Buffer.from('Konto,Budget\n4000,"12 000,50"\n', 'utf8'), 'Budget.CSV');
   assert.deepEqual(zeilen, [['Konto', 'Budget'], ['4000', '12 000,50']]);

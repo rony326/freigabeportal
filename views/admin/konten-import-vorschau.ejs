@@ -14,7 +14,7 @@
         <div class="col-auto">
           <label class="form-label small mb-1" for="spalte_<%= feld %>"><%= label %></label>
           <select class="form-select" id="spalte_<%= feld %>" name="spalte_<%= feld %>">
-            <% if (feld === 'buchungsart') { %><option value="-1"<%= daten.spalten[feld] === -1 ? ' selected' : '' %>>— keine —</option><% } %>
+            <option value="-1"<%= daten.spalten[feld] === -1 ? ' selected' : '' %>><%= feld === 'buchungsart' ? '— keine —' : '— bitte wählen —' %></option>
             <% spaltenwahl.forEach((s) => { %><option value="<%= s.index %>"<%= s.index === daten.spalten[feld] ? ' selected' : '' %>><%= s.name %></option><% }) %>
           </select>
         </div>
@@ -43,16 +43,16 @@
               <tr>
                 <td><%= n.name %><input type="hidden" name="schluessel" value="<%= n.schluessel %>"></td>
                 <td><%= n.anzahl %> <%= n.anzahl === 1 ? 'Konto' : 'Konten' %></td>
-                <td><%= n.treffer > 1 ? `${n.treffer} Personen mit diesem Namen` : 'nicht gefunden' %></td>
+                <td><%= n.treffer > 1 ? `${n.treffer} Personen mit diesem Namen` : n.inaktiv ? 'nur als inaktive Person vorhanden' : n.treffer === 1 ? 'von Hand zugeordnet' : 'nicht gefunden' %></td>
                 <td>
                   <select class="form-select" name="person" aria-label="Person für <%= n.name %>">
                     <option value="">bitte wählen</option>
                     <optgroup label="Vorschläge">
-                      <% vorschlaege.forEach((p) => { %><option value="<%= p.churchtools_person_id %>"<%= String(p.churchtools_person_id) === n.gewaehlt ? ' selected' : '' %>><%= p.vorname %> <%= p.nachname %></option><% }) %>
+                      <% vorschlaege.forEach((p) => { %><option value="<%= p.churchtools_person_id %>"<%= String(p.churchtools_person_id) === n.gewaehlt ? ' selected' : '' %>><%= personAnzeige(p) %></option><% }) %>
                     </optgroup>
                     <% if (rest.length) { %>
                     <optgroup label="Alle Personen">
-                      <% rest.forEach((p) => { %><option value="<%= p.churchtools_person_id %>"<%= String(p.churchtools_person_id) === n.gewaehlt ? ' selected' : '' %>><%= p.vorname %> <%= p.nachname %></option><% }) %>
+                      <% rest.forEach((p) => { %><option value="<%= p.churchtools_person_id %>"<%= String(p.churchtools_person_id) === n.gewaehlt ? ' selected' : '' %>><%= personAnzeige(p) %></option><% }) %>
                     </optgroup>
                     <% } %>
                   </select>

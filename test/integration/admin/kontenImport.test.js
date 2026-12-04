@@ -67,6 +67,8 @@ test('Konten-Import: Vorlage als CSV', async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers['content-disposition'], /konten-vorlage\.csv/);
   assert.match(res.text, /Kontonummer;Bezeichnung;Freigeber 1/);
+  assert.match(res.text, /9999;Beispiel \(Zeile löschen\);Person A;Person B;Person C;Person D/);
+  assert.doesNotMatch(res.text, /Hans Muster/);
   db.close();
 });
 
@@ -238,5 +240,91 @@ test('Konten-Import: leere spalte_x= in der Vorschau wird ignoriert', async () =
   const res = await bestaetigen(app);
   assert.equal(res.headers.location, '/admin/konten?angelegt=1&uebersprungen=2');
   assert.equal(konto(db, '4100').bezeichnung, 'Musik');
+  db.close();
+});
+
+test('Konten-Import: Namensvettern werden mit E-Mail unterschieden (Assistent und Tabelle)', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  upsertPerson(db, { id: '8', vorname: 'Hans', nachname: 'Muster', email: 'zweiter.muster@x.ch', gruppen: [], loggedInNow: true });
+  const app = buildTestApp(db);
+  await hochladen(app);
+  await zuordnen(app, { schluessel: 'hans muster', person: '8' });
+  const res = await vorschau(app);
+  assert.match(res.text, /Hans Muster \(p1@x\.ch\)/);
+  assert.match(res.text, /Hans Muster \(zweiter\.muster@x\.ch\)/);
+  const angelegt = res.text.split('Wird angelegt')[1].split('Wird nicht übernommen')[0];
+  assert.match(angelegt, /zweiter\.muster@x\.ch/);
+  assert.doesNotMatch(res.text, /Anna Müller \(/);
+  db.close();
+});
+
+test('Konten-Import: Vorschau zählt ab der letzten Aktion (gleitende 15 Minuten)', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  // Zeit über Date.now steuern.
+  const echt = Date.now;
+  try {
+    const t0 = echt();
+    Date.now = () => t0 + 10 * 60 * 1000;
+    assert.equal((await vorschau(app)).status, 200); // frischt auf
+    Date.now = () => t0 + 20 * 60 * 1000; // 20 Min nach Upload, 10 Min nach letzter Aktion
+    assert.equal((await zuordnen(app, { schluessel: 'meier', person: '5' })).status, 302);
+    Date.now = () => t0 + 30 * 60 * 1000; // 10 Min nach Zuordnen
+    const res = await bestaetigen(app);
+    assert.equal(res.status, 302);
+    assert.match(res.headers.location, /angelegt=2/);
+  } finally {
+    Date.now = echt;
+  }
+  db.close();
+});
+
+test('Konten-Import: ohne Aktion läuft die Vorschau nach 15 Minuten ab', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  const echt = Date.now;
+  try {
+    const t0 = echt();
+    Date.now = () => t0 + 16 * 60 * 1000;
+    assert.equal((await vorschau(app)).status, 400);
+  } finally {
+    Date.now = echt;
+  }
+  db.close();
+});
+
+test('Konten-Import: nur als inaktive Person vorhanden', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  upsertPerson(db, { id: '7', vorname: 'Kurt', nachname: 'Alt', email: 'k@x.ch', gruppen: [], loggedInNow: true });
+  deactivatePerson(db, '7');
+  const app = buildTestApp(db);
+  const csv = CSV.replace('4100;Musik;Hans Muster', '4100;Musik;Kurt Alt');
+  await hochladen(app, csv);
+  const res = await vorschau(app);
+  assert.match(res.text, /nur als inaktive Person vorhanden/);
+  const zeileKurt = res.text.split('<tr>').find((z) => z.includes('Kurt Alt') && z.includes('name="schluessel"'));
+  assert.match(zeileKurt, /nur als inaktive Person vorhanden/);
+  assert.doesNotMatch(zeileKurt, /nicht gefunden/);
+  db.close();
+});
+
+test('Konten-Import: Spaltenbezeichnungen jenseits von Z und Platzhalter für Pflichtfelder', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  const kopf = Array.from({ length: 28 }, (_, i) => (i < 7 ? ['Kontonummer', 'Bezeichnung', 'Freigeber 1', 'Stellvertreter 1', 'Freigeber 2', 'Stellvertreter 2', 'Buchungsart'][i] : `X${i}`));
+  await hochladen(app, `${kopf.join(';')}\n`);
+  const res = await vorschau(app);
+  assert.match(res.text, /AA: X26/);
+  assert.match(res.text, /AB: X27/);
+  const gewaehlt = await request(app).get('/admin/konten/import/vorschau?spalte_kontonummer=-1').set('x-test-person-id', '9');
+  assert.match(gewaehlt.text, /<select class="form-select" id="spalte_kontonummer"[^>]*>\s*<option value="-1" selected>— bitte wählen —<\/option>/);
+  assert.match(res.text, /<select class="form-select" id="spalte_kontonummer"[^>]*>\s*<option value="-1">— bitte wählen —<\/option>/);
   db.close();
 });

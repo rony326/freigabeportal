@@ -67,7 +67,10 @@ export async function leseTabelle(buffer, dateiname) {
   const endung = String(dateiname || '').toLowerCase().split('.').pop();
   let zeilen;
   if (endung === 'csv') {
-    zeilen = parseCsv(buffer.toString('utf8').replace(/^﻿/, ''));
+    // UTF-8 zuerst; ungültige Bytes (U+FFFD) deuten auf Windows-1252 (Excel «CSV (Trennzeichen-getrennt)»).
+    let text = buffer.toString('utf8').replace(/^﻿/, '');
+    if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buffer);
+    zeilen = parseCsv(text);
   } else if (endung === 'xlsx') {
     try {
       zeilen = await readSheet(buffer);

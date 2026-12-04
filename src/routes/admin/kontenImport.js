@@ -5,11 +5,11 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { BUCHUNGSART_LABEL, createKonto, listKonten, validateKontoRoles } from '../../db/kontenRepo.js';
-import { listActivePersons } from '../../db/personenRepo.js';
+import { listActivePersons, listAllPersons } from '../../db/personenRepo.js';
 import { mitAuditKontext } from '../../services/auditContext.js';
 import { asyncCallback } from '../../middleware/asyncHandler.js';
 import { leseTabelle } from '../../services/budgetImport.js';
-import { ROLLEN, erkenneSpalten, pruefeImport } from '../../services/kontenImport.js';
+import { ROLLEN, erkenneSpalten, pruefeImport, spaltenBuchstabe } from '../../services/kontenImport.js';
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const VORSCHAU_GUELTIG_MS = 15 * 60 * 1000;
@@ -17,7 +17,7 @@ const ABGELAUFEN = 'Die Vorschau ist abgelaufen. Bitte die Datei erneut hochlade
 const uploadImport = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } });
 
 const VORLAGE_CSV = '﻿Kontonummer;Bezeichnung;Freigeber 1;Stellvertreter 1;Freigeber 2;Stellvertreter 2;Buchungsart\r\n'
-  + '4000;Jugendarbeit;Hans Muster;Anna Müller;Eva Brun;Rolf Keller;beides\r\n';
+  + '9999;Beispiel (Zeile löschen);Person A;Person B;Person C;Person D;beides\r\n';
 
 // Einzelner Formularwert oder Array als Array.
 function alsListe(wert) {
@@ -36,13 +36,18 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
     return res.status(status).render('admin/konten-import', { fehler });
   }
 
-  // Zwischengespeicherter Import der Sitzung (höchstens 15 Minuten alt) oder null.
-  function gueltigerImport(req) {
+  // Vorhandene, aber nicht wählbare Personen (inaktiv oder in ChurchTools nicht auflösbar), nur für den Grund in der Vorschau.
+  const inaktivePersonenListe = () => listAllPersons(db).filter((p) => !p.aktiv || p.ct_person_unresolved);
+
+  // Zwischengespeicherter Import der Sitzung (höchstens 15 Minuten seit der letzten Aktion) oder null.
+  // `auffrischen`: setzt die Frist neu (gleitend); bei der Vorschau und beim Zuordnen.
+  function gueltigerImport(req, auffrischen = false) {
     const daten = req.session?.kontenImport;
     if (!daten || Date.now() - daten.erstelltAm > VORSCHAU_GUELTIG_MS) {
       if (req.session) delete req.session.kontenImport;
       return null;
     }
+    if (auffrischen) daten.erstelltAm = Date.now();
     return daten;
   }
 
@@ -52,6 +57,7 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
       personen,
       bestehendeNummern: new Set(listKonten(db, { includeInactive: true }).map((k) => String(k.kontonummer).trim())),
       zuordnungen: daten.zuordnungen,
+      inaktivePersonen: inaktivePersonenListe(),
     });
   }
 
@@ -61,9 +67,20 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
     const ergebnis = pruefe(daten, personen);
     const breite = Math.max(1, ...daten.zeilen.map((z) => z.length));
     const kopf = daten.hatKopfzeile && daten.zeilen.length ? daten.zeilen[0] : [];
-    const spaltenwahl = Array.from({ length: breite }, (_, i) => ({ index: i, name: kopf[i] ? `${String.fromCharCode(65 + (i % 26))}: ${kopf[i]}` : `Spalte ${String.fromCharCode(65 + (i % 26))}` }));
-    const personenName = new Map(personen.map((p) => [String(p.churchtools_person_id), `${p.vorname} ${p.nachname}`.trim()]));
-    res.render('admin/konten-import-vorschau', { daten, ergebnis, ROLLEN, BUCHUNGSART_LABEL, spaltenwahl, personen, personenName });
+    const spaltenwahl = Array.from({ length: breite }, (_, i) => ({ index: i, name: kopf[i] ? `${spaltenBuchstabe(i)}: ${kopf[i]}` : `Spalte ${spaltenBuchstabe(i)}` }));
+    // Namensvettern (gleicher Vor- und Nachname) wird die E-Mail-Adresse (sonst die ChurchTools-ID) angehängt.
+    const anzahlProName = new Map();
+    for (const p of personen) {
+      const name = `${p.vorname} ${p.nachname}`.trim();
+      anzahlProName.set(name, (anzahlProName.get(name) ?? 0) + 1);
+    }
+    const personAnzeige = (p) => {
+      const name = `${p.vorname} ${p.nachname}`.trim();
+      if (anzahlProName.get(name) <= 1) return name;
+      return `${name} (${String(p.email ?? '').trim() || `ID ${p.churchtools_person_id}`})`;
+    };
+    const personenName = new Map(personen.map((p) => [String(p.churchtools_person_id), personAnzeige(p)]));
+    res.render('admin/konten-import-vorschau', { daten, ergebnis, ROLLEN, BUCHUNGSART_LABEL, spaltenwahl, personen, personenName, personAnzeige });
   }
 
   // GET /admin/konten/import – Upload-Seite.
@@ -103,14 +120,14 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
 
   // GET /admin/konten/import/vorschau – Vorschau; übernimmt geänderte Spaltenwahl aus der Query.
   router.get('/vorschau', (req, res) => {
-    const daten = gueltigerImport(req);
+    const daten = gueltigerImport(req, true);
     if (!daten) return uploadSeite(res, 400, ABGELAUFEN);
     const breite = Math.max(1, ...daten.zeilen.map((z) => z.length));
     for (const feld of Object.keys(daten.spalten)) {
       const roh = req.query[`spalte_${feld}`];
       if (roh === undefined || String(roh).trim() === '') continue;
       const n = Number(roh);
-      if (Number.isInteger(n) && n < breite && (n >= 0 || (n === -1 && feld === 'buchungsart'))) daten.spalten[feld] = n;
+      if (Number.isInteger(n) && n < breite && n >= -1) daten.spalten[feld] = n;
     }
     if (req.query.kopfzeile !== undefined) daten.hatKopfzeile = req.query.kopfzeile === '1';
     vorschau(res, daten);
@@ -118,7 +135,7 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
 
   // POST /admin/konten/import/zuordnen – speichert die im Assistenten gewählten Personen (leer = Zuordnung entfernen).
   router.post('/zuordnen', csrfProtection, (req, res) => {
-    const daten = gueltigerImport(req);
+    const daten = gueltigerImport(req, true);
     if (!daten) return uploadSeite(res, 400, ABGELAUFEN);
     const personenAktiv = personenListe();
     const gueltigeIds = new Set(personenAktiv.map((p) => String(p.churchtools_person_id)));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalisiereName, schlageVor, erkenneSpalten, pruefeImport } from '../../src/services/kontenImport.js';
+import { normalisiereName, schlageVor, erkenneSpalten, pruefeImport, spaltenBuchstabe } from '../../src/services/kontenImport.js';
 
 const P = (id, vorname, nachname) => ({ churchtools_person_id: id, vorname, nachname });
 const personen = [P('1', 'Hans', 'Muster'), P('2', 'Anna', 'Müller'), P('3', 'Eva', 'Brun'), P('4', 'Rolf', 'Keller'), P('5', 'Lea', 'Meier'), P('6', 'Tom', 'Meier'), P('7', 'Zoë', 'Huber')];
@@ -117,4 +117,49 @@ test('schlageVor', () => {
   const v = schlageVor('Meier', personen).map((p) => p.churchtools_person_id);
   assert.deepEqual(v.slice(0, 2).sort(), ['5', '6']);
   assert.equal(schlageVor('Hans Mustr', personen)[0].churchtools_person_id, '1');
+});
+
+test('Bindestrich zählt wie Leerzeichen', () => {
+  assert.equal(normalisiereName('Hans-Peter Muster'), normalisiereName('Hans Peter Muster'));
+  const r = pruefe([['1', 'X', 'Hans Peter Muster', 'anna mueller', 'Brun Eva', 'ROLF KELLER']], { personen: [...personen, P('9', 'Hans-Peter', 'Muster')] });
+  assert.equal(r.fehler.length, 0);
+  assert.equal(r.gueltig[0].freigeber1Id, '9');
+});
+
+test('ausdrückliche Zuordnung geht vor automatischem Treffer und bleibt in namen', () => {
+  const r = pruefe([ok], { zuordnungen: { 'muster hans': '5' } });
+  assert.equal(r.fehler.length, 0);
+  assert.equal(r.gueltig[0].freigeber1Id, '5');
+  assert.equal(r.namen.length, 1);
+  assert.equal(r.namen[0].schluessel, 'muster hans');
+  assert.equal(r.namen[0].gewaehlt, '5');
+  assert.equal(r.namen[0].treffer, 1);
+});
+
+test('Name nur bei inaktiver Person: eigener Grund', () => {
+  const z = ['1', 'X', 'Kurt Alt', 'anna mueller', 'Brun Eva', 'ROLF KELLER'];
+  const r = pruefe([z], { inaktivePersonen: [P('50', 'Kurt', 'Alt')] });
+  assert.match(r.fehler[0].grund, /nur als inaktive Person vorhanden/);
+  assert.doesNotMatch(r.fehler[0].grund, /nicht gefunden/);
+  assert.equal(r.namen[0].inaktiv, true);
+  const r2 = pruefe([z]);
+  assert.match(r2.fehler[0].grund, /nicht gefunden/);
+  assert.equal(r2.namen[0].inaktiv, false);
+});
+
+test('spaltenBuchstabe: A…Z, AA, AB …', () => {
+  assert.equal(spaltenBuchstabe(0), 'A');
+  assert.equal(spaltenBuchstabe(25), 'Z');
+  assert.equal(spaltenBuchstabe(26), 'AA');
+  assert.equal(spaltenBuchstabe(27), 'AB');
+  assert.equal(spaltenBuchstabe(51), 'AZ');
+  assert.equal(spaltenBuchstabe(52), 'BA');
+  assert.equal(spaltenBuchstabe(701), 'ZZ');
+  assert.equal(spaltenBuchstabe(702), 'AAA');
+});
+
+test('Pflichtfeld-Spalte -1 ergibt klare Zeilenfehler', () => {
+  const r = pruefe([ok], {}, false, { ...spalten, kontonummer: -1, freigeber1: -1 });
+  assert.match(r.fehler[0].grund, /Kontonummer fehlt/);
+  assert.match(r.fehler[0].grund, /Freigeber 1 fehlt/);
 });

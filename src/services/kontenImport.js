@@ -27,9 +27,25 @@ export function normalisiereName(text) {
     .replace(/ß/g, 'ss').replace(/ẞ/g, 'ss')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[,.]/g, ' ')
+    .replace(/[,.-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Tabellenspalte als Buchstaben (0 → A, 25 → Z, 26 → AA, 27 → AB …).
+ * @param {number} index
+ * @returns {string}
+ */
+export function spaltenBuchstabe(index) {
+  let n = index + 1;
+  let text = '';
+  while (n > 0) {
+    const rest = (n - 1) % 26;
+    text = String.fromCharCode(65 + rest) + text;
+    n = Math.floor((n - 1) / 26);
+  }
+  return text;
 }
 
 /**
@@ -139,11 +155,13 @@ function zelle(zeile, index) {
  * die Namen, die nicht eindeutig einer Person zugeordnet werden konnten.
  * @param {string[][]} zeilen
  * @param {{spalten: Record<string, number>, hatKopfzeile: boolean}} aufbau
- * @param {{personen: object[], bestehendeNummern: Set<string>, zuordnungen: Record<string, string>}} kontext
+ * @param {{personen: object[], bestehendeNummern: Set<string>, zuordnungen: Record<string, string>, inaktivePersonen?: object[]}} kontext
+ *   inaktivePersonen: vorhandene, aber nicht wählbare Personen (nur für den Grund «nur als inaktive Person vorhanden»)
  * @returns {{gueltig: object[], fehler: object[], namen: object[]}}
  */
-export function pruefeImport(zeilen, { spalten, hatKopfzeile }, { personen, bestehendeNummern, zuordnungen }) {
+export function pruefeImport(zeilen, { spalten, hatKopfzeile }, { personen, bestehendeNummern, zuordnungen, inaktivePersonen = [] }) {
   const index = baueNamensIndex(personen);
+  const inaktivIndex = baueNamensIndex(inaktivePersonen);
   const nachId = new Map(personen.map((p) => [String(p.churchtools_person_id), p]));
   const gueltig = [];
   const fehler = [];
@@ -176,18 +194,21 @@ export function pruefeImport(zeilen, { spalten, hatKopfzeile }, { personen, best
       if (!text) { gruende.push(`${ROLLEN_LABEL[rolle]} fehlt`); continue; }
       const schluessel = normalisiereName(text);
       const treffer = index.get(schluessel) ?? [];
+      // Eine ausdrückliche Zuordnung des Admins geht vor jedem automatischen Treffer.
+      const gewaehlt = zuordnungen[schluessel] != null && nachId.has(String(zuordnungen[schluessel])) ? String(zuordnungen[schluessel]) : null;
+      const inaktiv = treffer.length === 0 && (inaktivIndex.get(schluessel) ?? []).length > 0;
       let id = null;
-      if (treffer.length === 1) {
+      if (treffer.length === 1 && !gewaehlt) {
         id = String(treffer[0].churchtools_person_id);
       } else {
-        const gewaehlt = zuordnungen[schluessel] != null && nachId.has(String(zuordnungen[schluessel])) ? String(zuordnungen[schluessel]) : null;
-        const eintrag = namen.get(schluessel) ?? { schluessel, name: text, anzahl: 0, treffer: treffer.length, gewaehlt, vorschlaege: schlageVor(text, personen) };
+        const eintrag = namen.get(schluessel) ?? { schluessel, name: text, anzahl: 0, treffer: treffer.length, inaktiv, gewaehlt, vorschlaege: schlageVor(text, personen) };
         eintrag.anzahl += 1;
         namen.set(schluessel, eintrag);
         if (gewaehlt) id = gewaehlt;
         else {
           const anzeige = treffer.length > 1 ? `${treffer[0].vorname} ${treffer[0].nachname}` : text;
-          gruende.push(`${ROLLEN_LABEL[rolle]}: «${anzeige}» ${treffer.length > 1 ? 'ist mehrdeutig' : 'nicht gefunden'}, bitte zuordnen`);
+          const grund = treffer.length > 1 ? 'ist mehrdeutig' : inaktiv ? 'nur als inaktive Person vorhanden' : 'nicht gefunden';
+          gruende.push(`${ROLLEN_LABEL[rolle]}: «${anzeige}» ${grund}, bitte zuordnen`);
         }
       }
       ids[rolle] = id;

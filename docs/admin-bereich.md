@@ -140,18 +140,21 @@ Mit dem Import legst du viele Konten auf einmal an. Das Recht ist `konten_verwal
 
 **Ablauf:**
 
-1. Datei hochladen: CSV oder `.xlsx`, höchstens 2 MB und 2000 Zeilen.
+1. Datei hochladen: CSV (UTF-8 oder Windows-1252, wie Excel sie unter «CSV (Trennzeichen-getrennt)» speichert) oder `.xlsx`, höchstens 2 MB und 2000 Zeilen.
 2. Das Portal erkennt die Spalten an der Kopfzeile. Passt etwas nicht, ordnest du die Spalten von Hand zu.
-3. Die Vorschau zeigt je Zeile, ob sie angelegt wird oder übersprungen wird (mit Grund). Sie gilt 15 Minuten.
-4. «Bestätigen» prüft alles noch einmal und legt die Konten an. Ergebnis: «n Konten angelegt, m Zeilen übersprungen».
+3. Die Vorschau zeigt je Zeile, ob sie angelegt wird oder übersprungen wird (mit Grund). Sie läuft 15 Minuten nach deiner letzten Aktion ab (Vorschau öffnen oder Namen zuordnen); danach lädst du die Datei neu hoch.
+4. «Bestätigen» prüft alles noch einmal und legt die Konten an. Ergebnis zum Beispiel «1 Konto angelegt, 1 Zeile übersprungen» oder «3 Konten angelegt, 2 Zeilen übersprungen» (Einzahl und Mehrzahl passend). Wurde keine Zeile übersprungen, steht nur der erste Teil, etwa «3 Konten angelegt.».
 
 **Namensabgleich:** Die vier Rollen (Freigeber 1/2 und je ein Stellvertreter) stehen als Namen in der Datei. Das Portal
 gleicht sie mit den Personen ab, ohne auf Gross-/Kleinschreibung, Umlaute oder Akzente zu achten. Erlaubt sind «Vorname
 Nachname» und «Nachname, Vorname». Es zählen nur aktive Personen, die in ChurchTools nicht als nicht auflösbar markiert
-sind. Gibt es genau einen aktiven Treffer, wird die Person automatisch gewählt.
+sind. Gibt es genau einen aktiven Treffer, wird die Person automatisch gewählt. Ein Bindestrich zählt wie ein Leerzeichen
+(«Hans-Peter» = «Hans Peter»). Gibt es mehrere Personen mit gleichem Namen, steht in der Auswahl und in der Vorschau die
+E-Mail-Adresse dahinter (sonst die ChurchTools-ID). Ist ein Name nur bei einer inaktiven Person vorhanden, meldet die
+Vorschau genau das («nur als inaktive Person vorhanden») statt «nicht gefunden».
 
 **Zuordnungs-Assistent:** Ist ein Name nicht oder mehrdeutig zuzuordnen, fragt der Assistent einmal pro Name nach. Die
-Wahl gilt für alle Zeilen mit diesem Namen.
+Wahl gilt für alle Zeilen mit diesem Namen und geht einem automatischen Treffer vor.
 
 **Regeln für übersprungene Zeilen:**
 

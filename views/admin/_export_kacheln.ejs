@@ -1,0 +1,36 @@
+<% /* Kachel-Gegenstück zu den beiden Tabellen in export-uebersicht.ejs (gleiche Daten).
+     modus 'offen': offene Übergaben (liste = eintraege), 'suche': Suchtreffer (liste = suche.treffer).
+     Hängt/überfällig: farbiger Rand plus Badge, damit die Information nicht nur über Farbe läuft. */
+   const zeit = (w) => include('../_zeitpunkt', { wert: w });
+   const RAND = { fehler: ' kachel-haengt', warnung: ' kachel-ueberfaellig' }; %>
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
+  <% liste.forEach((e) => { %>
+    <div class="col">
+      <div class="kachel d-flex flex-column gap-2<%= modus === 'offen' ? (RAND[e.ampel] || '') : '' %>" id="export-<%= modus %>-kachel-<%= e.id %>">
+        <div class="fw-semibold text-break"><a href="/admin/export/<%= e.id %>"><%= e.gegenueber %></a></div>
+        <div class="small text-body-secondary"><%- include('../_beleg_nr', { jobId: e.id }) %></div>
+        <div class="kachel-betrag"><%= e.betrag || '—' %></div>
+        <% if (modus === 'offen') { %>
+          <div>
+            <% e.stufenLabel.forEach((l, i) => { %><%= i ? ', ' : '' %><%= l %><% }) %>
+            <% if (e.ampel === 'fehler') { %><span class="badge text-bg-danger ms-1">hängt</span><% } %>
+            <% if (e.ampel === 'warnung') { %><span class="badge text-bg-warning ms-1">überfällig</span><% } %>
+          </div>
+          <dl class="kachel-angaben small mb-0">
+            <dt>Bereit seit</dt><dd><%- zeit(e.seit) %></dd>
+            <dt>Art</dt><dd><%= e.art %></dd>
+            <% if (e.rechnungsnummer) { %><dt>Rechnungsnr.</dt><dd><%= e.rechnungsnummer %></dd><% } %>
+          </dl>
+          <div class="small"><%- include('_export_grund', { e, darfAltfaelle }) %></div>
+        <% } else { %>
+          <div><%= e.statusLabel %></div>
+          <dl class="kachel-angaben small mb-0">
+            <dt>Eingang</dt><dd><%- zeit(e.eingangAm) %></dd>
+            <dt>Art</dt><dd><%= e.art %><% if (e.teilVon) { %> (Teil von #<%= e.teilVon %>)<% } %></dd>
+            <dt>Rechnungsnr.</dt><dd><%= e.rechnungsnummer || '—' %></dd>
+          </dl>
+        <% } %>
+      </div>
+    </div>
+  <% }) %>
+</div>

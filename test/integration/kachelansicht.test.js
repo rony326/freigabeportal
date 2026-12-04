@@ -316,6 +316,23 @@ test('/admin/altfaelle Kacheln: Dateiname, Grund, Prüfen', async () => {
   db.close();
 });
 
+test('/admin/export Kacheln: offene Übergabe und Suchtreffer mit Lieferant, Betrag, Grund', async () => {
+  const db = openDatabase(':memory:');
+  const agent = await loginSuperadmin(db);
+  const id = abgeschlossenerJob(db, seedAlles(db), 'export.pdf');
+  db.prepare("UPDATE jobs SET lieferant = 'Export Muster AG' WHERE id = ?").run(id);
+  const res = await pruefeKachelParitaet(agent, '/admin/export', 'ansicht_admin-export', {
+    titel: 'Export Muster AG', betrag: '99.90', kachelId: new RegExp(`id="export-offen-kachel-${id}"`),
+  });
+  assert.match(res.text, /Export gesperrt/);
+  assert.doesNotMatch(res.text, /export\.pdf/, 'Listen zeigen keinen Dateinamen');
+
+  const suche = await agent.get('/admin/export?q=Muster').set('Cookie', 'ansicht_admin-export=kacheln');
+  assert.match(suche.text, new RegExp(`id="export-suche-kachel-${id}"`));
+  assert.doesNotMatch(suche.text, /<table/);
+  db.close();
+});
+
 test('/pool zeigt den Eingang lesbar in Ortszeit, in Tabelle und Kacheln', async () => {
   const db = openDatabase(':memory:');
   const agent = await loginBuchhaltung(db);

@@ -61,8 +61,8 @@ test('kein Open Redirect: Doppelslash-Pfade matchen nicht', async () => {
   assert.notEqual(res.status, 302);
 });
 
-test('alle sieben Schlüssel vorhanden', () => {
-  assert.equal(Object.keys(ANSICHT_SCHLUESSEL).length, 7);
+test('alle acht Schlüssel vorhanden', () => {
+  assert.equal(Object.keys(ANSICHT_SCHLUESSEL).length, 8);
 });
 
 test('Umschalter rendert nur mit Schlüssel und markiert gewählte Ansicht', async () => {

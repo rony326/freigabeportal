@@ -6,7 +6,7 @@
     <p><a href="/admin/export">← Export-Übersicht</a><% if (beleg.laufend) { %> · <a href="/admin/vorgaenge/<%= beleg.id %>">Als laufenden Vorgang öffnen</a><% } %></p>
 
     <% if (beleg.offen) { %>
-      <div class="alert <%= beleg.offen.ampel === 'fehler' ? 'alert-danger' : 'alert-warning' %>">
+      <div class="alert <%= beleg.offen.ampel === 'fehler' ? 'alert-danger' : beleg.offen.ampel === 'warnung' ? 'alert-warning' : 'alert-info' %>">
         <strong><%= beleg.offen.stufenLabel.join(', ') %>.</strong>
         <% if (beleg.offen.grund) { %><%= beleg.offen.grund.text %><% if (beleg.offen.grund.art === 'gesperrt' && darfAltfaelle) { %> <a href="/admin/altfaelle">Zu den Altfällen</a><% } %><% } %>
       </div>
@@ -49,11 +49,11 @@
     <% if (beleg.kinder.length) { %>
       <h2 class="h5">Teilbelege</h2>
       <ul>
-        <% beleg.kinder.forEach((k) => { %><li><a href="/admin/export/<%= k.id %>">#<%= k.id %></a>: <%= k.betrag || '—' %>, <%= k.statusLabel %></li><% }) %>
+        <% beleg.kinder.forEach((k) => { %><li><a href="/admin/export/<%= k.id %>">#<%= k.id %></a>: <%= k.betrag || '—' %>, <%= k.statusLabel %><% if (k.laufend) { %> · <a href="/admin/vorgaenge/<%= k.id %>">als laufenden Vorgang öffnen</a><% } %></li><% }) %>
       </ul>
     <% } %>
 
-    <h2 class="h5">Freigabeverlauf</h2>
+    <h2 class="h5">Verlauf</h2>
     <% if (auditLog.length === 0) { %>
       <p class="text-body-secondary">Noch keine Einträge.</p>
     <% } else { %>
@@ -62,7 +62,7 @@
           <thead><tr><th>Zeitpunkt</th><th>Ereignis</th><th>Person</th><th>Kommentar</th></tr></thead>
           <tbody>
             <% auditLog.forEach((e) => { %>
-              <tr><td><%= e.zeitpunkt %></td><td><%= e.ereignis %></td><td><%= e.person %><% if (e.vertretungFuerPerson) { %> (für <%= e.vertretungFuerPerson %>)<% } %></td><td><%= e.kommentar || '' %></td></tr>
+              <tr><td><%- zeit(e.zeitpunkt) %></td><td><%= e.ereignis %></td><td><%= e.person %><% if (e.vertretungFuerPerson) { %> (für <%= e.vertretungFuerPerson %>)<% } %></td><td><%= e.kommentar || '' %></td></tr>
             <% }) %>
           </tbody>
         </table>

@@ -14,6 +14,7 @@ export const ANSICHT_SCHLUESSEL = {
   '/admin/vorgaenge': 'admin-vorgaenge',
   '/admin/abgelehnt': 'admin-abgelehnt',
   '/admin/altfaelle': 'admin-altfaelle',
+  '/admin/export': 'admin-export',
 };
 
 const GUELTIG = new Set(['tabelle', 'kacheln']);

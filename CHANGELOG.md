@@ -3,6 +3,21 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.16] – 2026-12-04
+
+Splitrechnungen in der Export-Übersicht. Release Notes: [docs/releases/v1.4.16.md](docs/releases/v1.4.16.md). Keine Migration,
+keine neuen Umgebungsvariablen.
+
+- Behoben: Eine Splitrechnung, deren gemeinsames Gruppen-PDF noch nicht erzeugt war, erschien nirgends. Die
+  Export-Übersicht hat dafür die Stufe «Splitgruppe nicht fertig» mit Grund (Teile offen, Teil abgelehnt, Altfall,
+  Zeitstempeldienst fehlt, Erzeugung fehlgeschlagen).
+- Geändert: Die Statusprüfung «Archivübergabe» zählt fertige Splitgruppen ohne Gruppen-PDF mit.
+- Geändert: Der Job `split-gruppen-nachholen` schreibt die Fehlermeldung je Gruppe ins Protokoll (Admin → Geplante
+  Jobs), nicht mehr nur ins Server-Log.
+- Geändert: Die Export-Übersicht hat den gleichen Aufbau wie die anderen Listen: eine Filterzeile (Suche + Stufe),
+  Umschalter Tabelle/Kacheln, Lieferant mit Belegnummer statt Dateiname, «hängt»/«überfällig» als Badge. Detailseite:
+  Verlauf mit lesbaren Zeitpunkten.
+
 ## [1.4.15] – 2026-12-04
 
 Export-Übersicht und bessere Suche. Release Notes: [docs/releases/v1.4.15.md](docs/releases/v1.4.15.md). Keine Migration,

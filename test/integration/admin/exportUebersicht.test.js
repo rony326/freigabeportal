@@ -82,7 +82,7 @@ test('listOffeneUebergaben: ordnet jeden Beleg seiner Stufe zu und nennt den Gru
   const ids = seed(db);
   const { eintraege, zaehler } = listOffeneUebergaben(db, { jetzt: Date.parse('2026-12-01T00:00:00.000Z') });
   const nach = Object.fromEntries(eintraege.map((e) => [e.id, e]));
-  assert.deepEqual(zaehler, { abholung: 3, archiv: 1, bexio: 1 });
+  assert.deepEqual(zaehler, { gruppe: 0, abholung: 3, archiv: 1, bexio: 1 });
   assert.equal(nach[ids.gesperrt].grund.art, 'gesperrt');
   assert.equal(nach[ids.abgerufen].grund.art, 'abgerufen');
   assert.equal(nach[ids.neu].grund.art, 'nie_abgerufen');
@@ -161,5 +161,65 @@ test('Seiten: 401 ohne Session, 403 ohne Recht, Liste, Suche und Detail für Adm
   assert.match(laufend.text, new RegExp(`href="/admin/vorgaenge/${ids.laufend}"`));
   assert.equal((await request(app).get('/admin/export/999999').set('x-test-person-id', '99')).status, 404);
   assert.equal((await request(app).get('/admin/export/abc').set('x-test-person-id', '99')).status, 404);
+  db.close();
+});
+
+// Splitgruppe: Elternbeleg 'aufgesplittet' ohne Gruppen-PDF mit Teilen in den angegebenen Status.
+function splitGruppe(db, lieferant, teilStatus) {
+  const kontoId = db.prepare('SELECT id FROM konten LIMIT 1').get().id;
+  const parent = createJob(db, { eingangAm: ALT, quelle: 'scanner', absender: null, dateiname: `${lieferant}.pdf`, pdfPfad: '/tmp/p.pdf' });
+  db.prepare("UPDATE jobs SET status = 'aufgesplittet', lieferant = ? WHERE id = ?").run(lieferant, parent);
+  const teile = teilStatus.map((status, i) => {
+    const id = createJob(db, { eingangAm: ALT, quelle: 'scanner', absender: null, dateiname: `${lieferant}-${i}.pdf`, pdfPfad: `/tmp/t${i}.pdf` });
+    db.prepare('UPDATE jobs SET status = ?, aufgesplittet_von = ?, konto_id = ?, betrag = ?, abgeschlossen_am = ? WHERE id = ?')
+      .run(status, parent, kontoId, '50.00', status === 'abgeschlossen' ? ALT : null, id);
+    return id;
+  });
+  return { parent, teile };
+}
+
+test('Splitgruppe ohne Gruppen-PDF erscheint mit Grund: Teile offen, Teil abgelehnt, fertig aber nicht erzeugt', () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const offen = splitGruppe(db, 'Offen AG', ['abgeschlossen', 'freigabe2']);
+  const blockiert = splitGruppe(db, 'Blockiert AG', ['abgeschlossen', 'abgelehnt']);
+  const fertig = splitGruppe(db, 'Fertig Split AG', ['abgeschlossen', 'abgeschlossen']);
+  for (const id of fertig.teile) setzeFreigabeSnapshot(db, id);
+  db.prepare(`INSERT INTO cron_log (job, gestartet_am, beendet_am, status, details) VALUES ('split-gruppen-nachholen', ?, ?, 'erfolg', ?)`)
+    .run(ALT, ALT, `Nachgeholt: 0, Fehlgeschlagen: 1, Übersprungen: 2 · Fehler: #${fertig.parent}: Teilbeleg stimmt nicht mit seinem Freigabe-Hash überein.`);
+
+  const { eintraege, zaehler } = listOffeneUebergaben(db, { jetzt: Date.parse('2026-12-01T00:00:00.000Z') });
+  const nach = Object.fromEntries(eintraege.map((e) => [e.id, e]));
+  assert.equal(zaehler.gruppe, 3);
+  assert.equal(nach[offen.parent].grund.art, 'teile_offen');
+  assert.match(nach[offen.parent].grund.text, new RegExp(`1 von 2 Teilen abgeschlossen. Noch offen: #${offen.teile[1]} \\(Freigabe 2\\)`));
+  assert.equal(nach[offen.parent].ampel, 'ok', 'Gruppe in normaler Bearbeitung ist nicht auffällig');
+  assert.equal(nach[blockiert.parent].grund.art, 'abgelehnt');
+  assert.equal(nach[blockiert.parent].ampel, 'fehler');
+  assert.equal(nach[fertig.parent].grund.art, 'erzeugung');
+  assert.match(nach[fertig.parent].grund.text, /Teilbeleg stimmt nicht mit seinem Freigabe-Hash überein/);
+  assert.equal(nach[fertig.parent].ampel, 'fehler');
+  for (const id of [...offen.teile, ...fertig.teile]) assert.equal(nach[id], undefined, 'Teile stehen nicht einzeln in der Liste');
+
+  // Der Teilbeleg führt auf der Detailseite zum Grund der Gruppe.
+  const teil = exportVerlauf(db, fertig.teile[0]);
+  assert.equal(teil.teilVon, fertig.parent);
+  assert.equal(teil.offen.grund.art, 'erzeugung');
+  db.close();
+});
+
+test('Statusprüfung Archivübergabe zählt fertige Splitgruppen ohne Gruppen-PDF, nicht aber Gruppen in Arbeit', async () => {
+  const { pruefeArchivuebergabe } = await import('../../../src/services/statusPruefungen.js');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  upsertPerson(db, { id: '1', vorname: 'P', nachname: 'M', email: 'p@example.org', gruppen: [], loggedInNow: false });
+  createKonto(db, { kontonummer: '1', bezeichnung: 'K', freigeber1Id: '1', stellvertreter1Id: '1', freigeber2Id: '1', stellvertreter2Id: '1' });
+  const jetzt = new Date('2026-12-01T00:00:00.000Z');
+  splitGruppe(db, 'In Arbeit', ['abgeschlossen', 'zugewiesen']);
+  assert.equal(pruefeArchivuebergabe(db, {}, { jetzt }).grund, 'nichts offen');
+  splitGruppe(db, 'Fertig', ['abgeschlossen', 'geloescht', 'abgeschlossen']);
+  const r = pruefeArchivuebergabe(db, {}, { jetzt });
+  assert.equal(r.status, 'fehler');
+  assert.match(r.grund, /^1 Beleg\(e\)/);
   db.close();
 });

@@ -321,6 +321,22 @@ test('runSplitGruppenNachholenJob merges a pending complete group and logs the r
   db.close();
 });
 
+test('runSplitGruppenNachholenJob schreibt die Fehlermeldung je Gruppe ins Protokoll', async () => {
+  const db = openDatabase(':memory:');
+  const dir = mkdtempSync(join(tmpdir(), 'split-nachholen-fehler-'));
+  const { parentId } = await seedUnvollstaendigeGruppe(db, dir);
+  await freigabeSnapshotsFuerTest(db);
+  rmSync(join(dir, 'parent.pdf'));
+
+  const result = await runSplitGruppenNachholenJob(db, {});
+  assert.equal(result.fehlgeschlagen, 1);
+  const [lauf] = listRecentCronLog(db, 'split-gruppen-nachholen', 10);
+  assert.match(lauf.details, new RegExp(`Fehlgeschlagen: 1, .* · Fehler: #${parentId}: .*ENOENT`));
+
+  rmSync(dir, { recursive: true, force: true });
+  db.close();
+});
+
 test('runSplitGruppenNachholenJob skips a group that is still incomplete without counting it as fehlgeschlagen', async () => {
   const db = openDatabase(':memory:');
   db.prepare("INSERT INTO jobs (eingang_am, quelle, dateiname, pdf_pfad, status) VALUES ('2026-08-01T00:00:00.000Z', 'lieferant', 'r.pdf', '/tmp/x.pdf', 'aufgesplittet')").run();

@@ -684,17 +684,23 @@ async function runSplitGruppenNachholenJobInternal(db, config) {
     let nachgeholt = 0;
     let fehlgeschlagen = 0;
     let uebersprungen = 0;
+    // Fehlermeldungen je Gruppe ("#<Eltern-ID>: <Meldung>"), damit sie unter Admin → Geplante Jobs und in der
+    // Export-Übersicht (services/exportUebersicht.js) sichtbar sind und nicht nur im Server-Log stehen.
+    const fehlerTexte = [];
     for (const parent of ausstehend) {
       const ergebnis = await pruefeUndFinalisiereSplitGruppe(db, parent.id, config, { spur: 'hintergrund' });
       if (ergebnis.status === 'exportiert') nachgeholt += 1;
-      else if (ergebnis.status === 'fehler') fehlgeschlagen += 1;
-      else uebersprungen += 1;
+      else if (ergebnis.status === 'fehler') {
+        fehlgeschlagen += 1;
+        fehlerTexte.push(`#${parent.id}: ${String(ergebnis.error || 'unbekannter Fehler').replace(/[|\r\n]+/g, ' ').slice(0, 300)}`);
+      } else uebersprungen += 1;
     }
 
     finishCronLauf(db, laufId, {
       beendetAm: new Date().toISOString(),
       status: 'erfolg',
-      details: `Nachgeholt: ${nachgeholt}, Fehlgeschlagen: ${fehlgeschlagen}, Übersprungen: ${uebersprungen}`,
+      details: `Nachgeholt: ${nachgeholt}, Fehlgeschlagen: ${fehlgeschlagen}, Übersprungen: ${uebersprungen}`
+        + (fehlerTexte.length ? ` · Fehler: ${fehlerTexte.join(' | ')}` : ''),
     });
     return { status: 'erfolg', nachgeholt, fehlgeschlagen, uebersprungen };
   } catch (err) {

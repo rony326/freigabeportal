@@ -69,6 +69,7 @@ export const SEITEN = [
   { name: 'Admin Vorgänge Tabelle', view: 'admin/vorgaenge-liste', pfad: '/admin/vorgaenge?ansicht=tabelle' },
   { name: 'Admin Vorgang', view: 'admin/vorgang-detail', pfad: '/admin/vorgaenge/{anna}' },
   { name: 'Admin Export-Übersicht', view: 'admin/export-uebersicht', pfad: '/admin/export' },
+  { name: 'Admin Export-Übersicht Kacheln', view: 'admin/export-uebersicht', pfad: '/admin/export?ansicht=kacheln' },
   { name: 'Admin Export-Übersicht Suche', view: 'admin/export-uebersicht', pfad: '/admin/export?q=Rechnung' },
   { name: 'Admin Export Beleg', view: 'admin/export-beleg', pfad: '/admin/export/{abgeschlossen}' },
   { name: 'Admin Abgelehnt', view: 'admin/abgelehnt-liste', pfad: '/admin/abgelehnt' },

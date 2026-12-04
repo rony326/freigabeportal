@@ -166,11 +166,18 @@ export function pruefeArchivuebergabe(db, config, ctx = {}) {
   // Gesperrte (nicht abholbare) Belege zaehlen mit, daher der Hinweis im Grund.
   // Einzelbelege (abgeschlossen) und fertige Splitgruppen (Elternjob 'aufgesplittet', noch nicht abgeholt).
   // Bereit-Zeitpunkt der Gruppe: Gruppen-Zeitstempel, sonst letzter Abschluss eines Kindes.
+  // Seit 1.4.16 zählen auch fertige Splitgruppen mit, für die das Gruppen-PDF noch nicht erzeugt ist (alle Teile
+  // abgeschlossen): Sie hängen sonst unbemerkt vor der Übergabe. Details: Admin → Export-Übersicht.
   const row = db.prepare(`SELECT COUNT(*) AS n, MIN(bereit) AS aelteste FROM (
     SELECT abgeschlossen_am AS bereit FROM jobs WHERE status = 'abgeschlossen' AND aufgesplittet_von IS NULL AND abgeschlossen_am IS NOT NULL
     UNION ALL
     SELECT COALESCE(p.gruppe_zeitstempel_gesetzt_am, (SELECT MAX(c.abgeschlossen_am) FROM jobs c WHERE c.aufgesplittet_von = p.id), p.eingang_am) AS bereit
-    FROM jobs p WHERE p.status = 'aufgesplittet' AND p.aufgesplittet_von IS NULL AND p.gruppe_pdf_pfad IS NOT NULL AND p.gruppe_abgeholt_am IS NULL)`).get();
+    FROM jobs p WHERE p.status = 'aufgesplittet' AND p.aufgesplittet_von IS NULL AND p.gruppe_pdf_pfad IS NOT NULL AND p.gruppe_abgeholt_am IS NULL
+    UNION ALL
+    SELECT (SELECT MAX(c.abgeschlossen_am) FROM jobs c WHERE c.aufgesplittet_von = p.id) AS bereit
+    FROM jobs p WHERE p.status = 'aufgesplittet' AND p.aufgesplittet_von IS NULL AND p.gruppe_pdf_pfad IS NULL
+      AND EXISTS (SELECT 1 FROM jobs c WHERE c.aufgesplittet_von = p.id AND c.status = 'abgeschlossen')
+      AND NOT EXISTS (SELECT 1 FROM jobs c WHERE c.aufgesplittet_von = p.id AND c.status NOT IN ('abgeschlossen', 'geloescht')))`).get();
   if (!row.n) return { status: 'ok', grund: 'nichts offen' };
   const alter = jetzt - zeit(row.aelteste);
   let status = 'ok';

@@ -1,6 +1,10 @@
 // Admin → Export-Übersicht (`/admin/export`, docs/admin-bereich.md): zeigt, wo ein freigegebener Beleg auf dem Weg
 // Portal → n8n → Archiv/Bexio steht, und findet jeden Beleg unabhängig vom Status wieder.
 //
+// Splitgruppen (Stufe `gruppe`): Der Elternbeleg wird erst abholbereit, wenn alle Teile abgeschlossen sind und das Portal das
+// gemeinsame Gruppen-PDF erzeugt hat (services/splitGruppenExport.js). Bis dahin stand die Gruppe nirgends; jetzt erscheint sie
+// mit dem Grund (Teile offen, Teil abgelehnt, Altfall, Zeitstempeldienst fehlt, Erzeugung fehlgeschlagen).
+//
 // Drei Stufen nach der letzten Freigabe (Vertrag mit n8n: docs/n8n-schnittstelle.md):
 //   abholung – abgeschlossen (bzw. fertige Splitgruppe), von n8n noch nicht abgeholt; dieselbe Menge, die die
 //              Statusprüfung "Archivübergabe" zählt (services/statusPruefungen.js). Grund je Beleg: Zeitstempel fehlt,
@@ -10,10 +14,10 @@
 // Rein lesend: nichts hier setzt fetched_by_n8n_at oder einen Status.
 
 import { getConfigValue } from '../db/adminConfigRepo.js';
-import { getJobById, listSplitKinder } from '../db/jobsRepo.js';
+import { getJobById, listSplitKinder, pruefeSplitGruppenVollstaendigkeit } from '../db/jobsRepo.js';
 import { getKontoById } from '../db/kontenRepo.js';
 import { getPersonById } from '../db/personenRepo.js';
-import { exportNachweis } from './exportSnapshot.js';
+import { exportNachweis, bereiteGruppenSnapshotVor } from './exportSnapshot.js';
 import { bexioVersandFuerAnzeige } from './bexioVersand.js';
 import { belegName } from './belegName.js';
 import { zeitpunktAnzeige } from './auditLog.js';
@@ -23,6 +27,7 @@ const H = 60 * 60 * 1000;
 const TAG = 24 * H;
 
 export const STUFE_LABEL = {
+  gruppe: 'Splitgruppe nicht fertig',
   abholung: 'Wartet auf Abholung',
   archiv: 'Archivquittung fehlt',
   bexio: 'Bexio-Quittung fehlt',
@@ -96,6 +101,49 @@ function abholGrund(db, job) {
   return { art: 'nie_abgerufen', text: 'n8n hat den Beleg noch nie abgerufen. Läuft der Export-Workflow in n8n?' };
 }
 
+// Letzte Fehlermeldung des Nachhol-Jobs für diese Gruppe (cron_log.details, siehe runSplitGruppenNachholenJob) oder null.
+function letzterGruppenFehler(db, parentId) {
+  const row = db.prepare("SELECT details, beendet_am FROM cron_log WHERE job = 'split-gruppen-nachholen' AND beendet_am IS NOT NULL ORDER BY id DESC LIMIT 1").get();
+  const treffer = row?.details?.match(new RegExp(`#${parentId}: ([^|]+)`));
+  return treffer ? { text: treffer[1].trim(), am: row.beendet_am } : null;
+}
+
+/**
+ * Warum eine Splitgruppe (Elternbeleg 'aufgesplittet' ohne Gruppen-PDF) noch nicht abholbereit ist.
+ * Spiegelt die Prüfreihenfolge von pruefeUndFinalisiereSplitGruppe, aber rein lesend.
+ * @returns {{art: string, text: string, vollstaendig: boolean, seit: string|null, teile: object[]}}
+ */
+export function splitGruppenGrund(db, parent) {
+  const { vollstaendig, blockiert, kinder } = pruefeSplitGruppenVollstaendigkeit(db, parent.id);
+  const teile = kinder.map((k) => ({ id: k.id, status: k.status, statusLabel: STATUS_ANZEIGE[k.status] || k.status, laufend: LAUFEND.has(k.status) }));
+  const seit = vollstaendig ? kinder.map((k) => k.abgeschlossen_am).filter(Boolean).sort().at(-1) || null : null;
+  const basis = { vollstaendig, seit, teile };
+  if (kinder.length === 0) {
+    return { ...basis, art: 'leer', text: 'Alle Teilbelege sind gelöscht. Diese Gruppe wird nie exportiert.' };
+  }
+  if (blockiert) {
+    const abgelehnt = teile.filter((t) => t.status === 'abgelehnt').map((t) => `#${t.id}`).join(', ');
+    return { ...basis, art: 'abgelehnt', text: `Teil ${abgelehnt} wurde abgelehnt. Die ganze Gruppe wartet, bis der Teil überarbeitet oder gelöscht ist (Admin → Abgelehnte Rechnungen).` };
+  }
+  if (!vollstaendig) {
+    const fertig = teile.filter((t) => t.status === 'abgeschlossen').length;
+    const offen = teile.filter((t) => t.status !== 'abgeschlossen').map((t) => `#${t.id} (${t.statusLabel})`).join(', ');
+    return { ...basis, art: 'teile_offen', text: `${fertig} von ${teile.length} Teilen abgeschlossen. Noch offen: ${offen}. Exportiert wird erst, wenn alle Teile freigegeben sind.` };
+  }
+  const tsaAktiv = Boolean(getConfigValue(db, 'zeitstempel_tsa_url'));
+  if (!tsaAktiv && (parent.zeitstempel_erforderlich || kinder.some((k) => k.zeitstempel_erforderlich))) {
+    return { ...basis, art: 'zeitstempel', text: 'Der Zeitstempel ist für diese Gruppe Pflicht, aber es ist kein Zeitstempeldienst eingerichtet (Admin → Zeitstempel).' };
+  }
+  let nachpruefung = null;
+  try { nachpruefung = bereiteGruppenSnapshotVor(db, parent, kinder).nachpruefung || null; } catch { nachpruefung = null; }
+  if (nachpruefung) {
+    return { ...basis, art: 'gesperrt', text: `Export gesperrt: ${nachpruefung} Eine Entscheidung ist unter Admin → Altfälle nötig.` };
+  }
+  const fehler = letzterGruppenFehler(db, parent.id);
+  const fehlerText = fehler ? ` Letzter Fehler (${zeitpunktAnzeige(fehler.am)}): ${fehler.text}` : ' Der letzte Fehler steht im Server-Log bzw. unter Admin → Geplante Jobs.';
+  return { ...basis, art: 'erzeugung', text: `Alle Teile sind abgeschlossen, aber das gemeinsame Gruppen-PDF ist noch nicht erzeugt. Der Job «split-gruppen-nachholen» versucht es alle 15 Minuten.${fehlerText}` };
+}
+
 function ampel(db, seitIso, jetzt) {
   const t = Date.parse(seitIso);
   if (!Number.isFinite(t)) return 'ok';
@@ -122,7 +170,7 @@ function grunddaten(db, job) {
 /**
  * Alle Belege, die nach der letzten Freigabe auf n8n warten (Stufen siehe Kopfkommentar), ältester zuerst.
  * @param {{stufe?: string, jetzt?: number}} [optionen] `stufe` filtert auf eine Stufe
- * @returns {{eintraege: object[], zaehler: {abholung: number, archiv: number, bexio: number}}}
+ * @returns {{eintraege: object[], zaehler: {gruppe: number, abholung: number, archiv: number, bexio: number}}}
  */
 export function listOffeneUebergaben(db, { stufe = '', jetzt = Date.now() } = {}) {
   const proJob = new Map();
@@ -132,6 +180,17 @@ export function listOffeneUebergaben(db, { stufe = '', jetzt = Date.now() } = {}
     e.stufen.push(s);
     Object.assign(e, extra);
   };
+
+  // Splitgruppen ohne Gruppen-PDF. Eine Gruppe, deren Teile noch normal in Arbeit sind, bleibt neutral; eine fertige oder
+  // durch eine Ablehnung blockierte Gruppe wird nach denselben Grenzen gelb/rot wie ein nicht abgeholter Beleg.
+  const gruppenOhnePdf = db.prepare(`SELECT * FROM jobs WHERE status = 'aufgesplittet' AND aufgesplittet_von IS NULL
+      AND gruppe_pdf_pfad IS NULL AND COALESCE(typ, '') <> 'rapport'`).all();
+  for (const parent of gruppenOhnePdf) {
+    const grund = splitGruppenGrund(db, parent);
+    const seit = grund.seit || parent.eingang_am;
+    const bewerten = grund.vollstaendig || grund.art === 'abgelehnt' || grund.art === 'leer';
+    merke(parent, 'gruppe', { seit, grund, ampel: bewerten ? ampel(db, seit, jetzt) : 'ok' });
+  }
 
   const abholbereit = db.prepare(`SELECT * FROM jobs WHERE aufgesplittet_von IS NULL AND COALESCE(typ, '') <> 'rapport' AND (
       status = 'abgeschlossen'
@@ -153,7 +212,7 @@ export function listOffeneUebergaben(db, { stufe = '', jetzt = Date.now() } = {}
       AND NOT EXISTS (SELECT 1 FROM bexio_versand b WHERE b.job_id = j.id)`).all();
   for (const job of ohneBexio) merke(job, 'bexio', { exportErstelltAm: job.export_erstellt_am });
 
-  const zaehler = { abholung: 0, archiv: 0, bexio: 0 };
+  const zaehler = { gruppe: 0, abholung: 0, archiv: 0, bexio: 0 };
   const eintraege = [];
   for (const e of proJob.values()) {
     for (const s of e.stufen) zaehler[s] += 1;
@@ -234,7 +293,7 @@ export function exportVerlauf(db, jobId) {
   const bexio = bexioVersandFuerAnzeige(db, exportJob) || [];
   const offen = listOffeneUebergaben(db).eintraege.find((e) => e.id === exportJob.id) || null;
   const gruppe = istGruppe(exportJob);
-  const kinder = gruppe ? listSplitKinder(db, exportJob.id).map((k) => ({ id: k.id, status: k.status, statusLabel: STATUS_ANZEIGE[k.status] || k.status, betrag: k.betrag })) : [];
+  const kinder = gruppe ? listSplitKinder(db, exportJob.id).map((k) => ({ id: k.id, status: k.status, statusLabel: STATUS_ANZEIGE[k.status] || k.status, betrag: k.betrag, laufend: LAUFEND.has(k.status) })) : [];
 
   // Zeitleiste des Exportwegs; fehlende Schritte bleiben mit null stehen, damit sichtbar ist, wo es hängt.
   const schritte = [
@@ -258,7 +317,7 @@ export function exportVerlauf(db, jobId) {
     eingereichtVon: personName(db, job.eingereicht_von),
     schritte,
     bexioVersand: bexio.map((b) => ({ empfaenger: b.empfaenger, gesendetAm: b.gesendet_am, gemeldetAm: b.gemeldet_am, smtpAntwort: b.smtp_antwort })),
-    offen: offen ? { stufenLabel: offen.stufenLabel, grund: offen.grund, ampel: offen.ampel } : null,
+    offen: offen ? { stufenLabel: offen.stufenLabel, grund: offen.grund, ampel: offen.ampel, stufen: offen.stufen } : null,
     kinder,
   };
 }

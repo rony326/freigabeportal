@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
 import { openDatabase } from '../../../src/db/index.js';
-import { upsertPerson } from '../../../src/db/personenRepo.js';
-import { createKonto } from '../../../src/db/kontenRepo.js';
+import { upsertPerson, deactivatePerson } from '../../../src/db/personenRepo.js';
+import { createKonto, listKonten } from '../../../src/db/kontenRepo.js';
 import { setBerechtigungenForPerson } from '../../../src/db/personBerechtigungenRepo.js';
 import { loadCurrentPerson } from '../../../src/middleware/roles.js';
 import { loadNavFlags } from '../../../src/middleware/nav.js';
@@ -134,5 +134,109 @@ test('Konten-Import: Spaltenwahl per Query, Kontenliste verlinkt den Import', as
   assert.match(res.text, /<option value="-1" selected>/);
   const liste = await request(app).get('/admin/konten').set('x-test-person-id', '9');
   assert.match(liste.text, /href="\/admin\/konten\/import"/);
+  db.close();
+});
+
+const zuordnen = (app, body) => request(app).post('/admin/konten/import/zuordnen').set('x-test-person-id', '9').type('form').send(body);
+const bestaetigen = (app) => request(app).post('/admin/konten/import/bestaetigen').set('x-test-person-id', '9').type('form').send({});
+const konto = (db, nr) => listKonten(db, { includeInactive: true }).find((k) => k.kontonummer === nr);
+
+test('Konten-Import: Bestätigen legt gültige Zeilen an', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  await zuordnen(app, { schluessel: 'meier', person: '5' });
+  const res = await bestaetigen(app);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.location, '/admin/konten?angelegt=2&uebersprungen=1');
+  const k = konto(db, '4100');
+  assert.deepEqual([k.freigeber1_id, k.stellvertreter1_id, k.freigeber2_id, k.stellvertreter2_id], ['1', '2', '3', '4']);
+  assert.equal(k.buchungsart, 'beides');
+  assert.equal(konto(db, '4200').freigeber1_id, '5');
+  assert.equal(konto(db, '4000').bezeichnung, 'Jugend');
+  db.close();
+});
+
+test('Konten-Import: zweites Bestätigen → abgelaufen, nichts doppelt', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  await bestaetigen(app);
+  const anzahl = listKonten(db, { includeInactive: true }).length;
+  const res = await bestaetigen(app);
+  assert.equal(res.status, 400);
+  assert.match(res.text, /abgelaufen/);
+  assert.equal(listKonten(db, { includeInactive: true }).length, anzahl);
+  db.close();
+});
+
+test('Konten-Import: nach der Vorschau deaktivierte Person → Zeile übersprungen', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  await zuordnen(app, { schluessel: 'meier', person: '5' });
+  deactivatePerson(db, '5');
+  const res = await bestaetigen(app);
+  assert.equal(res.headers.location, '/admin/konten?angelegt=1&uebersprungen=2');
+  assert.equal(konto(db, '4200'), undefined);
+  db.close();
+});
+
+test('Konten-Liste: Erfolgsmeldung mit Singular und Plural', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  const get = (q) => request(app).get(`/admin/konten${q}`).set('x-test-person-id', '9');
+  assert.match((await get('?angelegt=2&uebersprungen=1')).text, /2 Konten angelegt, 1 Zeile übersprungen/);
+  assert.match((await get('?angelegt=1&uebersprungen=2')).text, /1 Konto angelegt, 2 Zeilen übersprungen/);
+  const nur = (await get('?angelegt=3&uebersprungen=0')).text;
+  assert.match(nur, /3 Konten angelegt\./);
+  assert.doesNotMatch(nur, /übersprungen/);
+  db.close();
+});
+
+test('Konten-Import: mehrere Zuordnungen in einer Anfrage werden alle übernommen', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  upsertPerson(db, { id: '7', vorname: 'Max', nachname: 'Keller', email: 'p7@x.ch', gruppen: [], loggedInNow: true });
+  const app = buildTestApp(db);
+  const csv = 'Kontonummer;Bezeichnung;Freigeber 1;Stellvertreter 1;Freigeber 2;Stellvertreter 2;Buchungsart\n'
+    + '4200;Kinder;Meier;Anna Müller;Eva Brun;Hans Muster;\n'
+    + '4300;Senioren;Hans Muster;Anna Müller;Eva Brun;Keller;\n';
+  await hochladen(app, csv);
+  const res = await zuordnen(app, { schluessel: ['meier', 'keller'], person: ['5', '7'] });
+  assert.equal(res.status, 302);
+  const bestaet = await bestaetigen(app);
+  assert.equal(bestaet.headers.location, '/admin/konten?angelegt=2&uebersprungen=0');
+  assert.equal(konto(db, '4200').freigeber1_id, '5');
+  assert.equal(konto(db, '4300').stellvertreter2_id, '7');
+  db.close();
+});
+
+test('Konten-Import: unbekannter Schlüssel in /zuordnen wird ignoriert', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  const res = await zuordnen(app, { schluessel: ['constructor', 'meier'], person: ['6', '5'] });
+  assert.equal(res.status, 302);
+  const vor = (await vorschau(app)).text;
+  assert.match(vor, /<option value="5" selected>Lea Meier<\/option>/);
+  assert.doesNotMatch(vor, /<option value="6" selected>Tom Meier/);
+  db.close();
+});
+
+test('Konten-Import: leere spalte_x= in der Vorschau wird ignoriert', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  await hochladen(app);
+  await request(app).get('/admin/konten/import/vorschau?spalte_bezeichnung=').set('x-test-person-id', '9');
+  const res = await bestaetigen(app);
+  assert.equal(res.headers.location, '/admin/konten?angelegt=1&uebersprungen=2');
+  assert.equal(konto(db, '4100').bezeichnung, 'Musik');
   db.close();
 });

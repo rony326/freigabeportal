@@ -1,10 +1,10 @@
 // Admin → Konten importieren (`/admin/konten/import`, Recht `konten_verwalten`): Datei (CSV/xlsx) hochladen, Spalten zuordnen,
 // nicht eindeutige Personennamen im Assistenten zuordnen und die Vorschau prüfen (15 Minuten gültig, Zustand in der Sitzung).
-// Das Anlegen der Konten (POST /bestaetigen) folgt separat.
+// POST /bestaetigen legt die gültigen Zeilen in einer Transaktion als Konten an.
 
 import { Router } from 'express';
 import multer from 'multer';
-import { BUCHUNGSART_LABEL, listKonten } from '../../db/kontenRepo.js';
+import { BUCHUNGSART_LABEL, createKonto, listKonten, validateKontoRoles } from '../../db/kontenRepo.js';
 import { listActivePersons } from '../../db/personenRepo.js';
 import { mitAuditKontext } from '../../services/auditContext.js';
 import { asyncCallback } from '../../middleware/asyncHandler.js';
@@ -46,14 +46,19 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
     return daten;
   }
 
-  // Rendert die Vorschau.
-  function vorschau(res, daten) {
-    const personen = personenListe();
-    const ergebnis = pruefeImport(daten.zeilen, { spalten: daten.spalten, hatKopfzeile: daten.hatKopfzeile }, {
+  // Prüft den Import mit frisch geladenen Personen und Kontonummern.
+  function pruefe(daten, personen) {
+    return pruefeImport(daten.zeilen, { spalten: daten.spalten, hatKopfzeile: daten.hatKopfzeile }, {
       personen,
       bestehendeNummern: new Set(listKonten(db, { includeInactive: true }).map((k) => String(k.kontonummer).trim())),
       zuordnungen: daten.zuordnungen,
     });
+  }
+
+  // Rendert die Vorschau.
+  function vorschau(res, daten) {
+    const personen = personenListe();
+    const ergebnis = pruefe(daten, personen);
     const breite = Math.max(1, ...daten.zeilen.map((z) => z.length));
     const kopf = daten.hatKopfzeile && daten.zeilen.length ? daten.zeilen[0] : [];
     const spaltenwahl = Array.from({ length: breite }, (_, i) => ({ index: i, name: kopf[i] ? `${String.fromCharCode(65 + (i % 26))}: ${kopf[i]}` : `Spalte ${String.fromCharCode(65 + (i % 26))}` }));
@@ -103,7 +108,7 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
     const breite = Math.max(1, ...daten.zeilen.map((z) => z.length));
     for (const feld of Object.keys(daten.spalten)) {
       const roh = req.query[`spalte_${feld}`];
-      if (roh === undefined) continue;
+      if (roh === undefined || String(roh).trim() === '') continue;
       const n = Number(roh);
       if (Number.isInteger(n) && n < breite && (n >= 0 || (n === -1 && feld === 'buchungsart'))) daten.spalten[feld] = n;
     }
@@ -115,15 +120,47 @@ export function createKontenImportRouter({ db, csrfProtection = (req, res, next)
   router.post('/zuordnen', csrfProtection, (req, res) => {
     const daten = gueltigerImport(req);
     if (!daten) return uploadSeite(res, 400, ABGELAUFEN);
-    const gueltigeIds = new Set(personenListe().map((p) => String(p.churchtools_person_id)));
+    const personenAktiv = personenListe();
+    const gueltigeIds = new Set(personenAktiv.map((p) => String(p.churchtools_person_id)));
+    // Nur Schlüssel, die in diesem Import vorkommen; Zuordnungen ohne Prototyp (kein "constructor" o. Ä.).
+    const bekannt = new Set(pruefe(daten, personenAktiv).namen.map((n) => n.schluessel));
+    const zuordnungen = Object.assign(Object.create(null), daten.zuordnungen);
     const schluessel = alsListe(req.body.schluessel);
     const personen = alsListe(req.body.person);
     schluessel.forEach((s, i) => {
+      if (typeof s !== 'string' || !bekannt.has(s)) return;
       const id = String(personen[i] ?? '');
-      if (id && gueltigeIds.has(id)) daten.zuordnungen[s] = id;
-      else delete daten.zuordnungen[s];
+      if (id && gueltigeIds.has(id)) zuordnungen[s] = id;
+      else delete zuordnungen[s];
     });
+    daten.zuordnungen = zuordnungen;
     res.redirect('/admin/konten/import/vorschau');
+  });
+
+  // POST /admin/konten/import/bestaetigen – legt die gültigen Zeilen als Konten an (alles in einer Transaktion).
+  router.post('/bestaetigen', csrfProtection, (req, res) => {
+    const daten = gueltigerImport(req);
+    if (!daten) return uploadSeite(res, 400, ABGELAUFEN);
+    const { gueltig, fehler } = pruefe(daten, personenListe());
+    let angelegt = 0;
+    let abgelehnt = 0;
+    db.exec('BEGIN');
+    try {
+      for (const zeile of gueltig) {
+        if (validateKontoRoles(db, zeile).length === 0) {
+          createKonto(db, zeile);
+          angelegt += 1;
+        } else {
+          abgelehnt += 1;
+        }
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    delete req.session.kontenImport;
+    res.redirect(`/admin/konten?angelegt=${angelegt}&uebersprungen=${fehler.length + abgelehnt}`);
   });
 
   return router;

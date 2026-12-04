@@ -12,6 +12,9 @@
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Schliessen"></button>
       </div>
     <% } %>
+    <% if (angelegt !== null) { %>
+      <div class="alert alert-success" role="status"><%= angelegt %> <%= angelegt === 1 ? 'Konto' : 'Konten' %> angelegt<% if (uebersprungen > 0) { %>, <%= uebersprungen %> <%= uebersprungen === 1 ? 'Zeile' : 'Zeilen' %> übersprungen<% } %>.</div>
+    <% } %>
     <p>
       <% if (zeigtAlle) { %>
         <a href="/admin/konten">Nur aktive Konten anzeigen</a>

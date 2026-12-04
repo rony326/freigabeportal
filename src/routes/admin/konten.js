@@ -47,7 +47,10 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
       freigeber1Name: personDisplayName(db, konto.freigeber1_id),
       freigeber2Name: personDisplayName(db, konto.freigeber2_id),
     }));
-    res.render('admin/konten-liste', { BUCHUNGSART_LABEL, konten, zeigtAlle, gespeichert: req.query.gespeichert === '1' });
+    const zahl = (roh) => (/^\d+$/.test(String(roh ?? '')) ? Number(roh) : null);
+    res.render('admin/konten-liste', {
+      BUCHUNGSART_LABEL, konten, zeigtAlle, gespeichert: req.query.gespeichert === '1', angelegt: zahl(req.query.angelegt), uebersprungen: zahl(req.query.uebersprungen) ?? 0,
+    });
   });
 
   // GET /admin/konten/neu – Formular.

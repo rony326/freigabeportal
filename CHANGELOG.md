@@ -3,6 +3,15 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.17] – 2026-12-04
+
+Teilbelege nicht erneut aufsplitten. Release Notes: [docs/releases/v1.4.17.md](docs/releases/v1.4.17.md). Keine Migration,
+keine neuen Umgebungsvariablen.
+
+- Behoben: Ein Teil einer aufgesplitteten Rechnung liess sich noch einmal aufsplitten. Die Gruppe wartete danach für
+  immer auf diesen Teil und kam nie bei n8n an; der Betrag des Teils wurde zudem mit dem Rechnungstotal überschrieben.
+  «Rechnung aufsplitten» fehlt jetzt bei Teilbelegen, der Server lehnt es mit 409 ab.
+
 ## [1.4.16] – 2026-12-04
 
 Splitrechnungen in der Export-Übersicht. Release Notes: [docs/releases/v1.4.16.md](docs/releases/v1.4.16.md). Keine Migration,

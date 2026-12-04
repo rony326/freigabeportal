@@ -958,9 +958,11 @@ export function adminUmhaengen(db, jobId, { status, zielId }) {
 // Der Elternvorgang bleibt als historischer Verweis in der Tabelle (wird nie gelöscht) — seine eigene Freigabekette wird
 // durch seine Teilvorgänge ersetzt, er muss also aus allen aktiven Listen (Pool, Kontierung, Freigabe 1/2) verschwinden,
 // ohne so zu tun, als wäre er je selbst freigegeben oder abgelehnt worden.
-// Markiert den Elternvorgang als aufgesplittet (siehe Kommentar oben). @returns {boolean} false, wenn er nicht mehr 'zugewiesen' war
+// Markiert den Elternvorgang als aufgesplittet (siehe Kommentar oben). @returns {boolean} false, wenn er nicht mehr 'zugewiesen'
+// war oder selbst ein Teilbeleg ist: Eine Gruppe in der Gruppe würde nie exportiert (pruefeSplitGruppenVollstaendigkeit wartet
+// auf 'abgeschlossen', der Teil bliebe 'aufgesplittet').
 export function markJobAufgesplittet(db, jobId) {
-  const result = db.prepare("UPDATE jobs SET status = 'aufgesplittet' WHERE id = ? AND status = 'zugewiesen'").run(jobId);
+  const result = db.prepare("UPDATE jobs SET status = 'aufgesplittet' WHERE id = ? AND status = 'zugewiesen' AND aufgesplittet_von IS NULL").run(jobId);
   return result.changes > 0;
 }
 

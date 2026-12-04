@@ -50,6 +50,7 @@ nachvollziehen wollen, ohne den Code zu lesen.
 
 | Version | Datum | Release Notes |
 |---|---|---|
+| 1.4.17 | 2026-12-04 | [releases/v1.4.17.md](releases/v1.4.17.md) |
 | 1.4.16 | 2026-12-04 | [releases/v1.4.16.md](releases/v1.4.16.md) |
 | 1.4.15 | 2026-12-04 | [releases/v1.4.15.md](releases/v1.4.15.md) |
 | 1.4.14 | 2026-11-27 | [releases/v1.4.14.md](releases/v1.4.14.md) |

@@ -465,6 +465,13 @@ Zuständigkeit und leitet auf `/kontierung/:id?aufsplitten=1` (offener
 Assistent) um; abgesendet wird einmal am Schluss an
 `POST /kontierung/:id/aufsplitten`.
 
+Ein **Teilbeleg** (`aufgesplittet_von` gesetzt) kann nicht noch einmal
+aufgesplittet werden: Der Menüeintrag und der Assistent fehlen, `GET`/`POST
+/kontierung/:id/aufsplitten` antworten mit 409, und `markJobAufgesplittet`
+ändert nur Belege ohne `aufgesplittet_von`. Eine Gruppe in der Gruppe würde
+nie exportiert, weil die Elterngruppe auf lauter abgeschlossene Teile wartet
+(seit 1.4.17). Wer anders aufteilen will, lehnt den Teil ab.
+
 ### Die drei Schritte
 
 | Schritt | Inhalt | «Weiter» erst, wenn |

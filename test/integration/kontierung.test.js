@@ -2417,6 +2417,42 @@ test('POST /kontierung/:id/aufsplitten: Teilbeträge 0.10 und 0.20 ergeben trotz
   assert.deepEqual(kinder.map((k) => k.rechnungsposition), [null, null]);
 });
 
+// Live-Befund 2026-12-04: Ein Teilbeleg wurde erneut aufgesplittet (Gruppe in der Gruppe). Die Elterngruppe wartet dann für immer
+// auf einen Teil im Status 'abgeschlossen' (der Teil bleibt 'aufgesplittet'), n8n bekommt nie etwas, und der Gesamtbetrag des
+// Teils wird mit dem Rechnungstotal überschrieben. Ein Teilbeleg darf deshalb nicht noch einmal aufgesplittet werden.
+test('Teilbeleg einer Splitgruppe kann nicht erneut aufgesplittet werden; Menüeintrag fehlt', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-test-'));
+  const { id, kontoId } = seedJobMitDateien(db, jobsDir, { betrag: '200.00' });
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+  const lieferant = splitLieferant(db);
+  const erster = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form')
+    .send({ kreditorId: lieferant, gesamtbetrag: '200.00', teilKontoId: [String(kontoId), String(kontoId)], teilBetrag: ['120.00', '80.00'] });
+  assert.equal(erster.status, 302);
+  const [teil] = listSplitKinder(db, id).sort((a, b) => a.id - b.id);
+  db.prepare("UPDATE jobs SET status = 'zugewiesen', zugewiesen_an = '1' WHERE id = ?").run(teil.id);
+
+  const seite = await request(app).get(`/kontierung/${teil.id}`).set('x-test-person-id', '1');
+  assert.equal(seite.status, 200);
+  assert.doesNotMatch(seite.text, /data-aufsplitten-oeffnen/);
+  assert.doesNotMatch(seite.text, /<form id="aufsplitten-form"/);
+
+  const umleitung = await request(app).get(`/kontierung/${teil.id}/aufsplitten`).set('x-test-person-id', '1');
+  assert.equal(umleitung.status, 409);
+
+  const zweiter = await request(app).post(`/kontierung/${teil.id}/aufsplitten`).set('x-test-person-id', '1').type('form')
+    .send({ kreditorId: lieferant, gesamtbetrag: '120.00', teilKontoId: [String(kontoId), String(kontoId)], teilBetrag: ['60.00', '60.00'] });
+  assert.equal(zweiter.status, 409);
+  assert.match(zweiter.text, /Teil einer aufgesplitteten Rechnung/);
+  assert.equal(listSplitKinder(db, teil.id).length, 0);
+  const nachher = getJobById(db, teil.id);
+  assert.equal(nachher.status, 'zugewiesen');
+  assert.equal(nachher.betrag, '120.00');
+  db.close();
+  rmSync(jobsDir, { recursive: true, force: true });
+});
+
 test('POST /kontierung/:id/aufsplitten: ungültige Versandkosten werden abgewiesen, nichts angelegt', async () => {
   for (const [versandkosten, meldung] of [
     ['abc', /Bitte gültige Versandkosten erfassen \(z\.B\. 9\.50\)\./],

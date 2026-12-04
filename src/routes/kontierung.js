@@ -135,6 +135,15 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
     return true;
   }
 
+  // Ein Teilbeleg einer Splitgruppe wird nicht noch einmal aufgesplittet: Die Elterngruppe wartet sonst für immer auf einen
+  // abgeschlossenen Teil (der Teil bliebe 'aufgesplittet'), n8n bekäme die Gruppe nie, und der Betrag des Teils würde mit dem
+  // Rechnungstotal überschrieben (Live-Befund 2026-12-04). Wer anders aufteilen will, lehnt den Teil ab oder lässt ihn löschen.
+  function sperreTeilbeleg(job, res) {
+    if (!job.aufgesplittet_von) return false;
+    res.status(409).render('error', { message: `Dieser Beleg ist bereits Teil einer aufgesplitteten Rechnung (#${job.aufgesplittet_von}) und kann nicht noch einmal aufgesplittet werden. Für eine andere Aufteilung den Teil ablehnen.` });
+    return true;
+  }
+
   // Nur bei aktivem Modul bietet das Formular «Nur zur Kenntnis (Rapport)» an.
   function rapportAnsicht(job) {
     const aktiv = istRapportModulAktiv(db);
@@ -226,7 +235,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
     if (!job) return;
     if (job.kreditkarte_id) return res.redirect(`/kontierung/${job.id}/kk-abgleich`);
     const locals = kontierungLocals(req, job);
-    locals.split.offen = req.query.aufsplitten === '1';
+    locals.split.offen = req.query.aufsplitten === '1' && !job.aufgesplittet_von;
     res.render('kontierung', locals);
   });
 
@@ -1051,6 +1060,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
     const job = loadAuthorizedJob(req, res);
     if (!job) return;
     if (sperreKkAbrechnung(job, res)) return;
+    if (sperreTeilbeleg(job, res)) return;
     res.redirect(`/kontierung/${job.id}?aufsplitten=1`);
   });
 
@@ -1064,6 +1074,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       const job = loadAuthorizedJob(req, res);
       if (!job) return;
       if (sperreKkAbrechnung(job, res)) return;
+      if (sperreTeilbeleg(job, res)) return;
       const konten = ladeKontenFuerJob(req, job);
       const alleKonten = listKonten(db);
 

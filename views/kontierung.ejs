@@ -199,7 +199,10 @@
                 <ul class="dropdown-menu">
                   <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#zurueck-in-pool-modal">Zurück in den Pool legen</button></li>
                   <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#an-gruppe-zurueck-modal">An Gruppe zurücksenden</button></li>
+                  <%# Ein Teilbeleg wird nicht noch einmal aufgesplittet (siehe sperreTeilbeleg in routes/kontierung.js). %>
+                  <% if (!job.aufgesplittet_von) { %>
                   <li><a class="dropdown-item" href="/kontierung/<%= job.id %>?aufsplitten=1" data-aufsplitten-oeffnen>Rechnung aufsplitten</a></li>
+                  <% } %>
                   <% if (typeof kkKarten !== 'undefined' && kkKarten.length > 0 && !job.aufgesplittet_von) { %>
                     <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#kk-abrechnung-modal">Als Kreditkartenabrechnung übergeben …</button></li>
                   <% } %>
@@ -211,7 +214,7 @@
         <%- include('_audit_log') %>
         <% if (locals.kommentarBereich) { %><%- include('_kommentare', { ...kommentarBereich, ungespeichertesFormular: 'kontierung-form' }) %><% } %>
         </div>
-        <%- include('_aufsplitten_assistent') %>
+        <% if (!job.aufgesplittet_von) { %><%- include('_aufsplitten_assistent') %><% } %>
       </div>
     </div>
 

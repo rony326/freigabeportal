@@ -19,7 +19,9 @@ const BASE_QUERY = `
       j.konto_id AS konto_id,
       k.bezeichnung AS konto_bezeichnung,
       f.kommentar AS kommentar,
-      j.status AS job_status
+      j.status AS job_status,
+      j.lieferant AS lieferant,
+      j.rechnungsnummer AS rechnungsnummer
     FROM freigaben f
     LEFT JOIN jobs j ON j.id = f.job_id
     LEFT JOIN konten k ON k.id = j.konto_id
@@ -35,7 +37,9 @@ const BASE_QUERY = `
       j.konto_id AS konto_id,
       k.bezeichnung AS konto_bezeichnung,
       jl.begruendung AS kommentar,
-      j.status AS job_status
+      j.status AS job_status,
+      j.lieferant AS lieferant,
+      j.rechnungsnummer AS rechnungsnummer
     FROM job_loeschungen jl
     LEFT JOIN jobs j ON j.id = jl.job_id
     LEFT JOIN konten k ON k.id = j.konto_id
@@ -51,10 +55,13 @@ const BASE_QUERY = `
       b.konto_id AS konto_id,
       k.bezeichnung AS konto_bezeichnung,
       e.kommentar AS kommentar,
-      b.status AS job_status
+      b.status AS job_status,
+      jz.lieferant AS lieferant,
+      jz.rechnungsnummer AS rechnungsnummer
     FROM kk_beleg_ereignisse e
     JOIN kk_belege b ON b.id = e.beleg_id
     LEFT JOIN konten k ON k.id = b.konto_id
+    LEFT JOIN jobs jz ON jz.id = b.zugeordnet_job_id
   )
 `;
 
@@ -84,10 +91,17 @@ function buildWhere(filter) {
   }
   if (filter.suchbegriff) {
     // % und _ sind LIKE-Platzhalter; sie werden maskiert, damit die Suche nach einem wörtlichen Dateinamen-Fragment wie
-    // "a_b.pdf" nicht über SQLites Einzelzeichen-Platzhalter auch "axb.pdf" trifft.
-    clauses.push("(kommentar LIKE ? ESCAPE '\\' OR dateiname LIKE ? ESCAPE '\\')");
+    // "a_b.pdf" nicht über SQLites Einzelzeichen-Platzhalter auch "axb.pdf" trifft. Gesucht wird in Kommentar, Dateiname,
+    // Lieferant und Rechnungsnummer; "#123" bzw. "123" trifft zusätzlich die Belegnummer.
     const muster = `%${escapeLikeMuster(filter.suchbegriff)}%`;
-    params.push(muster, muster);
+    const teile = ["kommentar LIKE ? ESCAPE '\\'", "dateiname LIKE ? ESCAPE '\\'", "lieferant LIKE ? ESCAPE '\\'", "rechnungsnummer LIKE ? ESCAPE '\\'"];
+    params.push(muster, muster, muster, muster);
+    const nummer = String(filter.suchbegriff).trim().match(/^#?(\d{1,9})$/);
+    if (nummer) {
+      teile.push('job_id = ?');
+      params.push(Number(nummer[1]));
+    }
+    clauses.push(`(${teile.join(' OR ')})`);
   }
   return { where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', params };
 }

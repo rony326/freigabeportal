@@ -19,7 +19,7 @@ test('GRANTABLE_BERECHTIGUNGEN lists exactly the catalog permissions, separating
 });
 
 test('vorgaenge_einsehen hat ein Label und workflow_eingreifen heisst jetzt "In laufende Vorgänge eingreifen"', () => {
-  assert.equal(BERECHTIGUNG_LABELS.vorgaenge_einsehen, 'Laufende Vorgänge einsehen');
+  assert.equal(BERECHTIGUNG_LABELS.vorgaenge_einsehen, 'Laufende Vorgänge und Export-Übersicht einsehen');
   assert.equal(BERECHTIGUNG_LABELS.workflow_eingreifen, 'In laufende Vorgänge eingreifen');
 });
 

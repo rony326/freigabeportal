@@ -176,7 +176,7 @@ Bereiche, Startwerte). Vergebbar sind:
 - `pool_zuweisen`: Pool-Belege an Personen zuweisen — erlaubt `POST /pool/:id/zuweisen`
 - `kreditkarten_verwalten`: Kreditkarten anlegen/bearbeiten/(de)aktivieren und Erfasser pflegen — siehe [kreditkarten-belege.md](kreditkarten-belege.md#rechte)
 - `sync_verwalten`: Sync konfigurieren (zusätzlich zu `sync_einsehen`)
-- `vorgaenge_einsehen`: Übersicht laufender Vorgänge — `GET /admin/vorgaenge` und `GET /admin/vorgaenge/:id`
+- `vorgaenge_einsehen`: Übersicht laufender Vorgänge — `GET /admin/vorgaenge` und `GET /admin/vorgaenge/:id`; ausserdem die Export-Übersicht mit Belegsuche — `GET /admin/export` und `GET /admin/export/:id` (seit 1.4.15)
 - `workflow_eingreifen`: in laufende Vorgänge eingreifen — Force-Aktionen, Altfälle, Umhängen (`POST /admin/vorgaenge/:id/umhaengen`); gilt auch für Rapporte: Empfänger ersetzen/entfernen und Markierung aufheben sowie `POST /kontierung/:id/rapport-aufheben` für Dritte. Das Bestätigen eines Rapports ist **kein** Recht, sondern an die namentlich zugeteilte Person gebunden
 - `betrieb_einsehen` («Betrieb & Nutzung»): siehe [betrieb-und-nutzung.md](betrieb-und-nutzung.md)
 - `auswertung_einsehen`, `budgets_verwalten`: siehe [auswertung.md](auswertung.md)

@@ -18,11 +18,11 @@ in [`docs/`](docs/README.md).
 
 ## Version
 
-Aktuelle Version: **1.4.14** (2026-11-27).
+Aktuelle Version: **1.4.15** (2026-12-04).
 Änderungen je Version: [`CHANGELOG.md`](CHANGELOG.md), ausführliche
-Release Notes in [`docs/releases/`](docs/releases/v1.4.14.md). Die
+Release Notes in [`docs/releases/`](docs/releases/v1.4.15.md). Die
 Fusszeile im Portal zeigt den laufenden Stand per `git describe` (Tag
-`v1.4.14` bzw. Tag plus Commit), `/healthz` mit Überwachungsschlüssel die
+`v1.4.15` bzw. Tag plus Commit), `/healthz` mit Überwachungsschlüssel die
 Version aus `package.json`.
 
 ## Setup (lokal)

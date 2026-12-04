@@ -46,7 +46,7 @@ Admin → Zeitstempel eingestellt.
 | `churchtools` | letzter erfolgreicher Personen-Abgleich | älter als `status_churchtools_warnung_stunden` (26 h) oder letzter Lauf fehlgeschlagen | älter als `status_churchtools_fehler_stunden` (50 h) oder noch nie erfolgreich |
 | `zeitstempel` | TSA-Erreichbarkeit, Sperrliste (CRL), Belege ohne Zeitstempel | Sperrliste läuft in weniger als `status_zeitstempel_crl_warnung_tage` (7 Tage) ab oder ist nicht lesbar; Belege überfällig (`zeitstempel_warnung_ab_stunden`) | Zeitstempeldienst nicht erreichbar oder Sperrliste abgelaufen |
 | `audit_nachweis` | Audit-Pakete ohne Zeitstempel | Pakete ohne Zeitstempel | älter als `audit_zeitstempel_alarm_tage` (3 Tage) |
-| `archivuebergabe` | abgeschlossene Belege, die noch nicht abgeholt sind (inkl. gesperrter Belege, die nicht abgeholt werden können) | älter als `status_archiv_warnung_stunden` (48 h) | älter als `status_archiv_fehler_tage` (7 Tage) |
+| `archivuebergabe` | abgeschlossene Belege, die noch nicht abgeholt sind (inkl. gesperrter Belege, die nicht abgeholt werden können); welche Belege es sind und warum, zeigt Admin → Export-Übersicht | älter als `status_archiv_warnung_stunden` (48 h) | älter als `status_archiv_fehler_tage` (7 Tage) |
 | `speicher` | freier Speicherplatz des Dateisystems, auf dem die Datenbank liegt (keine Quoten des Hostings) | weniger als `status_speicher_warnung_prozent` (15 %) frei | weniger als `status_speicher_fehler_prozent` (5 %) frei |
 | `jobs` | letzter Lauf jedes geplanten Jobs der letzten 7 Tage | mindestens ein Job zuletzt fehlgeschlagen | — |
 | `sicherheitsalarme` | offene Sicherheitsalarme | — | mindestens ein offener Alarm |

@@ -113,7 +113,7 @@
         <input type="date" class="form-control" name="bis" value="<%= query.bis || '' %>" placeholder="Bis">
       </div>
       <div class="col-auto">
-        <input type="text" class="form-control" name="q" value="<%= query.q || '' %>" placeholder="Suche in Kommentar/Dateiname">
+        <input type="text" class="form-control" name="q" value="<%= query.q || '' %>" placeholder="Beleg-Nr., Lieferant, Rechnungsnr., Kommentar, Dateiname">
       </div>
       <div class="col-auto">
         <button type="submit" class="btn btn-outline-primary">Filtern</button>
@@ -133,7 +133,7 @@
                 <td><%= eintrag.zeitpunkt %></td>
                 <td><%= eintrag.ereignis %></td>
                 <td><%= eintrag.person %></td>
-                <td><%= eintrag.dateiname %> (#<%= eintrag.jobId %>)</td>
+                <td><%= eintrag.dateiname %> <% if (eintrag.jobId && locals.adminNav && adminNav.vorgaenge) { %><a href="/admin/export/<%= eintrag.jobId %>">(#<%= eintrag.jobId %>)</a><% } else { %>(#<%= eintrag.jobId %>)<% } %></td>
                 <td><%= eintrag.kontoBezeichnung || '—' %></td>
                 <td><%= eintrag.kommentar || '' %></td>
               </tr>

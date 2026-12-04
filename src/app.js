@@ -57,6 +57,7 @@ import { createMailsRouter } from './routes/admin/mails.js';
 import { createSyncRouter } from './routes/admin/sync.js';
 import { createAdminAbgelehntRouter } from './routes/admin/abgelehnt.js';
 import { createVorgaengeRouter } from './routes/admin/vorgaenge.js';
+import { createExportUebersichtRouter } from './routes/admin/exportUebersicht.js';
 import { createBudgetsRouter } from './routes/admin/budgets.js';
 import { createAuswertungRouter } from './routes/auswertung.js';
 import { createAuditLogRouter } from './routes/admin/auditLog.js';
@@ -370,6 +371,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   app.use('/admin/sync', requirePermission(db, config, 'sync_einsehen'), createSyncRouter({ db, config, csrfProtection }));
   app.use('/admin/abgelehnt', requirePermission(db, config, 'abgelehnt_verwalten'), createAdminAbgelehntRouter({ db, config, mailer, csrfProtection }));
   app.use('/admin/vorgaenge', requirePermission(db, config, 'vorgaenge_einsehen'), createVorgaengeRouter({ db, config, mailer, csrfProtection }));
+  app.use('/admin/export', requirePermission(db, config, 'vorgaenge_einsehen'), createExportUebersichtRouter({ db, config }));
   app.use('/admin/audit-log', requirePermission(db, config, 'audit_log_einsehen'), createAuditLogRouter({ db }));
   app.use('/admin/geplante-jobs', requirePermission(db, config, 'geplante_jobs_verwalten'), createGeplanteJobsRouter({ db, config, mailer, csrfProtection }));
   if (testmodus) app.use('/admin/backup', imTestmodusGesperrt('Backups sind im Testmodus nicht verfügbar.'));

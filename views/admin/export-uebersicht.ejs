@@ -1,0 +1,81 @@
+<%- include('../_seite_anfang', { titel: 'Export-Übersicht' }) %>
+<% const zeit = (w) => include('../_zeitpunkt', { wert: w });
+   const AMPEL = { fehler: 'table-danger', warnung: 'table-warning', ok: '' }; %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Export-Übersicht</h1>
+    </div>
+    <p class="text-body-secondary">Hier siehst du, wo ein freigegebener Beleg auf dem Weg zu n8n, ins Archiv und zu Bexio steht, und findest jeden Beleg wieder, auch wenn er in keiner Liste mehr erscheint.</p>
+
+    <h2 class="h5">Beleg suchen</h2>
+    <form method="get" action="/admin/export" class="filterzeile mb-3" role="search">
+      <div class="col-auto flex-grow-1">
+        <label class="form-label" for="q">Belegnummer, Lieferant, Rechnungsnummer, Betrag oder Dateiname</label>
+        <input class="form-control" type="search" id="q" name="q" value="<%= q %>" maxlength="200" placeholder="z. B. #123, Muster AG, 1234.50">
+      </div>
+      <% if (stufe) { %><input type="hidden" name="stufe" value="<%= stufe %>"><% } %>
+      <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Suchen</button></div>
+      <% if (q) { %><div class="col-auto"><a class="btn btn-link" href="/admin/export<%= stufe ? '?stufe=' + stufe : '' %>">Suche löschen</a></div><% } %>
+    </form>
+
+    <% if (suche) { %>
+      <% if (suche.treffer.length === 0) { %>
+        <p>Kein Beleg passt zu «<%= q %>».</p>
+      <% } else { %>
+        <p class="text-body-secondary"><%= suche.treffer.length %> Treffer<%= suche.begrenzt ? ' (nur die neuesten angezeigt, bitte genauer suchen)' : '' %>, alle Status, neueste zuerst.</p>
+        <div class="table-responsive mb-4">
+          <table class="table table-sm align-middle">
+            <thead><tr><th>Beleg</th><th>Eingang</th><th>Art</th><th>Lieferant / Einreicher</th><th>Rechnungsnr.</th><th>Betrag</th><th>Status</th></tr></thead>
+            <tbody>
+              <% suche.treffer.forEach((t) => { %>
+                <tr>
+                  <td><a href="/admin/export/<%= t.id %>">#<%= t.id %></a></td>
+                  <td><%- zeit(t.eingangAm) %></td>
+                  <td><%= t.art %><% if (t.teilVon) { %><br><small class="text-body-secondary">Teil von #<%= t.teilVon %></small><% } %></td>
+                  <td><%= t.gegenueber %></td>
+                  <td><%= t.rechnungsnummer || '—' %></td>
+                  <td><%= t.betrag || '—' %></td>
+                  <td><%= t.statusLabel %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    <% } %>
+
+    <h2 class="h5">Offene Übergaben an n8n</h2>
+    <ul class="nav nav-pills mb-3">
+      <li class="nav-item"><a class="nav-link<%= !stufe ? ' active' : '' %>" href="/admin/export">Alle</a></li>
+      <% Object.entries(stufeLabel).forEach(([wert, label]) => { %>
+        <li class="nav-item"><a class="nav-link<%= stufe === wert ? ' active' : '' %>" href="/admin/export?stufe=<%= wert %>"><%= label %> <span class="badge text-bg-secondary ms-1"><%= zaehler[wert] %></span></a></li>
+      <% }) %>
+    </ul>
+
+    <% if (eintraege.length === 0) { %>
+      <p>Nichts offen<%= stufe ? ' in dieser Stufe' : '' %>. Alle freigegebenen Belege sind bei n8n angekommen und quittiert.</p>
+    <% } else { %>
+      <p class="text-body-secondary"><%= eintraege.length %> Beleg<%= eintraege.length === 1 ? '' : 'e' %>, älteste zuerst. Gelb: länger als die Warnschwelle der Statusprüfung "Archivübergabe" nicht abgeholt, rot: länger als die Fehlerschwelle.</p>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Beleg</th><th>Bereit seit</th><th>Art</th><th>Lieferant / Einreicher</th><th>Betrag</th><th>Stufe</th><th>Grund / Hinweis</th></tr></thead>
+          <tbody>
+            <% eintraege.forEach((e) => { %>
+              <tr class="<%= AMPEL[e.ampel] %>">
+                <td><a href="/admin/export/<%= e.id %>">#<%= e.id %></a><br><small class="text-body-secondary"><%= e.name %></small></td>
+                <td><%- zeit(e.seit) %></td>
+                <td><%= e.art %></td>
+                <td><%= e.gegenueber %><% if (e.rechnungsnummer) { %><br><small class="text-body-secondary">Nr. <%= e.rechnungsnummer %></small><% } %></td>
+                <td><%= e.betrag || '—' %></td>
+                <td><% e.stufenLabel.forEach((l) => { %><span class="badge text-bg-light d-block mb-1"><%= l %></span><% }) %></td>
+                <td>
+                  <% if (e.grund) { %><%= e.grund.text %><% if (e.grund.art === 'gesperrt' && darfAltfaelle) { %> <a href="/admin/altfaelle">Zu den Altfällen</a><% } %>
+                  <% } else if (e.stufen.includes('archiv')) { %>n8n hat abgeholt, aber keine Archivierung bestätigt.
+                  <% } else { %>Kein Versand an Bexio gemeldet.<% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+<%- include('../_seite_ende') %>

@@ -95,6 +95,7 @@ Welche Gruppe welches Recht hat, stellt ein Superadmin unter [Gruppenrechte](#gr
 | Mail-Protokoll | `/admin/mails` | Einzelrecht `mails_einsehen` |
 | Personen-Sync | `/admin/sync` | `sync_einsehen`; Konfiguration zusätzlich `sync_verwalten`, Force-Aktionen zusätzlich `workflow_eingreifen` |
 | Laufende Vorgänge | `/admin/vorgaenge` | Einzelrecht `vorgaenge_einsehen` (Umhängen: `workflow_eingreifen`); `superadmin` ✓, `manager` ✓ (nur ansehen); bei Rapporten Ersetzen/Entfernen/Aufheben ebenfalls `workflow_eingreifen` |
+| Export-Übersicht | `/admin/export`, `/admin/export/:id` | Einzelrecht `vorgaenge_einsehen` (nur ansehen); `superadmin` ✓, `manager` ✓ |
 | Abgelehnte Rechnungen | `/admin/abgelehnt` | Einzelrecht `abgelehnt_verwalten` |
 | Altfälle | `/admin/altfaelle` | Recht `workflow_eingreifen` (Startwert: nicht für Manager) |
 | Geplante Jobs | `/admin/geplante-jobs` | Einzelrecht `geplante_jobs_verwalten` |
@@ -110,6 +111,14 @@ Welche Gruppe welches Recht hat, stellt ein Superadmin unter [Gruppenrechte](#gr
 | Testmodus | `/admin/testmodus` | `testmodus_nutzen`; Spielwiese zum gefahrlosen Ausprobieren, siehe [testmodus.md](testmodus.md) |
 
 Die Seite **Laufende Vorgänge** zeigt alle Vorgänge in `unzugewiesen`, `zugewiesen`, `freigabe2` und `abgelehnt`; mit `workflow_eingreifen` lassen sie sich umhängen. Details: [rechnungs-workflow.md](rechnungs-workflow.md#8-admin-eingriff-laufende-vorgänge-umhängen).
+
+**Export-Übersicht** (`/admin/export`, seit 1.4.15): zeigt, wo freigegebene Belege nach der letzten Freigabe stehen, und findet jeden Beleg wieder, auch wenn er in keiner Liste mehr erscheint.
+
+- **Beleg suchen:** über alle Status (auch abgeholt, archiviert, gelöscht) nach Belegnummer (`#123`), Lieferant, Absender, QR-Empfänger, Rechnungsnummer, Dateiname, Beschreibung oder Betrag (`120.50`, `120,5`, `CHF 120.50`); neueste zuerst, höchstens 50 Treffer.
+- **Offene Übergaben an n8n**, je Stufe filterbar und gezählt: *Wartet auf Abholung* (dieselbe Menge wie die Statusprüfung `archivuebergabe`), *Archivquittung fehlt* (wie `GET /api/n8n/jobs/archivierung-ausstehend`), *Bexio-Quittung fehlt* (wie `GET /api/n8n/jobs/bexio-versand-ausstehend`). Bei *Wartet auf Abholung* steht der Grund: Zeitstempel fehlt, Export gesperrt (Altfall, mit Link zu Admin → Altfälle für `workflow_eingreifen`), von n8n abgerufen aber nicht bestätigt (der n8n-Ablauf ist danach abgebrochen) oder noch nie abgerufen. Gelb/rot nach denselben Grenzen wie die Statusprüfung (`status_archiv_warnung_stunden`, `status_archiv_fehler_tage`).
+- **Detailseite** `/admin/export/:id` für einen Beleg in jedem Status: Stammdaten, Exportweg (Eingang, letzte Freigabe, Zeitstempel, letzter Abruf durch n8n, Exportnachweis, Abholung, Archivquittung, Bexio-Versand), Teilbelege einer Splitgruppe und Freigabeverlauf. Bei einem Teilbeleg zeigt der Exportweg die Splitgruppe, über die exportiert wird.
+
+Die Seite ist rein lesend. Auf der Statusseite führt «Öffnen» bei der Prüfung «Archivübergabe» hierher; im Audit-Log ist die Belegnummer ein Link auf die Detailseite.
 
 **Rapporte im Dashboard:** Die Liste zeigt auch Rapporte (Status `kenntnisnahme`) mit der Art «Rapport» und dem Stand «n von m» bestätigt; Filter `?typ=rapport`. Auf der Detailseite kann man mit `workflow_eingreifen` je offener Empfängerin bzw. offenem Empfänger **Ersetzen** (neue Person, per Mail informiert) oder **Entfernen** (Begründung mindestens 10 Zeichen) und die ganze Markierung **Aufheben**. Das allgemeine Umhängen ist für Rapporte nicht vorgesehen. Siehe [rechnungs-workflow.md](rechnungs-workflow.md#9-rapporte-status-kenntnisnahme).
 
@@ -431,8 +440,8 @@ Freigabe-, Ablehnungs-, Eskalations- und IBAN-Abweichungs-Ereignis über
 alle Jobs) und `job_loeschungen` (das Löschprotokoll endgültig gelöschter
 Rechnungen) sowie `kk_beleg_ereignisse` (Kreditkartenbelege vor ihrer
 Zuordnung zu einem Job). Filterbar nach Person, Konto, Zeitraum (Von/Bis) sowie
-Ereignis-Typ, zusätzlich eine Freitext-Suche über Kommentar/Begründung
-und Dateiname. Einzelrecht `audit_log_einsehen` — Gruppen und Personen erhalten es über die
+Ereignis-Typ, zusätzlich eine Freitext-Suche über Kommentar/Begründung,
+Dateiname, Lieferant und Rechnungsnummer; `#123` bzw. `123` trifft auch die Belegnummer (seit 1.4.15). Einzelrecht `audit_log_einsehen` — Gruppen und Personen erhalten es über die
 Gruppenrechte bzw. als Einzelrecht (additiv wie bei den übrigen Bereichen)
 (siehe [auth-und-rechte.md](auth-und-rechte.md)).
 

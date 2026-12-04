@@ -33,8 +33,8 @@ export const DEFAULTS = {
   zeitstempel_warnung_ab_stunden: 2,
   audit_zeitstempel_alarm_tage: 3,
 };
-// Grenzwert aus admin_config oder Standard.
-function grenze(db, key) {
+// Grenzwert aus admin_config oder Standard (auch für die Ampel der Export-Übersicht, services/exportUebersicht.js).
+export function grenze(db, key) {
   const roh = getConfigValue(db, key);
   const wert = Number(roh);
   return roh !== null && roh !== '' && Number.isFinite(wert) && wert >= 0 ? wert : DEFAULTS[key];

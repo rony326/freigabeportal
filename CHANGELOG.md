@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.15] – 2026-12-04
+
+Export-Übersicht und bessere Suche. Release Notes: [docs/releases/v1.4.15.md](docs/releases/v1.4.15.md). Keine Migration,
+keine neuen Umgebungsvariablen.
+
+- Neu: Admin → Vorgänge → Export-Übersicht (`/admin/export`, Recht `vorgaenge_einsehen`): offene Übergaben an n8n
+  (Abholung, Archivquittung, Bexio-Quittung) mit Grund und Alter, Belegsuche über alle Status, Detailseite mit Exportweg.
+- Geändert: Die Suche im Audit-Log findet auch Lieferant, Rechnungsnummer und Belegnummer; die Belegnummer verlinkt
+  auf die Detailseite. «Öffnen» bei der Statusprüfung «Archivübergabe» führt zur Export-Übersicht.
+
 ## [1.4.14] – 2026-11-27
 
 Nur Doku und Versionsnummer. Release Notes: [docs/releases/v1.4.14.md](docs/releases/v1.4.14.md). Keine Migration,

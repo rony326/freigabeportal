@@ -259,3 +259,19 @@ test('queryGlobalAuditLog includes kk_beleg_ereignisse with a readable label', (
   assert.equal(gefiltert.length, 1);
   db.close();
 });
+
+test('queryGlobalAuditLog: Suchbegriff trifft Lieferant, Rechnungsnummer und Belegnummer (#id)', () => {
+  const db = openDatabase(':memory:');
+  seedGrundstock(db);
+  const jobA = createJob(db, { eingangAm: '2026-08-01T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  db.prepare("UPDATE jobs SET lieferant = 'Elektro Huber AG', rechnungsnummer = 'RE-4711' WHERE id = ?").run(jobA);
+  createFreigabe(db, { jobId: jobA, personId: '1', rolle: 'freigeber1', zeitpunkt: '2026-08-01T09:00:00.000Z', ip: '127.0.0.1', interessenskonflikt: false, kommentar: null, eskaliertVon: null });
+  const jobB = createJob(db, { eingangAm: '2026-08-02T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'b.pdf', pdfPfad: '/tmp/b.pdf' });
+  createFreigabe(db, { jobId: jobB, personId: '1', rolle: 'freigeber1', zeitpunkt: '2026-08-02T09:00:00.000Z', ip: '127.0.0.1', interessenskonflikt: false, kommentar: null, eskaliertVon: null });
+
+  assert.deepEqual(queryGlobalAuditLog(db, { suchbegriff: 'huber' }).eintraege.map((e) => e.jobId), [jobA]);
+  assert.deepEqual(queryGlobalAuditLog(db, { suchbegriff: 'RE-47' }).eintraege.map((e) => e.jobId), [jobA]);
+  assert.deepEqual(queryGlobalAuditLog(db, { suchbegriff: `#${jobB}` }).eintraege.map((e) => e.jobId), [jobB]);
+  assert.equal(queryGlobalAuditLog(db, { suchbegriff: 'gibtsnicht' }).gesamtAnzahl, 0);
+  db.close();
+});

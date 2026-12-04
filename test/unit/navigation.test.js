@@ -17,7 +17,7 @@ test('Admin-Gruppen in Reihenfolge Vorgänge, Stammdaten, Einstellungen, Betrieb
   const gruppen = baueAdminGruppen({ pfad: '/admin', adminNav: adminNav(() => true) });
   assert.deepEqual(gruppen.map((g) => g.titel), ['Vorgänge', 'Stammdaten', 'Einstellungen', 'Betrieb']);
   assert.deepEqual(gruppen.map((g) => g.punkte.map((p) => p.label)), [
-    ['Laufende Vorgänge', 'Abgelehnte Rechnungen', 'Altfälle'],
+    ['Laufende Vorgänge', 'Export-Übersicht', 'Abgelehnte Rechnungen', 'Altfälle'],
     ['Konten', 'Kreditoren', 'Kreditkarten', 'Personen'],
     ['Benachrichtigungen', 'Erscheinungsbild', 'Module', 'Zeitstempel', 'Ersteinrichtung', 'Gruppenrechte'],
     ['Datenbank-Backup', 'Datei-Quarantäne', 'Mail-Protokoll', 'Sync-Übersicht', 'Geplante Jobs', 'Audit-Log', 'Betrieb & Nutzung', 'Testmodus', 'Wartungsmodus'],

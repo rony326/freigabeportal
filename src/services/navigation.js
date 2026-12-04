@@ -55,6 +55,7 @@ const PORTAL = [
 const ADMIN = [
   { titel: 'Vorgänge', punkte: [
     { label: 'Laufende Vorgänge', href: '/admin/vorgaenge', symbol: 'activity', flag: 'vorgaenge' },
+    { label: 'Export-Übersicht', href: '/admin/export', symbol: 'table', flag: 'vorgaenge' },
     { label: 'Abgelehnte Rechnungen', href: '/admin/abgelehnt', symbol: 'x-circle', flag: 'abgelehnt' },
     { label: 'Altfälle', href: '/admin/altfaelle', symbol: 'hourglass-split', flag: 'altfaelle' },
   ] },

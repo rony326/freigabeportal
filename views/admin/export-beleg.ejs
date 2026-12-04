@@ -1,0 +1,71 @@
+<%- include('../_seite_anfang', { titel: `Beleg #${beleg.id}` }) %>
+<% const zeit = (w) => include('../_zeitpunkt', { wert: w }); %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel"><%= beleg.gegenueber %> <small class="text-body-secondary"><%= beleg.name %></small> <%- include('../_beleg_nr', { jobId: beleg.id }) %></h1>
+    </div>
+    <p><a href="/admin/export">← Export-Übersicht</a><% if (beleg.laufend) { %> · <a href="/admin/vorgaenge/<%= beleg.id %>">Als laufenden Vorgang öffnen</a><% } %></p>
+
+    <% if (beleg.offen) { %>
+      <div class="alert <%= beleg.offen.ampel === 'fehler' ? 'alert-danger' : 'alert-warning' %>">
+        <strong><%= beleg.offen.stufenLabel.join(', ') %>.</strong>
+        <% if (beleg.offen.grund) { %><%= beleg.offen.grund.text %><% if (beleg.offen.grund.art === 'gesperrt' && darfAltfaelle) { %> <a href="/admin/altfaelle">Zu den Altfällen</a><% } %><% } %>
+      </div>
+    <% } %>
+
+    <dl class="row">
+      <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><%= beleg.statusLabel %></dd>
+      <dt class="col-sm-3">Art</dt><dd class="col-sm-9"><%= beleg.art %><% if (beleg.teilVon) { %> (Teil der Splitgruppe <a href="/admin/export/<%= beleg.teilVon %>">#<%= beleg.teilVon %></a>; der Export läuft über die Gruppe)<% } %></dd>
+      <dt class="col-sm-3">Rechnungsnummer</dt><dd class="col-sm-9"><%= beleg.rechnungsnummer || '—' %></dd>
+      <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9"><%= beleg.betrag || '—' %></dd>
+      <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= beleg.kontoLabel %></dd>
+      <% if (beleg.zahlungsziel) { %><dt class="col-sm-3">Zahlungsziel</dt><dd class="col-sm-9"><%= beleg.zahlungsziel %></dd><% } %>
+      <% if (beleg.eingereichtVon) { %><dt class="col-sm-3">Eingereicht von</dt><dd class="col-sm-9"><%= beleg.eingereichtVon %></dd><% } %>
+      <% if (pdfUrl) { %><dt class="col-sm-3">Beleg</dt><dd class="col-sm-9"><a href="<%= pdfUrl %>" target="_blank" rel="noopener">PDF öffnen</a></dd><% } %>
+    </dl>
+
+    <h2 class="h5">Exportweg<% if (beleg.teilVon) { %> <small class="text-body-secondary">(der Splitgruppe #<%= beleg.exportId %>)</small><% } %></h2>
+    <div class="table-responsive">
+      <table class="table table-sm">
+        <thead><tr><th>Schritt</th><th>Zeitpunkt</th><th>Angabe</th></tr></thead>
+        <tbody>
+          <% beleg.schritte.forEach((s) => { %>
+            <tr class="<%= s.am ? '' : 'text-body-secondary' %>">
+              <td><%= s.label %></td>
+              <td><% if (!s.am) { %>noch nicht<% } else if (/^\d{4}-/.test(s.am)) { %><%- zeit(s.am) %><% } else { %><%= s.am %><% } %></td>
+              <td><%= s.detail || '' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if (beleg.bexioVersand.length > 1) { %>
+      <h2 class="h5">Alle Bexio-Versandmeldungen</h2>
+      <ul>
+        <% beleg.bexioVersand.forEach((b) => { %><li><%- zeit(b.gesendetAm) %> an <%= b.empfaenger %> (<%= b.smtpAntwort %>)</li><% }) %>
+      </ul>
+    <% } %>
+
+    <% if (beleg.kinder.length) { %>
+      <h2 class="h5">Teilbelege</h2>
+      <ul>
+        <% beleg.kinder.forEach((k) => { %><li><a href="/admin/export/<%= k.id %>">#<%= k.id %></a>: <%= k.betrag || '—' %>, <%= k.statusLabel %></li><% }) %>
+      </ul>
+    <% } %>
+
+    <h2 class="h5">Freigabeverlauf</h2>
+    <% if (auditLog.length === 0) { %>
+      <p class="text-body-secondary">Noch keine Einträge.</p>
+    <% } else { %>
+      <div class="table-responsive">
+        <table class="table table-sm">
+          <thead><tr><th>Zeitpunkt</th><th>Ereignis</th><th>Person</th><th>Kommentar</th></tr></thead>
+          <tbody>
+            <% auditLog.forEach((e) => { %>
+              <tr><td><%= e.zeitpunkt %></td><td><%= e.ereignis %></td><td><%= e.person %><% if (e.vertretungFuerPerson) { %> (für <%= e.vertretungFuerPerson %>)<% } %></td><td><%= e.kommentar || '' %></td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+<%- include('../_seite_ende') %>

@@ -47,7 +47,7 @@ export const BERECHTIGUNG_LABELS = {
   kreditkarten_verwalten: 'Kreditkarten verwalten',
   sync_verwalten: 'Sync konfigurieren',
   workflow_eingreifen: 'In laufende Vorgänge eingreifen',
-  vorgaenge_einsehen: 'Laufende Vorgänge einsehen',
+  vorgaenge_einsehen: 'Laufende Vorgänge und Export-Übersicht einsehen',
   betrieb_einsehen: 'Betrieb & Nutzung',
   auswertung_einsehen: 'Auswertung einsehen (alle Konten)',
   budgets_verwalten: 'Budgets verwalten',

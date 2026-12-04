@@ -19,7 +19,7 @@ const STATUS_DIENSTE = [
   ['churchtools', 'ChurchTools', ['/admin/sync', 'sync']],
   ['zeitstempel', 'Zeitstempel', ['/admin/zeitstempel', 'zeitstempel']],
   ['audit_nachweis', 'Audit-Nachweis', ['/admin/zeitstempel', 'zeitstempel']],
-  ['archivuebergabe', 'Archivübergabe', ['/admin/vorgaenge', 'vorgaenge']],
+  ['archivuebergabe', 'Archivübergabe', ['/admin/export', 'vorgaenge']],
   ['speicher', 'Speicher', null],
   ['jobs', 'Geplante Jobs', ['/admin/geplante-jobs', 'geplanteJobs']],
   ['sicherheitsalarme', 'Sicherheitsalarme', ['/admin/backup', 'backup']],

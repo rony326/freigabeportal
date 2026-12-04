@@ -98,6 +98,9 @@ const ADMIN_ROUTES = [
   { method: 'get', path: '/admin/vorgaenge' },
   { method: 'get', path: '/admin/vorgaenge/1' },
   { method: 'post', path: '/admin/vorgaenge/1/umhaengen' },
+  // export (2)
+  { method: 'get', path: '/admin/export' },
+  { method: 'get', path: '/admin/export/1' },
   // audit-log (1)
   { method: 'get', path: '/admin/audit-log' },
   // geplante-jobs (5)
@@ -108,8 +111,8 @@ const ADMIN_ROUTES = [
   { method: 'post', path: '/admin/geplante-jobs/pdf-bereinigung/jetzt-ausfuehren' },
 ];
 
-test('the real createApp wiring returns 401 on all 47 admin route/method combinations with no session present', async () => {
-  assert.equal(ADMIN_ROUTES.length, 47, 'sanity check: this sweep should cover exactly 47 route/method combinations');
+test('the real createApp wiring returns 401 on all 49 admin route/method combinations with no session present', async () => {
+  assert.equal(ADMIN_ROUTES.length, 49, 'sanity check: this sweep should cover exactly 49 route/method combinations');
 
   const db = openDatabase(':memory:');
   const brandingDir = mkdtempSync(join(tmpdir(), 'branding-test-'));
@@ -178,6 +181,7 @@ test('the real createApp wiring enforces the superadmin-only hard lock and the m
     { method: 'get', path: '/admin/geplante-jobs' },
     { method: 'get', path: '/admin/audit-log' },
     { method: 'get', path: '/admin/vorgaenge' },
+    { method: 'get', path: '/admin/export' },
   ];
   for (const { method, path } of VERGEBBAR) {
     const res = await managerAgent[method](path);

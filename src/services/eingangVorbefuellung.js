@@ -6,7 +6,7 @@
 
 import { MAX_LAENGE } from '../utils/eingabe.js';
 
-// Gleiches Format wie das Kontierungsformular (ZAHLUNGSZIEL_PATTERN in routes/kontierung.js, <input type="date">).
+// Gleiches Format wie das Kontierungsformular (JJJJ-MM-TT, <input type="date">).
 const ZAHLUNGSZIEL_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 // eslint-disable-next-line no-control-regex
 // Gleiches Format wie der Betrag im Kontierungsformular (BETRAG_PATTERN in routes/kontierung.js): positiv, höchstens zwei

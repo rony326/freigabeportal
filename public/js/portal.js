@@ -1,5 +1,13 @@
 // Gemeinsames Verhalten des Grundgerüsts (views/_seite_anfang.ejs). Wird mit defer geladen.
 (function () {
+  // Nach einem abgelehnten Formular steht die Fehlerliste oben auf der Seite, der Tastaturfokus aber am Seitenanfang: wer mit
+  // Tastatur oder Screenreader arbeitet, musste sie erst suchen. Die Liste (data-fehler-fokus) bekommt den Fokus, ihre Links
+  // führen von dort zum jeweiligen Feld.
+  var fehlerliste = document.querySelector('[data-fehler-fokus]');
+  if (fehlerliste) {
+    fehlerliste.setAttribute('tabindex', '-1');
+    fehlerliste.focus();
+  }
   // Druck-Knöpfe (data-drucken): ohne Inline-onclick, das die Content-Security-Policy blockiert.
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-drucken]')) window.print();

@@ -14,6 +14,27 @@ function cleanName(value) {
   return name && name.length <= 200 && !CONTROL_CHARS.test(name) ? name : null;
 }
 
+// Zerlegt einen Namen in vergleichbare Teile: klein, Umlaute ausgeschrieben, ohne Akzente und Satzzeichen.
+function nameTeile(text) {
+  return String(text ?? '').toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/**
+ * Gehört das Konto erkennbar der einreichenden Person? true, wenn alle Teile ihres Vor- und Nachnamens im
+ * Kontoinhaber vorkommen (Reihenfolge, Schreibweise der Umlaute und Zusätze wie «und Peter» sind egal).
+ * Ohne bekannte Person gibt es nichts zu vergleichen (true). Ein false sperrt nichts: Freigeber 2 bekommt
+ * einen Hinweis und muss die Abweichung eigens bestätigen (z. B. gemeinsames Konto unter anderem Namen).
+ */
+export function kontoinhaberPasstZuPerson(kontoinhaber, person) {
+  const gesucht = [...nameTeile(person?.vorname), ...nameTeile(person?.nachname)];
+  if (gesucht.length === 0) return true;
+  const vorhanden = new Set(nameTeile(kontoinhaber));
+  return gesucht.every((teil) => vorhanden.has(teil));
+}
+
 // Prüft IBAN (CH, Prüfziffer) und Kontoinhaber einer Spesenauszahlung. @returns {{iban: string, kontoinhaber: string}|null}
 export function validateSpesenPayment(iban, owner) {
   const normalized = typeof iban === 'string' ? normalizeIban(iban) : '';
@@ -93,6 +114,7 @@ export const ZAHLUNGSHINWEIS_TEXT = {
   qr_ungueltig: 'Die QR-Zahlungsdaten sind unvollständig oder ungültig. Es werden keine Zahlungsdaten exportiert; die Zahlung muss manuell erfasst werden.',
   iban_abweichung: 'Die QR-IBAN ist für diesen Lieferanten nicht hinterlegt.',
   betrag_abweichung: 'Der QR-Betrag weicht vom erfassten Rechnungsbetrag ab.',
+  kontoinhaber_abweichung: 'Der Kontoinhaber weicht vom Namen der einreichenden Person ab.',
 };
 
 // Fingerabdruck gegen veraltete Formulare, kein Autorisierungs-Token; die Berechtigung prüft die Route.

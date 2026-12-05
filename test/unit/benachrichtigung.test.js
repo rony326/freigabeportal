@@ -78,6 +78,30 @@ test('Migration: altes Batching aktiv → Standard täglich', (t) => {
   db.close();
 });
 
+test('Migration: unveränderte Betreffe «Neue Rechnung …» und «Rechnung abgelehnt» werden auf die Belegart umgestellt', (t) => {
+  const pfad = mitDateiDb(t);
+  let db = openDatabase(pfad);
+  seedDefaults(db);
+  setConfigValue(db, 'mail_vorlage_zuweisung_betreff', 'Freigabeportal: Neue Rechnung zur Bearbeitung');
+  setConfigValue(db, 'mail_vorlage_ablehnung_betreff', 'Freigabeportal: Rechnung abgelehnt\r\n');
+  db.close();
+  db = openDatabase(pfad);
+  assert.equal(getConfigValue(db, 'mail_vorlage_zuweisung_betreff'), 'Freigabeportal: Neue %belegArt% zur Bearbeitung');
+  assert.equal(getConfigValue(db, 'mail_vorlage_ablehnung_betreff'), 'Freigabeportal: %belegArt% abgelehnt');
+  db.close();
+});
+
+test('Migration: ein vom Admin angepasster Betreff bleibt unangetastet', (t) => {
+  const pfad = mitDateiDb(t);
+  let db = openDatabase(pfad);
+  seedDefaults(db);
+  setConfigValue(db, 'mail_vorlage_zuweisung_betreff', 'Kirche: Bitte Rechnung prüfen');
+  db.close();
+  db = openDatabase(pfad);
+  assert.equal(getConfigValue(db, 'mail_vorlage_zuweisung_betreff'), 'Kirche: Bitte Rechnung prüfen');
+  db.close();
+});
+
 test('Migration: altes Batching aus → Standard sofort', (t) => {
   const pfad = mitDateiDb(t);
   let db = openDatabase(pfad);

@@ -324,6 +324,16 @@ Freigabe 2 zeigt die kontierten Angaben (Rechnungsnummer, Zahlungsziel,
 Betrag, Konto) nur an und kann sie nicht ändern. Eine falsche Angabe wird per
 Ablehnung zur Überarbeitung an die Kontierung zurückgegeben.
 
+**Ein Konflikt gilt für alle Stufen (seit Prüfbericht 2026-12-05, H1):** Wer zu einem Beleg
+auf irgendeiner Stufe einen Interessenskonflikt gemeldet hat (`hatKonfliktErklaert` in
+`src/db/freigabenRepo.js`: Einträge `freigabe1_eskalation` oder `freigabe2_eskalation`, dazu
+`freigabe1_eskaliert_von`; bei einem Teilbeleg zählt auch der Verlauf der Ursprungsrechnung),
+darf ihn auf keiner Stufe freigeben, auch nicht als Ferienvertretung, als Superadmin oder nach
+«Umhängen». Wer bei Freigabe 1 «befangen» meldete, bekommt den Beleg in Freigabe 2 also nicht
+mehr; wäre diese Person die effektive Freigabe-2-Person, geht der Vorgang an die Admin-Gruppe,
+und «Umhängen» bietet sie nicht als Ziel an. Die folgenden Absätze beschreiben die Sperre je
+Stufe.
+
 **Interessenskonflikt-Sperre, hart erzwungen**: Ein erklärter Konflikt gehört
 zur Rechnung. Wer für diesen Job einen `freigaben`-Eintrag
 `freigabe2_eskalation` hat, bekommt bei `/freigabe2/:id` immer 403 —
@@ -537,6 +547,11 @@ untereinander.
    Kreditkarten-Abgleich gibt es kein Popup, nur eine nicht blockierende
    IBAN-Warnung, unabhängig von der Zahlungsart. Siehe
    [qr-bill-und-betrugserkennung.md](qr-bill-und-betrugserkennung.md#aufsplitten).
+   **Pflichtfelder und Grenzen (Prüfbericht 2026-12-05, H3/M2):** Rechnungsnummer und
+   Zahlungsziel verlangt der Server auch beim Aufsplitten (bei Typ Rechnung wie in der
+   Kontierung), damit die Doppelprüfung der Rechnungsnummer greift. Höchstens **25 Teile**;
+   jeder Teilbetrag ist grösser als 0, der Gesamtbetrag höchstens 9 999 999.99; das Zahlungsziel
+   muss ein echtes Datum sein und darf höchstens zehn Jahre entfernt liegen.
 2. Der Ursprungs-Job wird auf `aufgesplittet` gesetzt und bleibt als
    historische Referenz stehen — er selbst gilt nie als freigegeben oder
    abgelehnt.
@@ -551,6 +566,22 @@ untereinander.
    - Konto gehört ihr **nicht** → landet als `unzugewiesen`-Teil-Job mit
      Hinweis-Konto zurück im Pool (Freigeber 1 des Ziel-Kontos bekommt
      eine Hinweis-Mail).
+
+
+**Teilbelege später ändern (Prüfbericht 2026-12-05, H2):** Wird ein Teilbeleg nach einer
+Ablehnung oder aus dem Pool neu kontiert, bleiben **Lieferant und Typ** der Ursprungsrechnung
+fest; der Betrag darf sich ändern. Vor dem Gruppenexport prüft `gruppenAbweichung`
+(`src/services/exportSnapshot.js`), ob die Teile noch zur Gesamtrechnung passen (Summe der nicht
+gelöschten Teile in Rappen, gleicher Lieferant). Stimmt das nicht, etwa weil ein Teil gelöscht
+wurde, wird die Gruppe **nicht** exportiert, sondern erscheint unter Admin → Vorgänge → Altfälle zur Entscheidung. Sind **alle**
+Teile gelöscht, gilt die ganze Rechnung als gelöscht (sonst bliebe sie für immer `aufgesplittet`
+und in keiner Liste sichtbar).
+
+**Hinweis-Mail bei fremdem Konto:** Die Mail mit dem Link zum Pool bekommt Freigeber 1 des
+Ziel-Kontos nur, wenn er den Pool auch öffnen kann (Buchhaltung, `siehtPool` in
+`src/services/aufsplitten.js`); sonst entfällt sie, weil der Link ins Leere führte. Der Teil
+liegt dann mit Hinweis-Konto im Pool, wo ihn die Buchhaltung sieht. Dasselbe gilt für «Zurück in
+den Pool» mit Hinweis-Konto.
 
 ## 6. Splitgruppen — kombinierter Export statt N Einzel-Buchungen
 
@@ -654,6 +685,11 @@ weitergegeben wird (z. B. ein Bericht oder eine Mitteilung, die per Scanner
 oder Mail im Pool landete). Er durchläuft weder Freigabe 1 noch Freigabe 2,
 hat kein Konto, keinen Kreditor und keinen Betrag; `jobs.typ` ist `rapport`.
 
+**Nie an sich selbst:** Wer einen Beleg als Rapport markiert, kann sich nicht selbst als
+Empfänger wählen (die eigene Person fehlt in der Auswahl, und der Server streicht sie); ein
+Rapport braucht mindestens eine andere Person. Auch die Administration kann die markierende
+Person nicht nachträglich als Empfänger einsetzen.
+
 **Voraussetzung:** Das Modul ist unter **Admin → Module** eingeschaltet
 (`modul_rapporte_aktiv`, Default aus). Ist es aus, fehlt die Auswahl in der
 Kontierung; bereits markierte Rapporte laufen weiter.
@@ -729,6 +765,17 @@ vom nächtlichen Personen-Sync). **Admin → Betrieb → Sync-Übersicht** liste
 Jobs mit einer Force-Freigeben-Funktion — siehe
 [personen-sync.md](personen-sync.md#stalled-jobs).
 
+Daneben erkennt **Admin → Vorgänge → Laufende Vorgänge → Probleme** auch Sackgassen, bei denen
+die zuständige Person zwar aktiv ist, den Vorgang aber nicht bearbeiten darf (`blockiertGrund`
+in `src/services/vorgaengeUebersicht.js`): nach einem Rollenwechsel am Konto, wenn die
+Ferienvertretung gesperrt ist (Vier-Augen-Prinzip oder gemeldeter Konflikt), wenn in der
+Admin-Gruppe niemand freigeben darf, oder wenn ein Rapport auf eine deaktivierte Person wartet.
+Ausweg ist jeweils «Umhängen».
+
+**Deaktiviertes Konto:** Belege in Freigabe 2 laufen normal zu Ende. Ein zugewiesener oder
+abgelehnter Beleg lässt sich nicht mehr auf das deaktivierte Konto kontieren; die Kontierung
+zeigt einen Hinweis und verlangt ein anderes Konto oder «zurück in den Pool».
+
 ## Ferienmodus — Abwesenheits-Stellvertretung
 
 Unabhängig vom oben beschriebenen Status-Modell kann jede Person unter `/ferienmodus` einen
@@ -743,5 +790,18 @@ umgeschrieben (`zugewiesen_an`, `konten.freigeber1_id`/`freigeber2_id` bleiben u
 - die abwesende Person behält währenddessen ihren eigenen Zugriff unverändert
 - erteilt die Vertretung Freigabe 1 und ist sie selbst Freigeber 2 des Kontos, geht Freigabe 2
   automatisch an die Stellvertretung 2 bzw. die Admin-Gruppe (siehe Abschnitt 3)
+
+Die Vertretung wird nur einen Schritt weit aufgelöst (keine Kette A → B → C). Damit keine
+Vertretung ins Leere läuft, lehnt das Speichern unter `/ferienmodus` zwei Fälle mit einer
+Fehlermeldung ab, sobald sich die Zeiträume an mindestens einem Tag überschneiden
+(`abwesenheitImZeitraum`, `vertreteneImZeitraum` in `src/services/vertretung.js`):
+
+- die gewählte Stellvertretung hat für diese Zeit selbst einen Ferienmodus eingetragen (deckt
+  auch die gegenseitige Vertretung ab)
+- die Person ist für diese Zeit selbst als Stellvertretung einer anderen aktiven Person
+  eingetragen
+
+Gegenseitige Vertretung in getrennten Zeiträumen bleibt erlaubt. Wer zuerst einträgt, hat
+Vorrang; die zweite Person muss sich mit der ersten absprechen.
 
 Details zur Autorisierung: [auth-und-rechte.md](auth-und-rechte.md#ferienmodus--additive-abwesenheits-stellvertretung).

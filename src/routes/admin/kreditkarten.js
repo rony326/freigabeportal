@@ -6,32 +6,60 @@ import {
 } from '../../db/kreditkartenRepo.js';
 import { listActivePersons, getPersonById } from '../../db/personenRepo.js';
 import { isValidAbsenderMuster, ABSENDER_MUSTER_FEHLER } from '../../utils/absenderMuster.js';
+import { leseText, MAX_LAENGE } from '../../utils/eingabe.js';
 
 const ENDZIFFERN_PATTERN = /^\d{4}$/;
 
-// Liest und bereinigt die Formularwerte.
-function formWerte(body) {
+// Liest und bereinigt die Formularwerte. Ein mehrfach gesendetes Feld (Liste statt Einzelwert) ergibt einen
+// Eingabefehler in `errors` statt eines Absturzes.
+function formWerte(body, errors = []) {
+  const text = (wert, feld, max = MAX_LAENGE.einzeilig) => {
+    const gelesen = leseText(wert, { max, feld });
+    if (gelesen.fehler) errors.push(gelesen.fehler);
+    return gelesen.wert;
+  };
   return {
-    bezeichnung: (body.bezeichnung || '').trim(),
-    karteEndziffern: (body.karteEndziffern || '').trim(),
-    karteninhaberName: (body.karteninhaberName || '').trim(),
-    verantwortlichId: body.verantwortlichId || '',
+    bezeichnung: text(body.bezeichnung, 'Bezeichnung'),
+    karteEndziffern: text(body.karteEndziffern, 'Endziffern', MAX_LAENGE.kennung),
+    karteninhaberName: text(body.karteninhaberName, 'Karteninhaber'),
+    verantwortlichId: text(body.verantwortlichId, 'Verantwortliche Person', MAX_LAENGE.kennung),
     // Keine Checkbox-Übermittlung = Modus B (nur Liste) -- gleiche Konvention wie die anderen Schalter.
     erfassungOffen: Boolean(body.erfassungOffen),
-    erfasserIds: [].concat(body.erfasserIds || []),
-    absenderMuster: (body.absenderMuster || '').trim(),
+    erfasserIds: [].concat(body.erfasserIds || []).filter((id) => typeof id === 'string'),
+    absenderMuster: text(body.absenderMuster, 'Absender-Muster'),
   };
 }
 
 export function createKreditkartenAdminRouter({ db, csrfProtection = (req, res, next) => next() }) {
   const router = Router();
 
-  // Prüft die Werte (Bezeichnung, 4 Endziffern, verantwortliche Person, Absender-Muster).
-  function validiere(werte) {
+  // Zwei Karten desselben Herausgebers haben denselben Absender. Ihre Abrechnungen lassen sich dann nur über
+  // die Endziffern der richtigen Karte zuordnen (kkErkennung.js): Beide Karten brauchen eigene, verschiedene
+  // Endziffern. Eine bestehende Karte ohne Endziffern bleibt bearbeitbar, damit sich der Zustand auflösen lässt.
+  function gleicherAbsenderFehler(werte, eigeneId) {
+    if (!werte.absenderMuster) return [];
+    const muster = werte.absenderMuster.toLowerCase();
+    const andere = listKreditkarten(db).filter((k) => k.id !== eigeneId && (k.absender_muster || '').trim().toLowerCase() === muster);
     const errors = [];
-    if (!werte.bezeichnung) errors.push('Bitte eine Bezeichnung angeben.');
+    for (const karte of andere) {
+      if (!werte.karteEndziffern) {
+        errors.push(`Die Karte «${karte.bezeichnung}» hat denselben Absender. Abrechnungen lassen sich dann nur über die Endziffern der richtigen Karte zuordnen: Bitte hier die vier Endziffern erfassen.`);
+      } else if (karte.karte_endziffern === werte.karteEndziffern) {
+        errors.push(`Die Karte «${karte.bezeichnung}» hat denselben Absender und dieselben Endziffern. Das ist dieselbe Karte: Bitte die bestehende Karte bearbeiten.`);
+      } else if (!karte.karte_endziffern && eigeneId === null) {
+        errors.push(`Die Karte «${karte.bezeichnung}» hat denselben Absender, aber keine Endziffern. Bitte bei «${karte.bezeichnung}» zuerst die Endziffern erfassen, sonst lassen sich die Abrechnungen nicht unterscheiden.`);
+      }
+    }
+    return errors;
+  }
+
+  // Prüft die Werte (Bezeichnung, 4 Endziffern, verantwortliche Person, Absender-Muster).
+  // `eigeneId`: beim Bearbeiten die Karte selbst. `errors`: bereits beim Lesen entstandene Eingabefehler.
+  function validiere(werte, eigeneId = null, errors = []) {
+    if (!werte.bezeichnung && errors.length === 0) errors.push('Bitte eine Bezeichnung angeben.');
     if (werte.karteEndziffern && !ENDZIFFERN_PATTERN.test(werte.karteEndziffern)) errors.push('Endziffern müssen genau vier Ziffern sein (nie die ganze Kartennummer).');
     if (werte.absenderMuster && !isValidAbsenderMuster(werte.absenderMuster)) errors.push(ABSENDER_MUSTER_FEHLER);
+    errors.push(...gleicherAbsenderFehler(werte, eigeneId));
     const verantwortlich = werte.verantwortlichId ? getPersonById(db, werte.verantwortlichId) : null;
     if (!verantwortlich || !verantwortlich.aktiv) errors.push('Bitte eine aktive verantwortliche Person wählen.');
     const aktiveIds = new Set(listActivePersons(db).map((p) => p.churchtools_person_id));
@@ -57,8 +85,9 @@ export function createKreditkartenAdminRouter({ db, csrfProtection = (req, res, 
 
   // POST /admin/kreditkarten – legt eine Karte an.
   router.post('/', csrfProtection, (req, res) => {
-    const werte = formWerte(req.body);
-    const errors = validiere(werte);
+    const eingabeFehler = [];
+    const werte = formWerte(req.body, eingabeFehler);
+    const errors = validiere(werte, null, eingabeFehler);
     if (errors.length > 0) return renderForm(res, 400, { karte: null, werte, errors });
     const id = createKreditkarte(db, werte);
     setErfasser(db, id, werte.erfassungOffen ? [] : werte.erfasserIds);
@@ -88,8 +117,9 @@ export function createKreditkartenAdminRouter({ db, csrfProtection = (req, res, 
   router.post('/:id', csrfProtection, (req, res) => {
     const karte = getKreditkarteById(db, Number(req.params.id));
     if (!karte) return res.status(404).render('error', { message: 'Kreditkarte nicht gefunden.' });
-    const werte = formWerte(req.body);
-    const errors = validiere(werte);
+    const eingabeFehler = [];
+    const werte = formWerte(req.body, eingabeFehler);
+    const errors = validiere(werte, karte.id, eingabeFehler);
     if (errors.length > 0) return renderForm(res, 400, { karte, werte, errors });
     updateKreditkarte(db, karte.id, werte);
     setErfasser(db, karte.id, werte.erfassungOffen ? [] : werte.erfasserIds);

@@ -3,7 +3,7 @@
 // hat, darf sie nicht löschen; in den Pool zurücklegen darf er sie, weil das umkehrbar ist. Mount: app.js unter /admin/abgelehnt.
 
 import { Router } from 'express';
-import { getJobById, listAlleAbgelehntenJobs, loeschenJob, forceReleaseJob } from '../../db/jobsRepo.js';
+import { getJobById, listAlleAbgelehntenJobs, loeschenJob, loescheLeereSplitGruppe, forceReleaseJob } from '../../db/jobsRepo.js';
 import { createFreigabe } from '../../db/freigabenRepo.js';
 import { sendNotification } from '../../services/notify.js';
 import { MIN_BEMERKUNG_LAENGE } from '../../services/vorgangUmhaengen.js';
@@ -171,6 +171,17 @@ export function createAdminAbgelehntRouter({ db, config, mailer = null, csrfProt
             geloeschtVon: req.currentPerson.churchtools_person_id,
             begruendung: begruendung.trim(),
           });
+          // War das der letzte Teil einer aufgesplitteten Rechnung, gilt die ganze Rechnung als gelöscht (sonst bliebe
+          // sie für immer 'aufgesplittet' und unsichtbar, Prüfbericht 2026-12-05, M1).
+          const ursprung = geloescht.aufgesplittet_von ? loescheLeereSplitGruppe(db, geloescht.aufgesplittet_von) : null;
+          if (ursprung) {
+            logJobLoeschung(db, {
+              jobId: ursprung.id,
+              dateiname: ursprung.dateiname,
+              geloeschtVon: req.currentPerson.churchtools_person_id,
+              begruendung: `Alle Teilbelege der aufgesplitteten Rechnung sind gelöscht (zuletzt #${geloescht.id}): ${begruendung.trim()}`,
+            });
+          }
         }
         db.exec('COMMIT');
       } catch (err) {

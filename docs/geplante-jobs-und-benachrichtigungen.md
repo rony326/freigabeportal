@@ -482,6 +482,13 @@ E-Mail-Adresse. `person:<ID>` wird beim Versand zur **aktuellen** Mailadresse
 aufgelöst (`resolveEmpfaenger`, `src/services/empfaenger.js`); inaktive oder
 gelöschte Personen werden beim Versand still übersprungen.
 
+Die Vorlagen `zuweisung` und `ablehnung` gelten auch für Spesen-Positionen. Damit ihr Betreff
+dann nicht «Rechnung» sagt, gibt es die Variable **`%belegArt%`** («Rechnung» oder
+«Spesen-Position», `belegArtFuerJob` in `src/services/notify.js`); die Standardbetreffe lauten
+«Neue %belegArt% zur Bearbeitung» und «%belegArt% abgelehnt». Beim Start wird ein Betreff, der
+noch wörtlich dem alten Standard entspricht, darauf umgestellt; ein angepasster Betreff bleibt,
+wie er ist (dort lässt sich `%belegArt%` von Hand einsetzen).
+
 | Typ | Auslöser |
 |---|---|
 | `zuweisung` | automatische Zuweisung beim Eingang, Übergabe an Freigeber 2, Interessenskonflikt-Übergabe, Hinweis-Konto |

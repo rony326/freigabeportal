@@ -1,7 +1,7 @@
 <%- include('_seite_anfang', { titel: 'Freigabe 2', rahmen: 'kompakt' }) %>
 <% const ff = locals.feldFehler || {}; const ffAttr = locals.feldFehlerAttr || (() => ''); %>
     <div class="seitenkopf">
-      <h1 class="seitenkopf-titel">Freigabe 2: <%- include('_beleg_name', { job }) %> <%- include('_beleg_nr', { jobId: job.id }) %></h1>
+      <h1 class="seitenkopf-titel">Freigabe 2 <%- include('_beleg_nr', { jobId: job.id }) %></h1>
     </div>
     <div class="row g-3 beleg-umschalter" data-beleg-umschalter data-refresh-url="/downloads/<%= job.id %>/refresh-url">
       <%- include('_beleg_umschalter', { jobId: job.id, pdfUrl: `/downloads/${job.id}/oeffnen`, thumbnailUrl: job.thumbnail_pfad ? `/downloads/${job.id}/thumbnail` : null, refreshUrl: `/downloads/${job.id}/refresh-url`, previewUrl, frameId: 'freigabe2-preview-frame', spalte: 'col-lg-7' }) %>
@@ -17,7 +17,10 @@
             <%- include('_auffaelligkeiten_bestaetigt', { kasten: locals.auffaelligkeitenBestaetigt }) %>
             <%- include('_iban_alter_hinweis', { hinweis: locals.ibanAlterHinweis }) %>
             <div class="entscheidung">
-              <div class="entscheidung-betrag"><%= job.betrag || '—' %><% if (job.typ === 'gutschrift') { %> <span class="badge text-bg-secondary fs-6 fw-normal align-middle">Gutschrift</span><% } %></div>
+              <%# Währung nur, wo sie feststeht: aus dem QR-Code der Rechnung; Spesen werden immer in Franken ausbezahlt. %>
+              <% const fWaehrung = job.qr_waehrung || (job.quelle === 'spesen' ? 'CHF' : null); %>
+              <div class="entscheidung-label">Betrag</div>
+              <div class="entscheidung-betrag"><%= job.betrag || '—' %><% if (job.betrag && fWaehrung) { %> <span class="entscheidung-waehrung"><%= fWaehrung %></span><% } %><% if (job.typ === 'gutschrift') { %> <span class="badge text-bg-secondary fs-6 fw-normal align-middle">Gutschrift</span><% } %></div>
               <% if (job.quelle === 'spesen') { %>
                 <div>Eingereicht von <%= spesenEinreicher ? `${spesenEinreicher.vorname} ${spesenEinreicher.nachname}` : 'Unbekannt' %></div>
               <% } else if (job.lieferant) { %>
@@ -28,6 +31,7 @@
             <dl class="kachel-angaben">
               <dt>Quelle</dt><dd><%= job.quelle === 'scanner' ? 'Scanner' : job.quelle === 'spesen' ? 'Spesen' : 'Lieferant' %></dd>
               <% if (job.absender) { %><dt>Absender</dt><dd><%= job.absender %></dd><% } %>
+              <dt>Datei</dt><dd><%- include('_beleg_name', { job }) %></dd>
               <% if (job.quelle === 'spesen') { %>
                 <% if (spesenabrechnungTitel) { %><dt>Titel</dt><dd><%= spesenabrechnungTitel %></dd><% } %>
                 <dt>Verwendungszweck</dt><dd><%= job.beschreibung %></dd>
@@ -57,6 +61,7 @@
                 <% const hatZahlungshinweise = (paymentReview.hinweise || []).length > 0; %>
                 <div class="border rounded p-2 mb-3<%= hatZahlungshinweise ? ' zahlung-mit-abweichung' : '' %>" id="zahlungsdatenPruefung">
                   <h2 class="h5">Zahlungsdaten</h2>
+                  <% if (locals.zahlungsAufforderung) { %><p class="alert alert-info py-2 mb-2" role="status"><%= zahlungsAufforderung %></p><% } %>
                   <% const daten = paymentReview.daten || {}; %>
                   <% if (paymentReview.art === 'spesen') { %>
                     <p class="mb-1"><strong>IBAN:</strong> <span class="text-break"><%= daten.iban %></span></p>

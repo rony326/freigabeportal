@@ -193,3 +193,35 @@ test('erfasseFehler kürzt den Pfad auf 500 Zeichen', () => {
   assert.equal(db.prepare('SELECT pfad FROM betrieb_fehler').get().pfad.length, 500);
   db.close();
 });
+
+test('Niedrig: die Maschinen-Schnittstelle antwortet bei kaputtem JSON und unbekannter Adresse mit JSON statt einer HTML-Seite', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const db = openDatabase(':memory:');
+  const app = createApp({ db, config: testConfig() });
+
+  const kaputt = await request(app).post('/api/n8n/jobs/1/abholung-bestaetigen').set('X-API-Key', 'n8n-key').set('Content-Type', 'application/json').send('{bad json');
+  assert.equal(kaputt.status, 400);
+  assert.match(kaputt.headers['content-type'], /application\/json/);
+  assert.deepEqual(kaputt.body, { error: 'Ungültiger Anfrage-Inhalt.' });
+
+  for (const pfad of ['/api/n8n/gibtsnicht', '/internal/cron/gibtsnicht']) {
+    const unbekannt = await request(app).get(pfad).set('X-API-Key', 'n8n-key').set('X-Cron-Secret', 'cron-secret');
+    assert.equal(unbekannt.status, 404, pfad);
+    assert.match(unbekannt.headers['content-type'], /application\/json/, pfad);
+    assert.deepEqual(unbekannt.body, { error: 'Nicht gefunden.' });
+  }
+
+  const seite = await request(app).get('/does-not-exist');
+  assert.match(seite.headers['content-type'], /text\/html/, 'Seiten für Menschen bleiben HTML');
+  db.close();
+});
+
+test('Gestaltung: an error page names what happened by status instead of «Es ist ein Fehler aufgetreten»', async () => {
+  const db = openDatabase(':memory:');
+  const app = createApp({ db, config: testConfig() });
+  const res = await request(app).get('/does-not-exist').set('Accept', 'text/html');
+  assert.equal(res.status, 404);
+  assert.match(res.text, /<h1[^>]*>Nicht gefunden<\/h1>/);
+  assert.doesNotMatch(res.text, /Es ist ein Fehler aufgetreten/);
+  db.close();
+});

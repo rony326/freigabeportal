@@ -127,7 +127,7 @@ test('GET /pool shows the quelle and absender that n8n submitted with the job', 
   const res = await request(app).get('/pool').set('x-test-person-id', '50');
   assert.equal(res.status, 200);
   assert.match(res.text, /Lieferant/);
-  assert.match(res.text, /buchhaltung@lieferant\.example/);
+  assert.match(res.text, /buchhaltung@<wbr>lieferant\.example/);
   db.close();
 });
 
@@ -861,7 +861,7 @@ test('GET /pool: keine eigene Absender-Spalte; Absender klein in der Lieferanten
     return res.text.slice(start, res.text.indexOf('</tr>', start));
   };
   assert.doesNotMatch(res.text, /<th>Absender<\/th>/);
-  assert.match(zeile(ohne), /<td><small class="text-body-secondary text-break" title="Absender">rechnung@unbekannt\.example<\/small><\/td>/);
+  assert.match(zeile(ohne), /<td><small class="text-body-secondary absender-angabe" title="Absender">rechnung@<wbr>unbekannt\.example<\/small><\/td>/);
   assert.match(zeile(mit), /<td>Regel AG<\/td>/);
   assert.doesNotMatch(zeile(mit), /rechnung@regel\.example/);
   db.close();
@@ -884,7 +884,21 @@ test('GET /pool Kacheln: keine Absender-Zeile; Absender klein statt Lieferant nu
   assert.doesNotMatch(kachel(mit), /<dt>Absender<\/dt>/);
   assert.doesNotMatch(kachel(mit), /rechnung@regel\.example/);
   assert.match(kachel(mit), /<div class="fw-semibold text-break">Regel AG/);
-  assert.match(kachel(ohne), /<small class="text-body-secondary text-break" title="Absender">rechnung@unbekannt\.example<\/small>/);
+  assert.match(kachel(ohne), /<small class="text-body-secondary absender-angabe" title="Absender">rechnung@<wbr>unbekannt\.example<\/small>/);
   assert.doesNotMatch(kachel(ohne), /<dt>Absender<\/dt>/);
+  db.close();
+});
+
+test('Gestaltung: pool rows use quiet buttons, a labelled person select and explain the Pool', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedBuchhaltungPerson(db);
+  setBerechtigungenForPerson(db, '50', ['pool_zuweisen']);
+  const id = createJob(db, { eingangAm: '2026-11-19T08:00:00.000Z', quelle: 'lieferant', absender: 'rechnung@unbekannt.example', dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  const res = await request(buildTestApp(db)).get('/pool?ansicht=tabelle').set('x-test-person-id', '50');
+  assert.match(res.text, new RegExp(`class="beanspruchen-btn btn btn-outline-primary btn-sm" data-job-id="${id}"`));
+  assert.doesNotMatch(res.text, /beanspruchen-btn btn btn-primary/);
+  assert.match(res.text, /Belege, die noch niemandem zugeteilt sind\. Mit «Beanspruchen» übernimmst du einen Beleg/);
+  assert.match(/<select[^>]*name="personId"[^>]*>/.exec(res.text)[0], new RegExp(`aria-label="Beleg #${id} an Person senden"`));
   db.close();
 });

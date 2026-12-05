@@ -230,3 +230,45 @@ test('Auswertung: Schwelle speichern (gültig) und ablehnen (ausserhalb 1–365)
   }
   db.close();
 });
+
+test('M7: ein Formular ohne Haken schaltet nicht mehrere Module auf einmal ab, sondern fragt zuerst nach', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedAdmin(db);
+  for (const schluessel of ['modul_spesen_aktiv', 'modul_kreditkarten_aktiv', 'modul_rapporte_aktiv', 'kontierung_strikte_freigeber1_pruefung']) setConfigValue(db, schluessel, '1');
+  const app = buildTestApp(db);
+
+  const res = await request(app).post('/admin/module').set('x-test-person-id', '99').type('form').send({ auswertungOffenSchwelleTage: '14' });
+  assert.equal(res.status, 200);
+  assert.match(res.text, /Wirklich mehrere Schalter auf einmal ausschalten\?/);
+  assert.match(res.text, /Spesen/);
+  assert.match(res.text, /Kreditkarten/);
+  assert.match(res.text, /Rapporte/);
+  assert.match(res.text, /name="bestaetigt" value="ja"/);
+  assert.equal(getConfigValue(db, 'modul_spesen_aktiv'), '1', 'noch nichts gespeichert');
+  assert.equal(getConfigValue(db, 'modul_rapporte_aktiv'), '1');
+
+  const ja = await request(app).post('/admin/module').set('x-test-person-id', '99').type('form').send({ auswertungOffenSchwelleTage: '14', bestaetigt: 'ja' });
+  assert.equal(ja.status, 302);
+  assert.equal(getConfigValue(db, 'modul_spesen_aktiv'), '0');
+  assert.equal(getConfigValue(db, 'modul_rapporte_aktiv'), '0');
+  db.close();
+});
+
+test('M7: ein einzelnes Modul ausschalten geht ohne Rückfrage, die Rückfrage trägt die übrigen Haken weiter', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedAdmin(db);
+  for (const schluessel of ['modul_spesen_aktiv', 'modul_kreditkarten_aktiv', 'modul_rapporte_aktiv']) setConfigValue(db, schluessel, '1');
+  const app = buildTestApp(db);
+
+  const eins = await request(app).post('/admin/module').set('x-test-person-id', '99').type('form').send({ spesenAktiv: '1', kreditkartenAktiv: '1' });
+  assert.equal(eins.status, 302);
+  assert.equal(getConfigValue(db, 'modul_rapporte_aktiv'), '0');
+
+  const zwei = await request(app).post('/admin/module').set('x-test-person-id', '99').type('form').send({ auditLogLokaleZeit: '1' });
+  assert.equal(zwei.status, 200);
+  assert.match(zwei.text, /name="auditLogLokaleZeit" value="1"/);
+  assert.equal(getConfigValue(db, 'modul_spesen_aktiv'), '1');
+  db.close();
+});

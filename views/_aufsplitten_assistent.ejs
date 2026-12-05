@@ -13,7 +13,7 @@
       <%# Wird von public/js/kontierung-pflicht.js gefüllt, wenn vor dem Absenden Pflichtfelder fehlen oder KI-Haken offen sind. %>
       <div class="alert alert-warning ki-banner py-2" role="alert" tabindex="-1" data-pflicht-banner="aufsplitten-form" hidden></div>
       <% if (split.errors.length > 0) { %>
-        <div class="alert alert-danger" role="alert">
+        <div class="alert alert-danger" role="alert" data-fehler-fokus>
           <ul class="mb-0"><% split.errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
         </div>
       <% } %>
@@ -79,25 +79,23 @@
             <input type="text" inputmode="decimal" class="form-control" id="versandkosten" name="versandkosten" value="<%= split.versandkosten %>" placeholder="z.B. 9.50" aria-describedby="split-versandkosten-hinweis">
             <div class="form-text" id="split-versandkosten-hinweis">Wird gleichmässig auf alle Teile verteilt.</div>
           </div>
-          <% if (ki.rechnungsnummer || ki.zahlungsziel) { %>
-            <%# Gehen an alle Teile: nur bei KI-Werten hier zur Bestätigung, sonst übernehmen die Teile den Stand des Belegs. %>
-            <div class="mb-3">
-              <label class="form-label" for="split-rechnungsnummer">Rechnungsnummer</label>
-              <div class="input-group">
-                <input type="text" class="form-control<%= kiKlasse('rechnungsnummer') %>" id="split-rechnungsnummer" name="rechnungsnummer" value="<%= angaben.rechnungsnummer %>" maxlength="<%= maxLen.rechnungsnummer %>"<%- kiAttr('rechnungsnummer') %>>
-                <% if (ki.rechnungsnummer) { %><%- include('_ki_bestaetigen', { praefix: 'split-', feld: 'rechnungsnummer', bestaetigt: Boolean(haken.rechnungsnummer) }) %><% } %>
-              </div>
-              <% if (ki.rechnungsnummer) { %><div class="form-text ki-hinweis" id="split-rechnungsnummer-ki-hinweis" data-ki-hinweis="rechnungsnummer"<%= haken.rechnungsnummer ? ' hidden' : '' %>>Automatisch erkannt – bitte prüfen und mit dem Haken bestätigen oder korrigieren.</div><% } %>
+          <%# Gehen an alle Teile und sind Pflicht wie in der Kontierung (Zahlungsziel nur bei Rechnungen); KI-Werte zusätzlich mit Haken bestätigen. %>
+          <div class="mb-3">
+            <label class="form-label" for="split-rechnungsnummer">Rechnungsnummer</label>
+            <div class="input-group">
+              <input type="text" class="form-control<%= kiKlasse('rechnungsnummer') %>" id="split-rechnungsnummer" name="rechnungsnummer" value="<%= angaben.rechnungsnummer %>" maxlength="<%= maxLen.rechnungsnummer %>"<%- kiAttr('rechnungsnummer') %>>
+              <% if (ki.rechnungsnummer) { %><%- include('_ki_bestaetigen', { praefix: 'split-', feld: 'rechnungsnummer', bestaetigt: Boolean(haken.rechnungsnummer) }) %><% } %>
             </div>
-            <div class="mb-3">
-              <label class="form-label" for="split-zahlungsziel">Zahlungsziel</label>
-              <div class="input-group">
-                <input type="date" class="form-control<%= kiKlasse('zahlungsziel') %>" id="split-zahlungsziel" name="zahlungsziel" value="<%= angaben.zahlungsziel %>"<%- kiAttr('zahlungsziel') %>>
-                <% if (ki.zahlungsziel) { %><%- include('_ki_bestaetigen', { praefix: 'split-', feld: 'zahlungsziel', bestaetigt: Boolean(haken.zahlungsziel) }) %><% } %>
-              </div>
-              <% if (ki.zahlungsziel) { %><div class="form-text ki-hinweis" id="split-zahlungsziel-ki-hinweis" data-ki-hinweis="zahlungsziel"<%= haken.zahlungsziel ? ' hidden' : '' %>>Automatisch erkannt – bitte prüfen und mit dem Haken bestätigen oder korrigieren.</div><% } %>
+            <% if (ki.rechnungsnummer) { %><div class="form-text ki-hinweis" id="split-rechnungsnummer-ki-hinweis" data-ki-hinweis="rechnungsnummer"<%= haken.rechnungsnummer ? ' hidden' : '' %>>Automatisch erkannt – bitte prüfen und mit dem Haken bestätigen oder korrigieren.</div><% } %>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="split-zahlungsziel">Zahlungsziel</label>
+            <div class="input-group">
+              <input type="date" class="form-control<%= kiKlasse('zahlungsziel') %>" id="split-zahlungsziel" name="zahlungsziel" value="<%= angaben.zahlungsziel %>"<%- kiAttr('zahlungsziel') %>>
+              <% if (ki.zahlungsziel) { %><%- include('_ki_bestaetigen', { praefix: 'split-', feld: 'zahlungsziel', bestaetigt: Boolean(haken.zahlungsziel) }) %><% } %>
             </div>
-          <% } %>
+            <% if (ki.zahlungsziel) { %><div class="form-text ki-hinweis" id="split-zahlungsziel-ki-hinweis" data-ki-hinweis="zahlungsziel"<%= haken.zahlungsziel ? ' hidden' : '' %>>Automatisch erkannt – bitte prüfen und mit dem Haken bestätigen oder korrigieren.</div><% } %>
+          </div>
           <% if (split.ibanKasten) { %>
             <%# Gleicher Kasten wie auf der Kontierung, aber nur einmal: der Lieferant gilt für alle Teile. Die hinterlegte IBAN wird nie angezeigt. Sichtbarkeit: kontierung-iban.js. %>
             <div class="alert alert-warning<%= split.ibanKastenSichtbar ? '' : ' d-none' %>" id="split-iban-manuell-kasten" data-iban-kasten>

@@ -26,6 +26,33 @@ export function createGruppenrechteRouter({ db, config, csrfProtection = (req, r
   // POST /admin/gruppenrechte – speichert die Rechte aller Gruppen (nur vergebbare Rechte; Superadmin behält das feste Recht).
   router.post('/', csrfProtection, (req, res, next) => {
     const vorher = listAlleGruppenBerechtigungen(db);
+    // Rückfrage vor einer ungewöhnlich grossen Änderung: Eine Gruppe verliert alle ihre Rechte, oder die
+    // Superadmin-Gruppe verliert überhaupt eines (dann sind die betroffenen Adminseiten für alle Admins gesperrt).
+    // Auslöser war ein versehentlich ohne Haken gesendetes Formular, das allen Gruppen alles entzog.
+    if (req.body.bestaetigt !== 'ja') {
+      const gewuenscht = Object.fromEntries(GRUPPEN.map((gruppe) => [gruppe, [].concat(req.body[`recht_${gruppe}`] || []).map(String).filter((recht) => GRANTABLE_BERECHTIGUNGEN.includes(recht))]));
+      const punkte = [];
+      for (const gruppe of GRUPPEN) {
+        const verlust = vorher[gruppe].filter((recht) => GRANTABLE_BERECHTIGUNGEN.includes(recht) && !gewuenscht[gruppe].includes(recht));
+        if (verlust.length === 0) continue;
+        if (gruppe === 'superadmin') {
+          punkte.push(`${GRUPPEN_LABEL[gruppe]} verliert: ${verlust.map((recht) => BERECHTIGUNG_LABELS[recht]).join(', ')}. Diese Bereiche sind danach für alle Admins gesperrt, bis das Recht hier wieder vergeben wird.`);
+        } else if (gewuenscht[gruppe].length === 0) {
+          punkte.push(`${GRUPPEN_LABEL[gruppe]} verliert alle Rechte (${verlust.length}).`);
+        }
+      }
+      if (punkte.length > 0) {
+        return res.render('admin/rueckfrage', {
+          titel: 'Gruppenrechte',
+          frage: 'Wirklich so viele Rechte entziehen?',
+          punkte,
+          hinweis: 'Noch ist nichts gespeichert. Die Gruppenrechte selbst bleiben dem Superadmin immer erhalten, die Änderung lässt sich also hier rückgängig machen.',
+          aktion: '/admin/gruppenrechte',
+          felder: GRUPPEN.flatMap((gruppe) => gewuenscht[gruppe].map((recht) => [`recht_${gruppe}`, recht])),
+          knopf: 'Ja, Rechte entziehen',
+        });
+      }
+    }
     // Rechte und Audit in einer Transaktion: scheitert das Audit, wird auch die Änderung zurückgenommen.
     db.exec('BEGIN IMMEDIATE');
     try {

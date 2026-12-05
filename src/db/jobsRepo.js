@@ -20,6 +20,7 @@ import { getKontoById } from './kontenRepo.js';
 import { getPersonById } from './personenRepo.js';
 import { listZuweisungsregeln } from './zuweisungsregelnRepo.js';
 import { getKreditorById, istKreditorVollstaendig } from './kreditorenRepo.js';
+import { KONFLIKT_ZEILE_SQL } from './freigabenRepo.js';
 import { ausschlussGrundFuerEskalationsziel, grundMitAusschluss } from '../services/eskalationsZiel.js';
 
 // Wiederverwendet von listZugewiesenJobsForPerson/listFreigabe2JobsForPerson/listAbgelehntJobsForPerson weiter unten:
@@ -412,7 +413,7 @@ export function abschliessenFreigabe1(db, jobId) {
   db.prepare(
     "UPDATE jobs SET status = 'freigabe2', freigabe1_eskaliert_von = NULL, freigabe1_eskalationsgrund = NULL, freigabe2_seit = ?, freigabe2_reminder_gesendet_at = NULL, freigabe2_eskalation_gesendet_at = NULL WHERE id = ?"
   ).run(new Date().toISOString(), jobId);
-  // Ein Freigabe-2-Konflikt gehört ebenfalls zur Rechnung. Erreicht der Vorgang Freigabe 2 erneut
+  // Ein erklärter Konflikt (egal ob bei Freigabe 1 oder 2) gehört ebenfalls zur Rechnung. Erreicht der Vorgang Freigabe 2
   // (Admin-Umhängen, Ablehnung, Überarbeitung) und wäre die effektive Freigabe-2-Person jemand,
   // der dafür schon einen Konflikt erklärt hat, geht er an die Admin-Gruppe -- wie beim zweiten
   // Konflikt in freigabe2.js. Die Aufrufer lesen den Job danach neu und benachrichtigen
@@ -422,7 +423,7 @@ export function abschliessenFreigabe1(db, jobId) {
      WHERE id = ? AND status = 'freigabe2' AND freigabe2_eskaliert_an_admin = 0
        AND EXISTS (
          SELECT 1 FROM konten, freigaben f
-         WHERE konten.id = jobs.konto_id AND f.job_id = jobs.id AND f.rolle = 'freigabe2_eskalation'
+         WHERE konten.id = jobs.konto_id AND ${KONFLIKT_ZEILE_SQL}
            AND f.person_id = ${EFFEKTIVER_FREIGEBER2_SQL}
        )`
   ).run(jobId);
@@ -654,6 +655,18 @@ export function loeschenJob(db, jobId) {
   return job;
 }
 
+// Prüfbericht 2026-12-05, M1: Sind alle Teile einer aufgesplitteten Rechnung gelöscht, bliebe die Ursprungsrechnung für
+// immer 'aufgesplittet' und in keiner Liste sichtbar. Dann gilt die ganze Rechnung als gelöscht (weich, wie loeschenJob).
+// Nur solange noch nichts exportiert wurde. @returns {object|null} die Ursprungsrechnung vor dem Löschen oder null
+export function loescheLeereSplitGruppe(db, parentJobId) {
+  const parent = getJobById(db, parentJobId);
+  if (!parent || parent.status !== 'aufgesplittet' || parent.gruppe_pdf_pfad) return null;
+  const uebrig = db.prepare("SELECT COUNT(*) AS anzahl FROM jobs WHERE aufgesplittet_von = ? AND status != 'geloescht'").get(parentJobId).anzahl;
+  if (uebrig > 0) return null;
+  const result = db.prepare("UPDATE jobs SET status = 'geloescht' WHERE id = ? AND status = 'aufgesplittet' AND gruppe_pdf_pfad IS NULL").run(parentJobId);
+  return result.changes > 0 ? parent : null;
+}
+
 // Pool-Vorgänge, die seit mehr als `stunden` Stunden unbeansprucht sind und noch keine Erinnerung bekamen.
 export function listPoolJobsForReminder(db, stunden) {
   const schwelle = new Date(Date.now() - stunden * 60 * 60 * 1000).toISOString();
@@ -764,10 +777,11 @@ export function listFreigabe2JobsForPerson(db, personId) {
          AND jobs.freigabe2_eskaliert_an_admin = 0
          AND (${EFFEKTIVER_FREIGEBER2_SQL} = ? OR ${EFFEKTIVER_FREIGEBER2_SQL} IN (${VERTRETUNG_ZIEL_SUBQUERY}))
          AND NOT (jobs.quelle = 'spesen' AND jobs.eingereicht_von = ?)
-         AND NOT EXISTS (SELECT 1 FROM freigaben f WHERE f.job_id = jobs.id AND f.rolle = 'freigabe2_eskalation' AND f.person_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM freigaben f WHERE ${KONFLIKT_ZEILE_SQL} AND f.person_id = ?)
+         AND ? IS NOT (SELECT f1.person_id FROM freigaben f1 WHERE f1.job_id = jobs.id AND f1.rolle = 'freigeber1' ORDER BY f1.id DESC LIMIT 1)
        ORDER BY jobs.eingang_am`
     )
-    .all(personId, personId, personId, personId);
+    .all(personId, personId, personId, personId, personId);
 }
 
 // listAbgeschlossenJobsForPerson speist die eigene Seite "Meine abgeschlossenen Rechnungen" (/meine-abgeschlossenen) —

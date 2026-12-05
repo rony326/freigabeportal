@@ -16,7 +16,7 @@
       <div class="alert alert-secondary">Dieser Kreditor ist deaktiviert. Reaktiviere ihn in der Liste, um IBANs oder Zuweisungsregeln hinzuzufügen.</div>
     <% } %>
     <% if (istNeu && errors.length > 0) { %>
-      <div class="alert alert-danger">
+      <div class="alert alert-danger" role="alert" data-fehler-fokus>
         <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
       </div>
     <% } %>
@@ -49,7 +49,7 @@
       <div class="card-body">
         <h2 class="h5 card-title">Lieferant &amp; Bezahlung</h2>
         <% if (errors.length > 0) { %>
-          <div class="alert alert-danger">
+          <div class="alert alert-danger" role="alert" data-fehler-fokus>
             <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
           </div>
         <% } %>

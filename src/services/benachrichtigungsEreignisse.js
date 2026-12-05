@@ -13,6 +13,7 @@ const LINK = v('link', 'Link', 'https://portal.example/pool');
 const PORTAL = v('portalName', 'Portalname', 'Freigabeportal');
 const STUNDEN = v('stunden', 'Stunden', '24');
 const KREDITOR = v('kreditorName', 'Lieferant', 'Muster AG');
+const BELEGART = v('belegArt', 'Belegart (Rechnung oder Spesen-Position)', 'Rechnung');
 
 // Ergänzt eine Ereignis-Definition um die Standardwerte.
 function ereignis(def) {
@@ -65,10 +66,10 @@ export const EREIGNISSE = [
     id: 'zuweisung',
     bereich: 'Rechnungen',
     titel: 'Neue Rechnung zugewiesen',
-    beschreibung: 'Eine Rechnung wird einer Person zur Kontierung, Freigabe 1 oder Freigabe 2 zugewiesen.',
+    beschreibung: 'Eine Rechnung oder Spesen-Position wird einer Person zur Kontierung, Freigabe 1 oder Freigabe 2 zugewiesen.',
     vorlagenTyp: 'zuweisung',
     automatisch: 'Die zuständige Person.',
-    variablen: [NAME, v('grund', 'Grund', 'Die Rechnung wartet auf deine Freigabe.'), DATEI, LINK, PORTAL],
+    variablen: [NAME, BELEGART, v('grund', 'Grund', 'Die Rechnung wartet auf deine Freigabe.'), DATEI, LINK, PORTAL],
   }),
   ereignis({
     id: 'reminder',
@@ -98,10 +99,10 @@ export const EREIGNISSE = [
     id: 'ablehnung',
     bereich: 'Rechnungen',
     titel: 'Abgelehnt',
-    beschreibung: 'Eine Rechnung wird abgelehnt und geht zur Überarbeitung zurück.',
+    beschreibung: 'Eine Rechnung oder Spesen-Position wird abgelehnt und geht zur Überarbeitung zurück.',
     vorlagenTyp: 'ablehnung',
     automatisch: 'Die zuständige Person der Rechnung (bzw. ihre Vertretung); die Portal-Admin-Gruppe, wenn Freigabe 1 an die Administration eskaliert war; bei Spesen die einreichende Person.',
-    variablen: [NAME, v('grund', 'Grund', 'Deine Rechnung wurde abgelehnt:'), DATEI, v('begruendung', 'Begründung', 'Betrag stimmt nicht'), LINK, PORTAL],
+    variablen: [NAME, BELEGART, v('grund', 'Grund', 'Deine Rechnung wurde abgelehnt:'), DATEI, v('begruendung', 'Begründung', 'Betrag stimmt nicht'), LINK, PORTAL],
   }),
   ereignis({
     id: 'admin-umzuweisung',

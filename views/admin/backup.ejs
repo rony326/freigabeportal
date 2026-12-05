@@ -6,7 +6,7 @@
       Alte ZIP-Backups enthalten Rechnungsdaten und Geheimnisse im Klartext. Neue FPBAK-Backups sind verschlüsselt; Schlüssel getrennt aufbewahren.
     </div>
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger">
+      <div class="alert alert-danger" role="alert" data-fehler-fokus>
         <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
       </div>
     <% } %>

@@ -12,6 +12,13 @@
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Schliessen"></button>
       </div>
     <% } %>
+    <% if (locals.deaktiviert) { %>
+      <div class="alert alert-info" role="status">
+        Konto <%= deaktiviert.kontonummer %> ist deaktiviert. Neue Belege lassen sich nicht mehr darauf kontieren.
+        <% if (deaktiviert.inFreigabe2 > 0) { %><%= deaktiviert.inFreigabe2 %> <%= deaktiviert.inFreigabe2 === 1 ? 'Beleg in Freigabe 2 läuft' : 'Belege in Freigabe 2 laufen' %> normal zu Ende.<% } %>
+        <% if (deaktiviert.vorKontierung > 0) { %><%= deaktiviert.vorKontierung %> <%= deaktiviert.vorKontierung === 1 ? 'Beleg wartet' : 'Belege warten' %> noch auf die Kontierung und <%= deaktiviert.vorKontierung === 1 ? 'braucht' : 'brauchen' %> ein anderes Konto.<% } %>
+      </div>
+    <% } %>
     <% if (angelegt !== null) { %>
       <div class="alert alert-success" role="status"><%= angelegt %> <%= angelegt === 1 ? 'Konto' : 'Konten' %> angelegt<% if (uebersprungen > 0) { %>, <%= uebersprungen %> <%= uebersprungen === 1 ? 'Zeile' : 'Zeilen' %> übersprungen<% } %>.</div>
     <% } %>

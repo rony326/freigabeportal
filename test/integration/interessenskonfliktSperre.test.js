@@ -13,7 +13,7 @@ import {
   listFreigabe2JobsForPerson,
 } from '../../src/db/jobsRepo.js';
 import { ermittleZustaendigkeit, standToken } from '../../src/services/vorgangZustaendigkeit.js';
-import { umhaengeVorgang } from '../../src/services/vorgangUmhaengen.js';
+import { umhaengeVorgang, listUmhaengenZiele } from '../../src/services/vorgangUmhaengen.js';
 import { loadCurrentPerson, requireLogin } from '../../src/middleware/roles.js';
 import { loadNavFlags } from '../../src/middleware/nav.js';
 import { createFreigabe2Router } from '../../src/routes/freigabe2.js';
@@ -310,6 +310,7 @@ test('Sackgasse Aufsplitten: Konflikt auf einem Teil, dessen Stellvertreter 1 fr
 
   const res = await request(appMitDir).post(`/kontierung/${jobId}/aufsplitten`).set('x-test-person-id', '1').type('form').send({
     kreditorId: String(kreditorOhneIbanPflicht(db, { name: 'Eigene Firma AG' })),
+    rechnungsnummer: 'RE-100', zahlungsziel: '2026-09-30',
     gesamtbetrag: '100.00', teilKontoId: [String(kontoId), String(kontoId)], teilBetrag: ['60.00', '40.00'],
     teilInteressenskonflikt: ['true', 'false'], begruendung: 'Eigene Firma',
   });
@@ -392,5 +393,112 @@ test('Sackgasse Spesen: Einreicher ist Freigeber 2, Stellvertreter 2 hat Freigab
   assert.equal(job.status, 'freigabe2');
   assert.equal(job.freigabe2_eskaliert_an_admin, 1, 'Stellvertreter 2 (5) hat Freigabe 1 erteilt und darf nicht Freigabe 2 machen');
   assert.ok(mailer.sent.map((m) => m.to).includes('admin@example.org'));
+  db.close();
+});
+
+// --- Prüfbericht 2026-12-05, H1: Ein erklärter Konflikt gilt für alle Stufen des Belegs ---
+
+// Konto 3000: Freigeber 1 = 1, Stellvertreter 1 = 2, Freigeber 2 = 3, Stellvertreter 2 = 4.
+// Person 1 hat bei Freigabe 1 einen Konflikt erklärt, Person 2 hat Freigabe 1 erteilt.
+function jobInFreigabe2MitStufe1Konflikt(db, kontoId) {
+  const jobId = neuerJob(db, { status: 'freigabe2', kontoId, zugewiesenAn: '2' });
+  freigabe(db, jobId, '1', 'freigabe1_eskalation');
+  freigabe(db, jobId, '2', 'freigeber1');
+  return jobId;
+}
+
+test('H1: Freigabe-1-Konfliktmelder bekommt als Ferienvertretung von Freigeber 2 bei Freigabe 2 ein 403', async () => {
+  const db = openDatabase(':memory:');
+  const kontoId = seed(db);
+  const app = buildApp(db, stubMailer());
+  const jobId = jobInFreigabe2MitStufe1Konflikt(db, kontoId);
+  setFerienmodus(db, '3', { von: HEUTE, bis: HEUTE, stellvertreterId: '1' });
+
+  const get = await request(app).get(`/freigabe2/${jobId}`).set('x-test-person-id', '1');
+  assert.equal(get.status, 403);
+  assert.match(get.text, /Interessenskonflikt erklärt und kannst Freigabe 2 nicht erteilen/);
+  const post = await request(app).post(`/freigabe2/${jobId}`).set('x-test-person-id', '1').type('form').send({ interessenskonflikt: 'nein', begruendung: '' });
+  assert.equal(post.status, 403);
+  assert.equal(getJobById(db, jobId).status, 'freigabe2', 'der Vorgang bleibt in Freigabe 2');
+  assert.equal((await request(app).get(`/freigabe2/${jobId}`).set('x-test-person-id', '3')).status, 200, 'Freigeber 2 selbst bleibt zuständig');
+  db.close();
+});
+
+test('H1: Meine Freigaben listet den Vorgang nicht bei einer Ferienvertretung, die bei Freigabe 1 einen Konflikt erklärt hat', () => {
+  const db = openDatabase(':memory:');
+  const kontoId = seed(db);
+  jobInFreigabe2MitStufe1Konflikt(db, kontoId);
+  setFerienmodus(db, '3', { von: HEUTE, bis: HEUTE, stellvertreterId: '1' });
+  assert.equal(listFreigabe2JobsForPerson(db, '1').length, 0);
+  assert.equal(listFreigabe2JobsForPerson(db, '3').length, 1);
+  db.close();
+});
+
+test('H1: Umhängen in Freigabe 2 bietet Freigabe-1-Konfliktmelder nicht als Ziel an und lehnt sie ab', async () => {
+  const db = openDatabase(':memory:');
+  const kontoId = seed(db);
+  const mailer = stubMailer();
+  const jobId = jobInFreigabe2MitStufe1Konflikt(db, kontoId);
+  const job = getJobById(db, jobId);
+  const ziele = listUmhaengenZiele(db, job).map((p) => p.churchtools_person_id);
+  assert.ok(!ziele.includes('1'), 'Konfliktmelder der Stufe 1 ist kein Umhänge-Ziel für Freigabe 2');
+  assert.ok(ziele.includes('5'), 'unbeteiligte Personen bleiben wählbar');
+  const ergebnis = await umhaengeVorgang(db, CONFIG, mailer, {
+    jobId, zielId: '1', bemerkung: 'bitte übernehmen', standErwartet: standToken(job, ermittleZustaendigkeit(db, job)),
+    admin: { churchtools_person_id: '9', vorname: 'Ad', nachname: 'Min' }, ip: 'x',
+  });
+  assert.notEqual(ergebnis.ok, true);
+  assert.equal(getJobById(db, jobId).freigabe2_umgeleitet_an, null);
+  db.close();
+});
+
+test('H1: Hat Freigeber 2 bei Freigabe 1 einen Konflikt erklärt, geht Freigabe 2 an die Admin-Gruppe statt an ihn', async () => {
+  const db = openDatabase(':memory:');
+  const kontoId = seed(db);
+  const mailer = stubMailer();
+  const app = buildApp(db, mailer);
+  const kreditorId = await kreditor(db);
+  // Person 3 (Freigeber 2) hat als Ferienvertretung von Person 1 bei Freigabe 1 einen Konflikt erklärt, Person 2 kontiert.
+  const jobId = neuerJob(db, { status: 'zugewiesen', kontoId, zugewiesenAn: '2' });
+  freigabe(db, jobId, '3', 'freigabe1_eskalation');
+
+  const res = await request(app).post(`/kontierung/${jobId}`).set('x-test-person-id', '2').type('form').send(kontierungsForm(kontoId, kreditorId));
+  assert.equal(res.status, 302);
+  const job = getJobById(db, jobId);
+  assert.equal(job.status, 'freigabe2');
+  assert.equal(job.freigabe2_eskaliert_an_admin, 1);
+  assert.ok(!mailer.sent.map((m) => m.to).includes('p3@example.org'), 'keine Freigabe-2-Mail an den Konfliktmelder');
+  assert.equal((await request(app).get(`/freigabe2/${jobId}`).set('x-test-person-id', '3')).status, 403);
+  db.close();
+});
+
+test('H1: Freigabe-2-Konfliktmelder kann denselben Beleg nicht als Ferienvertretung von Freigeber 1 kontieren', async () => {
+  const db = openDatabase(':memory:');
+  const kontoId = seed(db);
+  const app = buildApp(db, stubMailer());
+  // Frühere Runde: Person 3 hat bei Freigabe 2 einen Konflikt erklärt, der Beleg kam zur Überarbeitung zurück zu Person 1.
+  const jobId = neuerJob(db, { status: 'zugewiesen', kontoId, zugewiesenAn: '1' });
+  freigabe(db, jobId, '3', 'freigabe2_eskalation');
+  setFerienmodus(db, '1', { von: HEUTE, bis: HEUTE, stellvertreterId: '3' });
+
+  const res = await request(app).get(`/kontierung/${jobId}`).set('x-test-person-id', '3');
+  assert.equal(res.status, 403);
+  assert.match(res.text, /Interessenskonflikt erklärt/);
+  assert.equal((await request(app).get(`/kontierung/${jobId}`).set('x-test-person-id', '1')).status, 200);
+  db.close();
+});
+
+test('H1: Ein Konflikt auf der Ursprungsrechnung sperrt die Person auch bei Freigabe 2 der Teilbelege', async () => {
+  const db = openDatabase(':memory:');
+  const kontoId = seed(db);
+  const app = buildApp(db, stubMailer());
+  const ursprung = neuerJob(db, { status: 'aufgesplittet', kontoId: null, zugewiesenAn: '2' });
+  freigabe(db, ursprung, '1', 'freigabe1_eskalation');
+  const teil = neuerJob(db, { status: 'freigabe2', kontoId, zugewiesenAn: '2', extra: { aufgesplittet_von: ursprung } });
+  freigabe(db, teil, '2', 'freigeber1');
+  setFerienmodus(db, '3', { von: HEUTE, bis: HEUTE, stellvertreterId: '1' });
+
+  assert.equal((await request(app).get(`/freigabe2/${teil}`).set('x-test-person-id', '1')).status, 403);
+  assert.equal(listFreigabe2JobsForPerson(db, '1').length, 0);
   db.close();
 });

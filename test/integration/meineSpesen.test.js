@@ -119,3 +119,25 @@ test('P2: Router ohne config (Test-Harness) verkraftet Kommentare — Liste ohne
   assert.doesNotMatch(res.text, /kommentar-marke/);
   db.close();
 });
+
+test('Niedrig: a rejected Spesen position offers «Neu einreichen» with its values, other positions do not', async () => {
+  const db = openDatabase(':memory:');
+  seedEinreicher(db);
+  seedKontoPersonen(db);
+  const kontoId = createKonto(db, { kontonummer: '1000', bezeichnung: 'Reisespesen', freigeber1Id: '51', stellvertreter1Id: '52', freigeber2Id: '53', stellvertreter2Id: '51' });
+  const spesenabrechnungId = createSpesenabrechnung(db, { eingereichtVon: '60', eingereichtAm: '2026-08-31T08:00:00.000Z', titel: null });
+  const position = (beschreibung) => createSpesenPosition(db, {
+    eingangAm: '2026-08-31T08:00:00.000Z', eingereichtVon: '60', kontoId, betrag: '10.00', auslageDatum: '2026-08-20',
+    beschreibung, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf', thumbnailPfad: null, spesenabrechnungId,
+    zugewiesenAn: '51', freigabe1EskaliertVon: null, freigabe1Eskalationsgrund: null,
+  });
+  const abgelehntId = position('Taxi');
+  const offenId = position('Bahn');
+  ablehnenJob(db, abgelehntId, { abgelehntVon: '51', grund: 'Kein Beleg' });
+  for (const ansicht of ['tabelle', 'kacheln']) {
+    const res = await request(buildTestApp(db)).get(`/meine-spesen?ansicht=${ansicht}`).set('x-test-person-id', '60');
+    assert.match(res.text, new RegExp(`href="/spesen/neu\\?vorlage=${abgelehntId}"[^>]*>Neu einreichen<`), ansicht);
+    assert.doesNotMatch(res.text, new RegExp(`vorlage=${offenId}"`), ansicht);
+  }
+  db.close();
+});

@@ -1367,13 +1367,20 @@ const ALTE_DIGEST_VORLAGE = {
     'Hallo %empfaengerName%,\n\n%zusammenfassung% Zusammenfassung (Einstellung ändern: %einstellungenLink%)\n\nFolgende Ereignisse warten auf dich:\n\n%eintraege%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%'],
 };
 
+// Betreffe «Neue Rechnung …» / «Rechnung abgelehnt» gingen auch für Spesen-Positionen raus. Wer den alten Standard noch
+// unverändert gespeichert hat, bekommt den neuen mit %belegArt%; angepasste Betreffe bleiben, wie sie sind.
+const ALTE_BELEGART_BETREFFE = {
+  mail_vorlage_zuweisung_betreff: ['Freigabeportal: Neue Rechnung zur Bearbeitung'],
+  mail_vorlage_ablehnung_betreff: ['Freigabeportal: Rechnung abgelehnt'],
+};
+
 function migrateBenachrichtigungEinstellung(db) {
   const wert = (key) => db.prepare('SELECT value FROM admin_config WHERE key = ?').get(key)?.value ?? null;
   if (wert('mail_standard_benachrichtigung') === null) {
     const standard = wert('mail_batching_aktiv') === '1' ? 'taeglich' : 'sofort';
     db.prepare('INSERT INTO admin_config (key, value) VALUES (?, ?)').run('mail_standard_benachrichtigung', standard);
   }
-  for (const [key, alt] of Object.entries(ALTE_DIGEST_VORLAGE)) {
+  for (const [key, alt] of Object.entries({ ...ALTE_DIGEST_VORLAGE, ...ALTE_BELEGART_BETREFFE })) {
     const aktuell = wert(key);
     // Browser senden Textareas mit CRLF: Zeilenenden und Rand-Leerraum vor dem Vergleich vereinheitlichen.
     if (aktuell !== null && alt.includes(aktuell.replace(/\r\n?/g, '\n').trim())) {

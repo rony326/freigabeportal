@@ -655,7 +655,7 @@ test('GET /kontierung/:id is reachable through the real app for the assigned per
   assert.equal(res.status, 200);
   // The Zurück button must show on /kontierung even for a person with no Buchhaltung/Portal-Admin
   // group membership (no Menü dropdown for them at all) — it's gated on the current path, not on role.
-  assert.match(res.text, /<a href="\/pool" class="btn btn-primary btn-sm">← Zurück<\/a>/);
+  assert.match(res.text, /<a href="\/pool" class="btn btn-outline-secondary btn-sm">← Zurück<\/a>/);
   db.close();
 });
 
@@ -698,7 +698,7 @@ test('on /kontierung, the Zurück button renders first in the action row, after 
   assert.ok(seitenleisteIndex < zurueckIndex, 'the sidebar should render before (to the left of) the Zurück button');
   const aktionen = res.text.match(/<div class="portal-aktionen[^"]*">([\s\S]*?)<\/div>/);
   assert.ok(aktionen, 'expected the .portal-aktionen row');
-  assert.match(aktionen[1].trim(), /^<a href="\/pool" class="btn btn-primary btn-sm">← Zurück<\/a>/, 'Zurück should be the first action, btn-sm');
+  assert.match(aktionen[1].trim(), /^<a href="\/pool" class="btn btn-outline-secondary btn-sm">← Zurück<\/a>/, 'Zurück should be the first action, btn-sm');
   assert.match(aktionen[1], /id="preview-refresh-btn" class="btn btn-outline-secondary btn-sm"/, 'Vorschau neu laden should be btn-sm, matching Zurück');
   db.close();
 });

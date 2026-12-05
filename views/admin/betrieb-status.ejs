@@ -14,7 +14,7 @@
       </div>
     <% } %>
     <% if (fehler.length) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul></div>
     <% } %>
     <% if (neuerSchluessel) { %>
       <div class="alert alert-warning">

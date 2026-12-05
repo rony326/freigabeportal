@@ -28,7 +28,7 @@ export function createZeitstempelPruefenRouter({ db, config, csrfProtection = (r
       }
       const job = jobDocument(getJobById(db, jobId));
       if (!job || !canViewJobPdf(db, config, req.currentPerson, job)) {
-        return res.status(403).render('error', { message: 'Kein Zugriff auf diesen Job.' });
+        return res.status(403).render('error', { message: 'Kein Zugriff auf diesen Beleg.' });
       }
       // Kommentarbereich auch für abgeschlossene Vorgänge (dann nur lesend) und Mail-Links mit
       // #kommentare für Beteiligte ohne Arbeitsseite (z. B. die Spesen-Einreicherin).
@@ -63,10 +63,10 @@ export function createZeitstempelPruefenRouter({ db, config, csrfProtection = (r
       const jobId = Number(req.query.jobId);
       const job = jobId ? jobDocument(getJobById(db, jobId)) : null;
       if (!job || !canViewJobPdf(db, config, req.currentPerson, job)) {
-        return res.status(403).render('error', { message: 'Kein Zugriff auf diesen Job.' });
+        return res.status(403).render('error', { message: 'Kein Zugriff auf diesen Beleg.' });
       }
       if (!job.pdf_pfad || !existsSync(job.pdf_pfad)) {
-        return res.status(404).render('error', { message: 'PDF-Datei für diesen Job ist nicht mehr vorhanden.' });
+        return res.status(404).render('error', { message: 'Die PDF-Datei zu diesem Beleg ist nicht mehr vorhanden.' });
       }
       const ergebnis = await verifyZeitstempel(readFileSync(job.pdf_pfad), job.zeitstempel_datei_hash);
       res.render('zeitstempel-zertifikat', { ergebnis, job, erstelltAm: new Date().toISOString(), erstelltVon: `${req.currentPerson.vorname} ${req.currentPerson.nachname}`, hochgeladen: false });
@@ -93,7 +93,7 @@ export function createZeitstempelPruefenRouter({ db, config, csrfProtection = (r
         if (req.body.jobId) {
           vergleichsJob = jobDocument(getJobById(db, Number(req.body.jobId)));
           if (!vergleichsJob || !canViewJobPdf(db, config, req.currentPerson, vergleichsJob)) {
-            return res.status(403).render('error', { message: 'Kein Zugriff auf diesen Job.' });
+            return res.status(403).render('error', { message: 'Kein Zugriff auf diesen Beleg.' });
           }
         }
         const ergebnis = await verifyZeitstempel(req.file.buffer, vergleichsJob ? vergleichsJob.zeitstempel_datei_hash : null);

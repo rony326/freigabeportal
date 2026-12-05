@@ -34,3 +34,16 @@ test('Spesen einreichen: ab xl hat "Beleg" Platz für die Dateiauswahl (Formular
   assert.equal(beleg.length, 2, 'Beleg-Spalte im Formular und im Template');
   for (const klassen of beleg) assert.equal(klassen, 'col-md-4 col-xl-6');
 });
+
+test('Touch: die grösseren Klickflächen (.btn-sm, .portal-punkt) unterbieten die 44 px für Finger nicht', () => {
+  // Gleiche Spezifität, die spätere Regel gewinnt: Nach der allgemeinen Regel muss deshalb eine Touch-Regel folgen.
+  const ab = css.indexOf('.btn-sm { --bs-btn-padding-y: .4rem;');
+  assert.ok(ab > 0, 'allgemeine .btn-sm-Regel fehlt');
+  const danach = css.slice(ab);
+  const touch = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(danach);
+  assert.ok(touch, 'nach der allgemeinen .btn-sm-Regel fehlt eine Touch-Regel');
+  assert.match(touch[1], /\.btn-sm \{ --bs-btn-padding-y: max\(\.4rem, calc\(22px - \.75em - 1px\)\); \}/);
+  assert.match(touch[1], /\.portal-punkt \{ min-height: 44px; \}/);
+  // Hilfe-Knopf: am Handy nur das Symbol (Text ausgeblendet), die Zeile ist dann niedriger als bei Textknöpfen.
+  assert.match(touch[1], /\.hilfe-knopf \{ min-height: 44px; justify-content: center; \}/);
+});

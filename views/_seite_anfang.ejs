@@ -9,7 +9,8 @@
   const sNavigation = locals.navigation || null;
   const sPfad = locals.currentPath || '';
   const sAdminBereich = Boolean(sNavigation && sNavigation.bereich === 'admin');
-  const sZeigeAktionen = sPfad.startsWith('/kontierung') || sPfad.startsWith('/freigabe2');
+  // aktionen: false (Fehlerseite) blendet die Aktionszeile aus: «Vorschau neu laden» ergibt dort keinen Sinn.
+  const sZeigeAktionen = locals.aktionen !== false && (sPfad.startsWith('/kontierung') || sPfad.startsWith('/freigabe2'));
   const sZeigeLieferant = sPfad.startsWith('/kontierung') && Boolean(locals.darfLieferantAnlegen);
   const sEingeloggt = Boolean(locals.currentPerson);
 %><!DOCTYPE html>
@@ -116,7 +117,7 @@
         </ul>
       </div>
       <% if (sEingeloggt && locals.hilfe) { %>
-        <button type="button" class="btn btn-outline-secondary btn-sm hilfe-knopf" data-bs-toggle="offcanvas" data-bs-target="#hilfe-leiste" aria-controls="hilfe-leiste"><%- include('_symbol', { name: 'question-circle' }) %> <span>Hilfe</span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm hilfe-knopf" data-bs-toggle="offcanvas" data-bs-target="#hilfe-leiste" aria-controls="hilfe-leiste" aria-label="Hilfe"><%- include('_symbol', { name: 'question-circle' }) %> <span>Hilfe</span></button>
       <% } %>
       <% if (sEingeloggt) { %>
       <div class="dropdown schrift-menue">
@@ -180,7 +181,7 @@
 <% } %>
 <% if (sRahmen !== 'ohne' && sZeigeAktionen) { %>
   <div class="portal-aktionen d-flex flex-wrap align-items-center gap-2 mb-3">
-    <a href="/pool" class="btn btn-primary btn-sm">← Zurück</a>
+    <a href="/pool" class="btn btn-outline-secondary btn-sm">← Zurück</a>
     <button type="button" id="preview-refresh-btn" class="btn btn-outline-secondary btn-sm">Vorschau neu laden</button>
     <% if (sZeigeLieferant) { %>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#neuer-lieferant-modal">+ Lieferant</button>

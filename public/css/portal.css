@@ -215,6 +215,36 @@
     font-size: .6rem;
     padding: .15em .4em;
   }
+  /* Symbole allein sagen Neulingen nichts: Sobald der Zeiger auf der Leiste ruht oder ein Punkt den Tastaturfokus hat,
+     klappt sie über dem Inhalt mit Beschriftung auf. Der Inhalt selbst verschiebt sich nicht (die Leiste ragt nur aus
+     ihrer 44-px-Spalte heraus). */
+  .portal-seitenleiste.eingeklappt:hover,
+  .portal-seitenleiste.eingeklappt:focus-within {
+    width: 230px;
+    z-index: 1030;
+    padding: 0 .375rem;
+    margin-left: -.375rem;
+    /* !important: Bootstraps .offcanvas-lg setzt ab lg `background-color: transparent !important`. */
+    background-color: var(--bs-body-bg) !important;
+    border-radius: calc(var(--bs-border-radius) + 4px);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .18), 0 0 0 1px var(--bs-border-color-translucent);
+  }
+  .portal-seitenleiste.eingeklappt:hover .portal-label,
+  .portal-seitenleiste.eingeklappt:focus-within .portal-label {
+    display: inline;
+  }
+  .portal-seitenleiste.eingeklappt:hover .portal-punkt,
+  .portal-seitenleiste.eingeklappt:focus-within .portal-punkt {
+    justify-content: flex-start;
+    padding: .4rem .625rem;
+  }
+  .portal-seitenleiste.eingeklappt:hover .portal-zaehler,
+  .portal-seitenleiste.eingeklappt:focus-within .portal-zaehler {
+    position: static;
+    margin-left: auto;
+    font-size: inherit;
+    padding: .35em .65em;
+  }
 }
 
 /* ---------- Aktionszeile (Kontierung / Freigabe 2) ---------- */
@@ -392,9 +422,36 @@
 .entscheidung {
   margin-bottom: 1rem;
 }
+.entscheidung-label {
+  font-size: .8125rem;
+  color: var(--bs-secondary-color);
+}
 .entscheidung-betrag {
   font-size: 1.75rem;
   font-weight: 600;
+  line-height: 1.2;
+}
+.entscheidung-waehrung {
+  font-size: 1rem;
+  font-weight: normal;
+  color: var(--bs-secondary-color);
+}
+/* Kurze Erklärung unter einer Abschnittsüberschrift (z. B. was der Pool ist). */
+.abschnitt-erklaerung {
+  font-size: .875rem;
+  color: var(--bs-secondary-color);
+  max-width: 44rem;
+  margin: -.25rem 0 .5rem;
+}
+/* Pool-Zeile «an Person senden»: Auswahl begrenzen, damit die Tabelle bei 1366 px nicht rechts abgeschnitten wird
+   (lange Namen kürzt der Browser in der geschlossenen Auswahl, die Liste zeigt sie ganz). */
+.zuweisen-form .form-select {
+  max-width: 11.5rem;
+}
+/* Absender (Mailadresse) in Listen: bricht nach dem @ und an Bindestrichen um, nicht mitten im Wort. Erst wenn ein einzelnes
+   Stück allein nicht in die Zelle passt, greift overflow-wrap der Zelle. */
+.absender-angabe {
+  overflow-wrap: break-word;
 }
 /* Belegnummer (#<id>), klein und gedämpft: dieselbe Nummer wie in Auswahlfeldern ("#2 Rechnung.pdf"). */
 .beleg-nr {
@@ -627,6 +684,13 @@ h1 .beleg-nr {
 .form-select {
   max-width: 100%;
   text-overflow: ellipsis;
+}
+/* Tabellenzellen: Eine Zelle wird nie breiter als 28rem; ein überlanges Wort ohne Leerzeichen (Dateiname,
+   Mailadresse, Absender) bricht dort um, statt die Tabelle auf tausende Pixel zu dehnen. Normale Wörter
+   bleiben ganz (break-word greift nur, wenn ein einzelnes Wort allein nicht in die Zelle passt). */
+.portal-inhalt .table td {
+  max-width: 28rem;
+  overflow-wrap: break-word;
 }
 
 /* ---------- Responsive: Tabellen als Karten (Handy und Tablet) ----------
@@ -1036,6 +1100,20 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 /* Grössere Klickflächen im Menü und bei Knöpfen, damit man sie auch mit unruhiger Hand trifft. */
 .portal-punkt { min-height: 2.5rem; }
 .btn-sm { --bs-btn-padding-y: .4rem; --bs-btn-padding-x: .75rem; --bs-btn-font-size: .9rem; }
+/* Touch: Die beiden Regeln oben stehen nach der allgemeinen 44-px-Regel und hätten sie sonst überschrieben
+   (gleiche Spezifität, die spätere gewinnt). Für Finger bleiben Knöpfe und Menüpunkte mindestens 44 px hoch. */
+@media (pointer: coarse) {
+  .portal-punkt { min-height: 44px; }
+  .btn-sm { --bs-btn-padding-y: max(.4rem, calc(22px - .75em - 1px)); }
+  .hilfe-knopf { min-height: 44px; justify-content: center; }
+}
+/* Gruppenrechte-Matrix: Das Häkchen steckt in einem Label, das die Klickfläche bildet. Mit der Maus bleibt die Zelle
+   kompakt, für Finger ist sie mindestens 44 × 44 px gross. */
+.recht-zelle { display: inline-flex; align-items: center; justify-content: center; margin: 0; cursor: pointer; }
+.recht-zelle .form-check-input { margin: 0; }
+@media (pointer: coarse) {
+  .recht-zelle { min-width: 44px; min-height: 44px; }
+}
 @media (max-width: 575.98px) {
   .hilfe-knopf span { display: none; }
 }

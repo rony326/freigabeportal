@@ -92,6 +92,7 @@ test('a 3-Konten Aufsplitten flow exports one combined document and retains file
     .type('form')
     .send({
       kreditorId: String(kreditorOhneIbanPflicht(db, { name: 'Muster AG' })),
+      rechnungsnummer: 'RE-180', zahlungsziel: '2026-09-30',
       gesamtbetrag: '180.00',
       teilKontoId: [String(kontoA), String(kontoB), String(kontoC)],
       teilBetrag: ['60.00', '60.00', '60.00'],

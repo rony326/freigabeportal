@@ -25,7 +25,7 @@ export function createPoolRouter({ db, csrfProtection = (req, res, next) => next
   router.post('/:id/beanspruchen', csrfProtection, (req, res) => {
     const claimed = claimJob(db, Number(req.params.id), req.currentPerson.churchtools_person_id);
     if (!claimed) {
-      return res.status(409).json({ error: 'Job ist nicht mehr im Pool verfügbar.' });
+      return res.status(409).json({ error: 'Der Beleg ist nicht mehr im Pool verfügbar.' });
     }
     res.json({ id: Number(req.params.id), status: 'zugewiesen' });
   });

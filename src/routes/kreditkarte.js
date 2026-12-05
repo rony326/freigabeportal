@@ -18,7 +18,9 @@ import {
 import { detectBelegMimetype, pruefeBelegBild } from '../services/belegAnhaengen.js';
 import { darfAufKarteErfassen, listErfassbareKarten, darfBelegBearbeiten, darfBelegSehen } from '../services/kkRechte.js';
 import { POSITION_PATTERN } from '../services/aufsplitten.js';
-import { speichereKkBelegDatei, loescheDateienStill, KK_BETRAG_PATTERN, KK_DATUM_PATTERN, normalisiereBetrag } from '../services/kkBelegDatei.js';
+import { speichereKkBelegDatei, loescheDateienStill, KK_BETRAG_PATTERN, normalisiereBetrag } from '../services/kkBelegDatei.js';
+import { betragAusserhalb } from '../utils/eingabe.js';
+import { datumsFehler, verschiebeJahre } from '../utils/datum.js';
 import { PdfWorkerFehler, antworteSpaeterErneut, PDF_VORUEBERGEHEND_MELDUNG } from '../services/pdfArbeit.js';
 import { asyncCallback } from '../middleware/asyncHandler.js';
 import { begrenzeUploadGroesse } from '../middleware/uploadLimit.js';
@@ -46,10 +48,12 @@ export function createKreditkarteRouter({ db, config, csrfProtection = (req, res
     if (!karte || (!karte.aktiv && karte.id !== bisherigeKarteId)) errors.push('Bitte eine gültige Karte wählen.');
     const betrag = (body.betrag || '').trim();
     if (!KK_BETRAG_PATTERN.test(betrag)) errors.push('Bitte einen gültigen Betrag angeben (z.B. 12.50, bei Rückerstattung -12.50).');
+    else if (betragAusserhalb(betrag)) errors.push(betragAusserhalb(betrag) === 'null' ? 'Der Betrag darf nicht 0 sein.' : 'Der Betrag ist zu hoch (höchstens 9 999 999.99).');
     const kaufdatum = (body.kaufdatum || '').trim();
-    if (!KK_DATUM_PATTERN.test(kaufdatum) || Number.isNaN(new Date(kaufdatum).getTime()) || kaufdatum > heute()) {
-      errors.push('Bitte ein gültiges Kaufdatum angeben, das nicht in der Zukunft liegt.');
-    }
+    // Ein echter Kalendertag (kein 31.02.), nicht in der Zukunft und höchstens zwei Jahre alt.
+    const datumFehler = datumsFehler(kaufdatum, { fruehestens: verschiebeJahre(heute(), -2), spaetestens: heute() });
+    if (datumFehler === 'zu_frueh') errors.push('Das Kaufdatum liegt mehr als zwei Jahre zurück. Bitte das Jahr prüfen.');
+    else if (datumFehler) errors.push('Bitte ein gültiges Kaufdatum angeben, das nicht in der Zukunft liegt.');
     const beschreibung = (body.beschreibung || '').trim();
     if (!beschreibung) errors.push('Bitte eine Beschreibung angeben.');
     // Die Beschreibung wird beim Abgleich zur Position und damit gestempelt.

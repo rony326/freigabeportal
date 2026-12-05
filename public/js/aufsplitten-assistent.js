@@ -183,6 +183,13 @@
     if (g === null) hinweise.push({ feld: gesamt, label: 'Bitte einen gültigen Gesamtbetrag erfassen (z.B. 200.00).' });
     if (versand.value.trim() && v === null) hinweise.push({ feld: versand, label: 'Bitte gültige Versandkosten erfassen (z.B. 9.50).' });
     else if (versand.value.trim() && g !== null && v >= g) hinweise.push({ feld: versand, label: 'Die Versandkosten müssen kleiner als der Gesamtbetrag sein.' });
+    // Wie auf dem Server: Rechnungsnummer immer, Zahlungsziel nur bei einer Rechnung (eine Gutschrift hat kein Fälligkeitsdatum).
+    // Hier schon melden, sonst käme die Ablehnung erst nach Schritt 3 vom Server.
+    var nummer = form.querySelector('#split-rechnungsnummer');
+    var ziel = form.querySelector('#split-zahlungsziel');
+    var typ = form.querySelector('input[name="typ"]:checked');
+    if (nummer && !nummer.value.trim()) hinweise.push({ feld: nummer, label: 'Bitte eine Rechnungsnummer angeben.' });
+    if (ziel && !ziel.value && (!typ || typ.value === 'rechnung')) hinweise.push({ feld: ziel, label: 'Bitte ein Zahlungsziel angeben.' });
     abschnitt(1).querySelectorAll('[data-ki-feld]').forEach(function (feld) {
       var haken = form.querySelector('[data-ki-haken="' + feld.getAttribute('data-ki-feld') + '"]');
       if (haken && !haken.checked) ki.push({ feld: feld });
@@ -277,7 +284,6 @@
     }
     [['betrag', gesamt], ['kreditorId'], ['rechnungsnummer'], ['zahlungsziel']].forEach(function (paar) {
       var quelle = kontierung.querySelector('[name="' + paar[0] + '"]');
-      // Rechnungsnummer und Zahlungsziel hat der Assistent nur bei KI-Werten.
       var ziel = paar[1] || form.querySelector('[name="' + paar[0] + '"]');
       if (quelle && ziel && quelle.value.trim()) setze(ziel, quelle.value);
     });

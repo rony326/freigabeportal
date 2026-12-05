@@ -5,8 +5,9 @@ import { Router } from 'express';
 import { setFerienmodus, clearFerienmodus } from '../db/personenRepo.js';
 import { listVertretungsKandidaten } from '../db/kontenRepo.js';
 import { personName } from '../services/auditLog.js';
+import { abwesenheitImZeitraum, vertreteneImZeitraum } from '../services/vertretung.js';
+import { istKalenderdatum, heuteIso, verschiebeJahre } from '../utils/datum.js';
 
-const DATUM_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // Gleiches Vorgehen beim Vergleich von UTC-Datumstexten wie in src/services/vertretung.js für "aktiv" — lexikografischer Vergleich mit YYYY-MM-DD, nie ein eigenes gespeichertes Flag.
 // Liefert null, wenn gar kein Ferienmodus gesetzt ist (der Fall "keiner" aus der Entwurfsbeschreibung), sonst 'geplant' (beginnt in der Zukunft), 'aktiv' (heute liegt im Zeitraum) oder 'abgelaufen' (der Zeitraum
@@ -25,7 +26,8 @@ function stellvertreterNameFuer(db, person) {
   return person.ferienmodus_stellvertreter_id ? personName(db, person.ferienmodus_stellvertreter_id) : null;
 }
 
-export function createFerienmodusRouter({ db, csrfProtection = (req, res, next) => next() }) {
+// `heute`: Uhr für die Datumsgrenzen (JJJJ-MM-TT); die Tests setzen eine feste.
+export function createFerienmodusRouter({ db, csrfProtection = (req, res, next) => next(), heute = heuteIso }) {
   const router = Router();
 
   // GET /ferienmodus – Formular mit aktuellem Stand (geplant / aktiv / abgelaufen) und Kandidaten.
@@ -45,7 +47,7 @@ export function createFerienmodusRouter({ db, csrfProtection = (req, res, next) 
     });
   });
 
-  // POST /ferienmodus – speichert Zeitraum und Stellvertretung (Validierung) oder beendet den Ferienmodus (`aktion=beenden`).
+  // POST /ferienmodus – speichert Zeitraum und Stellvertretung (Validierung inkl. Sperre bei Überschneidung) oder beendet den Ferienmodus (`aktion=beenden`).
   router.post('/', csrfProtection, (req, res) => {
     const person = req.currentPerson;
     const kandidaten = listVertretungsKandidaten(db, person.churchtools_person_id);
@@ -56,19 +58,58 @@ export function createFerienmodusRouter({ db, csrfProtection = (req, res, next) 
       return res.redirect('/ferienmodus');
     }
 
+    // Ohne gemeinsame Kontorolle gibt es niemanden, der vertreten könnte: den wahren Grund nennen statt
+    // «gültigen Stellvertreter wählen» bei einer leeren Auswahl.
+    if (kandidaten.length === 0) {
+      return res.status(400).render('ferienmodus', {
+        person,
+        status: berechneStatus(person),
+        stellvertreterName: stellvertreterNameFuer(db, person),
+        kandidaten,
+        values: { von: '', bis: '', stellvertreterId: '' },
+        errors: [],
+      });
+    }
+
     const errors = [];
-    if (!von || !DATUM_PATTERN.test(von) || Number.isNaN(new Date(von).getTime())) {
+    // Echte Kalendertage (kein 31.02.); eine Abwesenheit, die schon vorbei ist oder im Jahr 9999 endet, ist ein Tippfehler.
+    if (!istKalenderdatum(von)) {
       errors.push('Bitte ein gültiges Von-Datum angeben.');
     }
-    if (!bis || !DATUM_PATTERN.test(bis) || Number.isNaN(new Date(bis).getTime())) {
+    if (!istKalenderdatum(bis)) {
       errors.push('Bitte ein gültiges Bis-Datum angeben.');
     }
     if (errors.length === 0 && bis < von) {
       errors.push('Das Bis-Datum darf nicht vor dem Von-Datum liegen.');
     }
+    if (errors.length === 0 && bis < heute()) {
+      errors.push('Das Bis-Datum liegt in der Vergangenheit. Bitte das Jahr prüfen.');
+    }
+    if (errors.length === 0 && bis > verschiebeJahre(heute(), 2)) {
+      errors.push('Das Bis-Datum liegt mehr als zwei Jahre in der Zukunft. Bitte das Jahr prüfen.');
+    }
     const stellvertreter = kandidaten.find((k) => k.churchtools_person_id === stellvertreterId);
     if (!stellvertreter) {
       errors.push('Bitte einen gültigen Stellvertreter aus der Liste auswählen.');
+    }
+
+    // Sperre gegen Vertretungen, die ins Leere laufen (siehe services/vertretung.js): Die gewählte Stellvertretung darf im
+    // Zeitraum nicht selbst abwesend sein, und wer in diesem Zeitraum jemanden vertritt, kann sich nicht abwesend melden.
+    // Erst prüfen, wenn Datum und Stellvertretung gültig sind, sonst stünden Folgefehler neben dem eigentlichen Fehler.
+    if (errors.length === 0) {
+      const abwesenheit = abwesenheitImZeitraum(db, stellvertreterId, von, bis);
+      if (abwesenheit) {
+        errors.push(
+          `${stellvertreter.vorname} ${stellvertreter.nachname} ist vom ${abwesenheit.von} bis ${abwesenheit.bis} selbst abwesend ` +
+            'und kann dich in dieser Zeit nicht vertreten. Bitte wähle eine andere Stellvertretung oder einen anderen Zeitraum.'
+        );
+      }
+      for (const v of vertreteneImZeitraum(db, person.churchtools_person_id, von, bis)) {
+        errors.push(
+          `Du vertrittst vom ${v.von} bis ${v.bis} ${v.vorname} ${v.nachname}. Für diese Zeit kannst du dich nicht abwesend melden. ` +
+            `Bitte sprich dich mit ${v.vorname} ab: Sobald dort eine andere Stellvertretung eingetragen ist, geht es.`
+        );
+      }
     }
 
     if (errors.length > 0) {

@@ -112,6 +112,12 @@ Wichtige Details:
 - **`/pool` ist das Ziel für jeden Login** — es gibt keine separate
   Landingpage; `/` leitet eingeloggte Personen direkt dorthin weiter.
 
+**Deaktivierte Person mit offener Sitzung:** Sie bekommt weiterhin 401, die Seite sagt aber
+«Dein Zugang ist deaktiviert» (archiviert oder gelöscht in ChurchTools, bitte an die
+Administration wenden; neu anmelden geht, sobald die Person in ChurchTools wieder aktiv ist)
+statt nur «Bitte melde dich an» (`ZUGANG_DEAKTIVIERT_MELDUNG` in
+`src/middleware/roles.js`; JSON-Aufrufer bekommen denselben Text als `error`).
+
 ## Abmelden
 
 `POST /auth/logout` zerstört die Portal-Session und leitet auf eine

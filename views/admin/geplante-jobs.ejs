@@ -4,7 +4,7 @@
     </div>
     <p class="text-muted">Diese Jobs laufen automatisch im laufenden Node-Prozess, kein externer Task Scheduler nötig. Zeiten gelten in Lokalzeit (Europe/Zürich); eine Zeitplan-Änderung greift ab dem nächsten planmässigen Lauf.</p>
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger">
+      <div class="alert alert-danger" role="alert" data-fehler-fokus>
         <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
       </div>
     <% } %>

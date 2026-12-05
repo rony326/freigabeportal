@@ -64,12 +64,18 @@ export async function markiereRapport(db, config, mailer, { job, person, empfaen
   if (text.length > MAX_BEMERKUNG_LAENGE) {
     return { ok: false, status: 400, fehler: `Die Bemerkung darf höchstens ${MAX_BEMERKUNG_LAENGE} Zeichen lang sein.` };
   }
+  const markierer = person.churchtools_person_id;
   const gewaehlt = new Set([].concat(empfaengerIds ?? []).map(String));
-  const empfaenger = listRapportEmpfaengerKandidaten(db).filter((p) => gewaehlt.has(p.churchtools_person_id));
-  if (empfaenger.length === 0) return { ok: false, status: 400, fehler: 'Bitte mindestens eine Empfängerin oder einen Empfänger wählen.' };
+  // Wer weitergibt, zählt nie als Empfänger: Sonst liesse sich eine echte Rechnung als Rapport markieren, selbst
+  // bestätigen und damit ohne zweite Person aus dem Zahlungsablauf nehmen.
+  const empfaenger = listRapportEmpfaengerKandidaten(db).filter((p) => gewaehlt.has(p.churchtools_person_id) && p.churchtools_person_id !== markierer);
+  if (empfaenger.length === 0) {
+    return gewaehlt.has(markierer)
+      ? { ok: false, status: 400, fehler: 'Du kannst dich nicht selbst als Empfänger wählen. Ein Rapport geht immer an mindestens eine andere Person.' }
+      : { ok: false, status: 400, fehler: 'Bitte mindestens eine Empfängerin oder einen Empfänger wählen.' };
+  }
 
   const zeitpunkt = new Date().toISOString();
-  const markierer = person.churchtools_person_id;
   let eintraege;
   db.exec('BEGIN');
   try {
@@ -379,6 +385,10 @@ export async function ersetzeRapportEmpfaenger(db, config, { jobId, kenntnisnahm
     if (!geladen?.zeile) {
       db.exec('ROLLBACK');
       return { ok: false, status: 409, fehler: NICHT_OFFEN };
+    }
+    if (geladen.job.rapport_markiert_von === neue.churchtools_person_id) {
+      db.exec('ROLLBACK');
+      return { ok: false, status: 400, fehler: `${name(neue)} hat den Rapport selbst weitergegeben und kann ihn nicht auch zur Kenntnis nehmen. Bitte eine andere Person wählen.` };
     }
     if (aktuelleKenntnisnahmen(db, geladen.job).some((k) => k.person_id === neue.churchtools_person_id && !k.entfernt_am)) {
       db.exec('ROLLBACK');

@@ -122,6 +122,12 @@ PDF-Arbeit den Gruppen-Snapshot (`bereiteGruppenSnapshotVor`):
 3. Positionen (Konto, Betrag, Typ, Freigaben, Verlauf, Kreditkarten-Hinweis,
    Dateihash) stammen aus den Snapshots der Teilbelege.
 
+4. Die Teile müssen noch zur Gesamtrechnung passen (`gruppenAbweichung`, seit Prüfbericht
+   2026-12-05, H2): gleicher Lieferant wie die Ursprungsrechnung, und die vorzeichenbehaftete
+   Summe der nicht gelöschten Teile in Rappen ergibt den Betrag der Ursprungsrechnung (ein
+   gelöschter oder nachträglich anders kontierter Teil fällt so auf). Ohne Betrag am
+   Ursprungsbeleg (ältere Daten) entfällt die Summenprüfung.
+
 Ist eine Bedingung verletzt, liefert die Finalisierung `nachpruefung`. Dann
 entsteht kein Archivdokument, und die Gruppe erscheint unter Admin →
 Vorgänge → Altfälle. Der Gruppen-Snapshot wird in derselben Transaktion wie Dateipfad
@@ -198,7 +204,7 @@ Neu in `/abholbereit` (Einzel- und Gruppeneinträge) und im Manifest:
 | `zahlung.art` | siehe Tabelle oben |
 | `zahlung.freigegeben` | **einzige** Grundlage für eine Zahlung in n8n |
 | `zahlung.iban`, `kontoinhaber`, `referenz`, `betrag`, `waehrung` | bestätigte Zahlungsdaten (bei QR: `kontoinhaber` = Zahlungsempfänger) |
-| `zahlung.iban_abgleich`, `hinweise` | eingefrorenes Prüfergebnis |
+| `zahlung.iban_abgleich`, `hinweise` | eingefrorenes Prüfergebnis. `hinweise` kann seit 2026-12-05 auch `kontoinhaber_abweichung` enthalten (Spesen: Kontoinhaber aus ChurchTools passt nicht zum Namen der einreichenden Person; Freigeber 2 hat den Hinweis eigens bestätigt) |
 | `zahlung.bestaetigt_von`, `bestaetigt_am`, `herkunft` | wer/wann/auf welchem Weg |
 | `altfall` | nur bei Altfall-Entscheidung: Person, Begründung, Zeitpunkt, Herkunft |
 

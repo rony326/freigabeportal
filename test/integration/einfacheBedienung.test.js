@@ -42,6 +42,8 @@ test('Hilfe: Knopf und Text auf der Aufgabenseite, leere Liste erklärt sich', a
   const agent = await login(db);
   const res = await agent.get('/pool');
   assert.match(res.text, /hilfe-knopf/);
+  // Am Handy zeigt der Knopf nur das Symbol (Text per CSS ausgeblendet): der Name kommt dann aus aria-label.
+  assert.match(res.text, /<button type="button" class="btn btn-outline-secondary btn-sm hilfe-knopf"[^>]*aria-label="Hilfe"/);
   assert.match(res.text, /Hilfe: Aufgaben/);
   assert.match(res.text, /Alles erledigt\./);
   assert.match(res.text, /Du musst nichts tun/);

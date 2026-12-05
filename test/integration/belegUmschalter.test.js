@@ -72,7 +72,7 @@ for (const s of FORMULARSEITEN) {
 test('Pool-Vorschau: Vorschaubild ist ein Link "PDF öffnen" (neuer Tab, frische URL); Dialog nur ab 992 px', async () => {
   const id = server.ids.pool;
   const html = await seite('/pool', 'test-4');
-  assert.match(html, new RegExp(`<a href="/downloads/${id}/oeffnen" target="_blank" rel="noopener" class="thumbnail-link"[^>]*aria-label="PDF öffnen[^"]*"><img class="thumbnail-preview`));
+  assert.match(html, new RegExp(`<a href="/downloads/${id}/oeffnen" target="_blank" rel="noopener" class="thumbnail-link"[^>]*aria-label="PDF öffnen[^"]*"><img [^>]*class="thumbnail-preview`));
   // Klick-Handler: ab 992 px Dialog mit eingebettetem PDF wie bisher, darunter Standardverhalten des Links.
   assert.match(html, /matchMedia\('\(min-width: 992px\)'\)\.matches/);
   assert.match(html, /preventDefault\(\)/);

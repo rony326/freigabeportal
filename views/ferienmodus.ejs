@@ -45,11 +45,16 @@
         <% } %>
 
         <% if (errors.length > 0) { %>
-          <div class="alert alert-danger">
+          <div class="alert alert-danger" role="alert" data-fehler-fokus>
             <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
           </div>
         <% } %>
 
+        <% if (kandidaten.length === 0) { %>
+          <div class="alert alert-info" role="status">
+            Du hast keine Freigabe-Rolle auf einem Konto. Der Ferienmodus leitet Freigaben an eine Stellvertretung weiter. Bei dir gibt es nichts weiterzuleiten, du musst also nichts eintragen.
+          </div>
+        <% } else { %>
         <div class="card">
           <div class="card-body">
             <h2 class="h5">Ferienmodus setzen</h2>
@@ -71,14 +76,12 @@
                     <option value="<%= k.churchtools_person_id %>" <%= values.stellvertreterId === k.churchtools_person_id ? 'selected' : '' %>><%= k.vorname %> <%= k.nachname %></option>
                   <% }) %>
                 </select>
-                <% if (kandidaten.length === 0) { %>
-                  <div class="form-text text-warning">Keine Stellvertreter-Kandidaten gefunden — du hast aktuell keine gemeinsame Konto-Rolle mit einer anderen Person.</div>
-                <% } %>
               </div>
               <button type="submit" class="btn btn-primary">Speichern</button>
             </form>
           </div>
         </div>
+        <% } %>
       </div>
     </div>
 <%- include('_seite_ende') %>

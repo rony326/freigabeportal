@@ -5,8 +5,9 @@ Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 
 ## [1.4.18] – 2026-12-05
 
-Konten-Import. Release Notes: [docs/releases/v1.4.18.md](docs/releases/v1.4.18.md). Keine Migration,
-keine neuen Umgebungsvariablen.
+Konten-Import und Behebung der Befunde aus dem Prüfbericht vom 5. Dezember
+([docs/pruefbericht-2026-12-05.md](docs/pruefbericht-2026-12-05.md)). Release Notes:
+[docs/releases/v1.4.18.md](docs/releases/v1.4.18.md). Keine Migration, keine neuen Umgebungsvariablen.
 
 - Neu: Konten lassen sich unter Admin → Konten → Import aus einer CSV- oder Excel-Datei (`.xlsx`) anlegen. Mit
   Spaltenerkennung, Namensabgleich mit den Personen, Zuordnungs-Assistent, Vorschau und CSV-Vorlage. Es werden nur neue
@@ -14,6 +15,31 @@ keine neuen Umgebungsvariablen.
 - Behoben: Export-Detailseite zeigt bei archivierten Belegen keinen toten PDF-Link mehr, sondern «Im Archiv».
 - Geändert: Link-Knöpfe (z. B. «Zurücksetzen» in Export-Übersicht und Audit-Log) in der Markenfarbe statt Bootstrap-Blau,
   auch im Dunkelmodus.
+- Behoben: Ein gemeldeter Interessenskonflikt gilt für alle Stufen eines Belegs, auch als Ferienvertretung, als
+  Superadmin und als Umhänge-Ziel. Wäre die befangene Person für die Freigabe 2 zuständig, geht der Vorgang an die
+  Admin-Gruppe.
+- Behoben: Bei Teilbelegen einer Splitrechnung sind Lieferant und Typ fest. Vor dem Gruppenexport wird geprüft, ob die
+  Teile noch zur Gesamtrechnung passen; bei Abweichung wird nichts exportiert, die Gruppe liegt unter Altfälle.
+- Behoben: Aufsplitten verlangt Rechnungsnummer und Zahlungsziel (der Assistent meldet es schon in Schritt 1), die
+  Doppelprüfung der Rechnungsnummer greift auch dort.
+- Behoben: Vorschaubilder zählen nicht mehr gegen die Anfragegrenze der Seiten; eine volle Aufgabenliste sperrt
+  niemanden mehr aus.
+- Behoben: «Laufende Vorgänge → Probleme» erkennt Vorgänge, die niemand bearbeiten darf. Niemand kann sich selbst als
+  Rapport-Empfänger wählen. Auf ein deaktiviertes Konto lässt sich nicht mehr kontieren.
+- Behoben: Kleine Knöpfe und Menüpunkte sind auf Touch-Geräten wieder mindestens 44 px hoch (seit 1.2.3 waren es 36
+  bzw. 40 px); die Häkchen der Gruppenrechte haben dort eine Klickfläche von 44 px.
+- Geändert: Obergrenzen (25 Teile beim Aufsplitten, 100 Positionen im Kreditkarten-Abgleich), Grenzen für Datum und
+  Betrag, eindeutige Lieferantennamen und Kontonummern, Rückfrage vor grossen Änderungen an Gruppenrechten und Modulen.
+- Geändert: Spesen: Hinweis für Freigeber 2, wenn der Kontoinhaber vom Namen der einreichenden Person abweicht.
+  Abgelehnte Positionen lassen sich unter «Meine Spesen» mit übernommenen Angaben neu einreichen. Mail-Betreffe nennen
+  «Spesen-Position» (Variable `%belegArt%`).
+- Geändert: n8n-Schnittstelle: zu lange Dateinamen und Absender werden gekürzt statt abgewiesen; `eingang_am` ausserhalb
+  von «ein Tag voraus bis fünf Jahre zurück» und Listen statt Einzelwerten ergeben `400`; Fehlerantworten sind immer
+  JSON.
+- Geändert: Bedienung: ruhigere Knöpfe («← Zurück», «Beanspruchen», «Senden»), Seitenleiste klappt mit Beschriftung
+  auf, Überschrift «Kontierung #Nr.» statt Dateiname, Fehlerseiten mit Ursache und Knopf «Zu meinen Aufgaben», Fokus
+  auf der Fehlerliste, Beschriftungen für Screenreader, besserer Kontrast von «Ablehnen» im Dunkelmodus.
+- Geändert: Alle Seiten senden `Cache-Control: no-store`.
 
 ## [1.4.17] – 2026-12-04
 

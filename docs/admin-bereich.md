@@ -133,6 +133,13 @@ ChurchTools nicht mehr auflösbare Person bleibt erhalten, kann aber nicht
 neu zugewiesen werden. Konten lassen sich deaktivieren statt löschen
 (historische Rechnungen bleiben referenzierbar).
 
+Eine **Kontonummer gibt es nur einmal**, auch gegenüber deaktivierten Konten («Reaktiviere
+dieses Konto, statt ein zweites anzulegen»). Nach dem **Deaktivieren** zeigt die Liste, was
+mit den laufenden Belegen des Kontos geschieht: Belege in Freigabe 2 laufen normal zu Ende,
+zugewiesene und abgelehnte Belege brauchen ein anderes Konto. In der Kontierung steht das
+deaktivierte Konto nicht mehr zur Wahl; die Seite sagt das mit einem Hinweis und bietet
+«anderes Konto wählen» oder «zurück in den Pool» an.
+
 ### Import (`/admin/konten/import`)
 
 Mit dem Import legst du viele Konten auf einmal an. Das Recht ist `konten_verwalten`. Die Vorlage (CSV) gibt es unter
@@ -174,6 +181,8 @@ Person, Erfass-Modus, optionale Erfasser-Liste, sowie optional
 n8n-Eingang). Einzelrecht `kreditkarten_verwalten`. Details:
 [kreditkarten-belege.md](kreditkarten-belege.md#2-verwaltung-adminkreditkarten)
 und [kreditkarten-belege.md](kreditkarten-belege.md#6b-automatische-kartenerkennung).
+Haben zwei Karten denselben Absender, braucht jede eigene, unterschiedliche Endziffern, sonst
+lässt sich eine Abrechnung nicht eindeutig zuordnen (Meldung beim Speichern).
 
 ## Kreditoren (`/admin/kreditoren`)
 
@@ -191,6 +200,10 @@ bearbeiten, löschen). Hinzufügen, Löschen und Speichern führen auf die
 Kreditor-Seite zurück, Fehler erscheinen dort in der betroffenen Karte. Bei
 einem deaktivierten Kreditor fehlen die Formulare zum Hinzufügen; die
 Kreditor-ID aus dem Formular prüft der Server (bestehend, aktiv). Neue
+Ein **Name gibt es nur einmal** (Gross-/Kleinschreibung und Leerzeichen egal, auch gegenüber
+deaktivierten Kreditoren, `pruefeKreditorName` in `src/services/kreditorAnlegen.js`): zwei
+gleichnamige Lieferanten mit verschiedener IBAN wären in der Auswahl nicht zu unterscheiden.
+Das gilt auch für das Schnell-Anlegen in der Kontierung und beim Umbenennen. Neue
 Kreditoren legst du über den Knopf **Neuer Kreditor** an
 (`/admin/kreditoren/neu`, Abschnitte „Lieferant“ und „Bezahlung“); das
 optionale Feld **Absender (E-Mail-Adresse oder Domain)** legt gleich die erste
@@ -361,6 +374,11 @@ deaktiviert**, **Rapporte-Modul deaktiviert**):
 
 Gedacht als Sammelstelle für künftige, ebenfalls unabhängig einführbare Module.
 
+Werden **zwei oder mehr Schalter auf einmal ausgeschaltet** (zum Beispiel durch ein Formular
+ohne Haken), fragt eine Zwischenseite mit den Folgen je Schalter nach
+(`views/admin/rueckfrage.ejs`, dasselbe Formular noch einmal mit `bestaetigt=ja`). Ein
+einzelner Schalter wird ohne Rückfrage gespeichert.
+
 ## Ersteinrichtung (`/admin/ersteinrichtung`)
 
 Nur Superadmin. Geführter Assistent mit 14 Schritten (8 Pflicht), technischer Prüfung, ChurchTools-Test, Testmail und
@@ -373,6 +391,8 @@ Recht `gruppenrechte_verwalten` (fest für `superadmin`, nicht abschaltbar). Ein
 und `buchhaltung`; pro Zelle eine Checkbox. «Speichern» ersetzt die Rechte aller drei Gruppen, die Wirkung
 gilt sofort. Jede Änderung steht im Audit-Log (ein Eintrag pro Recht und Gruppe). Details:
 [auth-und-rechte.md](auth-und-rechte.md).
+Verlöre eine Gruppe dabei **alle** ihre Rechte oder die Gruppe `superadmin` irgendeines, fragt
+vor dem Speichern eine Zwischenseite nach («Wirklich so viele Rechte entziehen?»).
 
 ## Personen (`/admin/personen`)
 

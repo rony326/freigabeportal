@@ -42,7 +42,7 @@ export function listUmhaengenZiele(db, job) {
     const freigabe1 = listFreigabenByJob(db, job.id).findLast((f) => f.rolle === 'freigeber1');
     if (freigabe1) ausgeschlossen.add(freigabe1.person_id);
   }
-  for (const id of listKonfliktmelder(db, job.id, job.status === 'freigabe2' ? 2 : 1)) ausgeschlossen.add(id);
+  for (const id of listKonfliktmelder(db, job.id)) ausgeschlossen.add(id);
   return listPersonenMitFreigeberRolle(db).filter((p) => !ausgeschlossen.has(p.churchtools_person_id));
 }
 

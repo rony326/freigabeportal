@@ -100,6 +100,8 @@ export const SEITEN = [
   { name: 'Auswertung', view: 'auswertung', pfad: '/auswertung' },
   // Kompakte Erfolgsmeldung "Gespeichert." mit ✕ neben dem Speichern-Knopf (Prüfung schliessen).
   { name: 'Admin Module gespeichert', view: 'admin/module-form', pfad: '/admin/module?gespeichert=1' },
+  // Rückfrage vor einer grossen Änderung: zwei Module gehen auf einmal aus (noch nichts gespeichert).
+  { name: 'Admin Module Rückfrage', view: 'admin/rueckfrage', pfad: '/admin/module', fehlerzustand: { formular: 'form[action="/admin/module"]', felder: { spesenAktiv: '', kreditkartenAktiv: '' } } },
   { name: 'Admin Benachrichtigungen Zusammenfassung', view: 'admin/benachrichtigungen', pfad: '/admin/benachrichtigungen/zusammenfassung' },
   { name: 'Admin Mails', view: 'admin/mails', pfad: '/admin/mails' },
   { name: 'Admin Sync', view: 'admin/sync', pfad: '/admin/sync' },

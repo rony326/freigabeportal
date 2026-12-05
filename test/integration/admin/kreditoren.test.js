@@ -726,3 +726,55 @@ test('Stammdaten speichern führt zurück auf die Kreditor-Seite; Fehler dort mi
   assert.match(karte(fehler.text, 'regeln'), /last\.ch/);
   db.close();
 });
+
+test('M3: POST /admin/kreditoren lehnt einen zweiten Lieferanten mit gleichem Namen ab (Gross-/Kleinschreibung und Leerzeichen egal)', async () => {
+  const db = openDatabase(':memory:');
+  seedAdmin(db);
+  const app = buildTestApp(db);
+  const anlegen = (name) => request(app).post('/admin/kreditoren').set('x-test-person-id', '99').type('form').send({ name, zahlungsart: 'lastschrift' });
+  assert.equal((await anlegen('Muster AG')).status, 302);
+
+  const doppelt = await anlegen('  muster   ag ');
+  assert.equal(doppelt.status, 400);
+  assert.match(doppelt.text, /gibt bereits einen Lieferanten mit dem Namen «Muster AG»/);
+  assert.match(doppelt.text, /zum Beispiel um den Ort/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM kreditoren').get().n, 1);
+
+  assert.equal((await anlegen('Muster AG, Bern')).status, 302);
+  db.close();
+});
+
+test('M3: POST /admin/kreditoren/:id lehnt das Umbenennen auf den Namen eines anderen Lieferanten ab, der eigene Name bleibt speicherbar', async () => {
+  const db = openDatabase(':memory:');
+  seedAdmin(db);
+  const a = kreditorOhneIbanPflicht(db, { name: 'Muster AG' });
+  const b = kreditorOhneIbanPflicht(db, { name: 'Andere GmbH' });
+  const app = buildTestApp(db);
+  const speichern = (id, name) => request(app).post(`/admin/kreditoren/${id}`).set('x-test-person-id', '99').type('form').send({ name, kontoId: '' });
+
+  const umbenannt = await speichern(b, 'MUSTER AG');
+  assert.equal(umbenannt.status, 400);
+  assert.match(umbenannt.text, /gibt bereits einen Lieferanten mit dem Namen «Muster AG»/);
+  assert.equal(getKreditorById(db, b).name, 'Andere GmbH');
+
+  assert.equal((await speichern(a, 'Muster AG')).status, 302);
+  db.close();
+});
+
+test('Niedrig: mehrfach gesendete Felder im Lieferantenformular ergeben einen Eingabefehler (400) statt Fehler 500', async () => {
+  const db = openDatabase(':memory:');
+  seedAdmin(db);
+  const id = kreditorOhneIbanPflicht(db, { name: 'Alt AG' });
+  const app = buildTestApp(db);
+  const neu = await request(app).post('/admin/kreditoren').set('x-test-person-id', '99').type('form').send('name=a&name=b&zahlungsart=lastschrift');
+  assert.equal(neu.status, 400);
+  assert.match(neu.text, /Name: Bitte genau einen Text angeben/);
+  const aendern = await request(app).post(`/admin/kreditoren/${id}`).set('x-test-person-id', '99').type('form').send('name=a&name=b&kontoId=');
+  assert.equal(aendern.status, 400);
+  assert.equal(getKreditorById(db, id).name, 'Alt AG');
+  const regel = await request(app).post('/admin/kreditoren/regeln').set('x-test-person-id', '99').type('form').send(`absenderMuster=a.ch&absenderMuster=b.ch&kreditorId=${id}`);
+  assert.equal(regel.status, 400);
+  const iban = await request(app).post('/admin/kreditoren/ibans').set('x-test-person-id', '99').type('form').send(`iban=a&iban=b&kreditorId=${id}`);
+  assert.equal(iban.status, 400);
+  db.close();
+});

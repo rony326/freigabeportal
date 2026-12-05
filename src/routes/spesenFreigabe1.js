@@ -52,7 +52,7 @@ export function createSpesenFreigabe1Router({ db, config, mailer, csrfProtection
     }
     // Wie in der Kontierung (kontierungZugriff.js): wer für diese Position bei Freigabe 1 einen
     // Interessenskonflikt erklärt hat, darf sie nie mehr prüfen -- auch nicht als Superadmin.
-    if (istKonfliktmelder(db, job.id, 1, req.currentPerson.churchtools_person_id)) {
+    if (istKonfliktmelder(db, job.id, req.currentPerson.churchtools_person_id)) {
       res.status(403).render('error', {
         message: 'Du hast für diese Spesen-Position einen Interessenskonflikt erklärt und kannst sie nicht prüfen.',
       });

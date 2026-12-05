@@ -2122,3 +2122,103 @@ test('GET /freigabe2/:id nach Konflikt-Eskalation zeigt keinen Vier-Augen-Hinwei
   assert.doesNotMatch(res.text, /weitergeleitet, weil/);
   db.close();
 });
+
+// M8: Spesenposition in Freigabe 2 (Einreicher «Ein Reicher», Freigeber 2 = Person 3) mit wählbarem Kontoinhaber in ChurchTools.
+async function spesenInFreigabe2(t, kontoinhaber, ctZusatz = {}) {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const dir = mkdtempSync(join(tmpdir(), 'freigabe2-m8-'));
+  t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const pdfPfad = join(dir, 'beleg.pdf');
+  writeFileSync(pdfPfad, await buildPdfFixture(['Taxiquittung']));
+  upsertPerson(db, { id: '1', vorname: 'Frei', nachname: 'Geber1', email: 'f1@example.org', gruppen: [] });
+  upsertPerson(db, { id: '2', vorname: 'Stell', nachname: 'Vertreter1', email: 's1@example.org', gruppen: [] });
+  upsertPerson(db, { id: '3', vorname: 'Frei', nachname: 'Geber2', email: 'f2@example.org', gruppen: [] });
+  upsertPerson(db, { id: '4', vorname: 'Stell', nachname: 'Vertreter2', email: 's2@example.org', gruppen: [] });
+  upsertPerson(db, { id: '5', vorname: 'Ein', nachname: 'Reicher', email: 'e@example.org', gruppen: [] });
+  const kontoId = createKonto(db, { kontonummer: '1000', bezeichnung: 'Reisespesen', freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' });
+  const spesenabrechnungId = createSpesenabrechnung(db, { eingereichtVon: '5', eingereichtAm: '2026-08-31T08:00:00.000Z', titel: null });
+  const jobId = createSpesenPosition(db, {
+    eingangAm: '2026-08-31T08:00:00.000Z', eingereichtVon: '5', kontoId, betrag: '61.75', auslageDatum: '2026-08-20',
+    beschreibung: 'Taxi', dateiname: 'beleg.pdf', pdfPfad, thumbnailPfad: null, spesenabrechnungId,
+    zugewiesenAn: '1', freigabe1EskaliertVon: null, freigabe1Eskalationsgrund: null,
+  });
+  createFreigabe(db, { jobId, personId: '1', rolle: 'freigeber1', zeitpunkt: '2026-08-31T08:10:00.000Z', ip: '1.2.3.4', interessenskonflikt: false, kommentar: null, eskaliertVon: null });
+  db.prepare("UPDATE jobs SET status = 'freigabe2' WHERE id = ?").run(jobId);
+  const churchtoolsConfig = { baseUrl: 'https://ct.example.org', syncServiceToken: 'sync-token', customFieldIban: 'iban_1', customFieldKontoinhaber: 'kontoinhaber', ...ctZusatz };
+  const client = setupMockChurchTools(churchtoolsConfig.baseUrl);
+  client.intercept({ path: '/api/persons/5', method: 'GET' }).reply(200, { data: { id: 5, iban_1: 'CH93 0076 2011 6238 5295 7', kontoinhaber } }).times(3);
+  const app = buildTestApp(db, { churchtoolsConfig });
+  const senden = (felder) => request(app).post(`/freigabe2/${jobId}`).set('x-test-person-id', '3').type('form').send({ interessenskonflikt: 'nein', begruendung: '', ...felder });
+  return { db, jobId, senden };
+}
+
+test('M8: weicht der Kontoinhaber vom Namen der einreichenden Person ab, muss Freigeber 2 die Abweichung eigens bestätigen', async (t) => {
+  const { db, jobId, senden } = await spesenInFreigabe2(t, 'Andere Person');
+  const review = await senden({});
+  assert.match(review.text, /Kontoinhaber «Andere Person» weicht vom Namen der einreichenden Person «Ein Reicher» ab/);
+  assert.match(review.text, /name="zahlungshinweise_bestaetigt"/);
+  const stand = review.text.match(/name="zahlungsdaten_stand" value="([a-f0-9]+)"/)[1];
+
+  const ohneKlaerung = await senden({ zahlungsdaten_bestaetigt: 'ja', zahlungsdaten_stand: stand });
+  assert.equal(ohneKlaerung.status, 409, 'wie jede unvollständige Bestätigung der Zahlungsdaten');
+  assert.match(ohneKlaerung.text, /Bitte die Zahlungsdaten prüfen und bestätigen/);
+  assert.equal(getJobById(db, jobId).status, 'freigabe2');
+
+  const geklaert = await senden({ zahlungsdaten_bestaetigt: 'ja', zahlungsdaten_stand: stand, zahlungshinweise_bestaetigt: 'ja' });
+  assert.equal(geklaert.status, 302);
+  assert.equal(getJobById(db, jobId).status, 'abgeschlossen');
+});
+
+test('M8: passt der Kontoinhaber zum Namen, gibt es keinen Hinweis und keine zusätzliche Bestätigung', async (t) => {
+  const { senden } = await spesenInFreigabe2(t, 'Reicher Ein');
+  const review = await senden({});
+  assert.doesNotMatch(review.text, /weicht vom Namen/);
+  assert.doesNotMatch(review.text, /name="zahlungshinweise_bestaetigt"/);
+});
+
+test('Niedrig: der erste Klick «Zahlungsdaten prüfen» zeigt die Daten mit einer ruhigen Aufforderung, nicht als roten Fehlerkasten', async (t) => {
+  const { senden } = await spesenInFreigabe2(t, 'Ein Reicher');
+  const review = await senden({});
+  assert.match(review.text, /id="zahlungsdatenPruefung"/);
+  assert.doesNotMatch(review.text, /Bitte korrigieren/);
+  assert.match(review.text, /Bitte prüfe die Zahlungsdaten und bestätige sie/);
+  const stand = review.text.match(/name="zahlungsdaten_stand" value="([a-f0-9]+)"/)[1];
+  const ohneHaken = await senden({ zahlungsdaten_stand: stand });
+  assert.match(ohneHaken.text, /Bitte korrigieren/, 'ein vergessener Haken bleibt ein Fehler');
+});
+
+test('M8: in der Spielwiese (Testmodus) trägt das Beispielkonto den Namen der einreichenden Person, es gibt also keinen falschen Hinweis', async (t) => {
+  const { senden } = await spesenInFreigabe2(t, 'egal', { testmodus: true });
+  const review = await senden({});
+  assert.match(review.text, /id="zahlungsdatenPruefung"/);
+  assert.match(review.text, /Kontoinhaber:<\/strong> <span class="text-break">Ein Reicher<\/span>/);
+  assert.doesNotMatch(review.text, /weicht vom Namen/);
+});
+
+test('Gestaltung: Freigabe 2 labels the amount, shows the QR currency and keeps the file name out of the heading', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const { id } = await seedFreigabe2Job(db, { pdfPfad: '/tmp/a.pdf' });
+  db.prepare("UPDATE jobs SET betrag = '1234.50', lieferant = 'Muster AG', qr_waehrung = 'CHF', dateiname = 'upload.pdf' WHERE id = ?").run(id);
+  const res = await request(buildTestApp(db)).get(`/freigabe2/${id}`).set('x-test-person-id', '3');
+  assert.match(res.text, /<div class="entscheidung-label">Betrag<\/div>\s*<div class="entscheidung-betrag">\s*1234\.50\s*<span class="entscheidung-waehrung">CHF<\/span>/);
+  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(res.text)[1];
+  assert.match(h1, /^\s*Freigabe 2\s*<span class="beleg-nr"/);
+  assert.match(res.text, /<dt>Datei<\/dt><dd>upload\.pdf<\/dd>/);
+  db.close();
+});
+
+test('Gestaltung: without a QR currency Freigabe 2 claims none for invoices', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const { id } = await seedFreigabe2Job(db, { pdfPfad: '/tmp/a.pdf' });
+  db.prepare("UPDATE jobs SET betrag = '80.00' WHERE id = ?").run(id);
+  const res = await request(buildTestApp(db)).get(`/freigabe2/${id}`).set('x-test-person-id', '3');
+  assert.match(res.text, /<div class="entscheidung-label">Betrag<\/div>/);
+  assert.doesNotMatch(res.text, /entscheidung-waehrung/);
+  db.close();
+});

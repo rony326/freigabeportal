@@ -135,10 +135,10 @@ test('GET /kontierung/:id: eingeklappte Seitenleiste und Aktionszeile Zurück �
   const res = await agent.get(`/kontierung/${jobId}`);
   assert.equal(res.status, 200);
   assert.match(res.text, /<nav class="portal-seitenleiste eingeklappt/);
-  assert.match(res.text, /<a [^>]*href="\/pool"[^>]*title="Aufgaben"[^>]*aria-label="Aufgaben"/);
+  assert.match(res.text, /<a [^>]*href="\/pool"[^>]*aria-label="Aufgaben"/);
   const aktionen = res.text.match(/<div class="portal-aktionen[^"]*">[\s\S]*?<\/div>/);
   assert.ok(aktionen, '.portal-aktionen fehlt');
-  const zurueck = aktionen[0].indexOf('<a href="/pool" class="btn btn-primary btn-sm">← Zurück</a>');
+  const zurueck = aktionen[0].indexOf('<a href="/pool" class="btn btn-outline-secondary btn-sm">← Zurück</a>');
   const neuLaden = aktionen[0].indexOf('id="preview-refresh-btn"');
   const lieferant = aktionen[0].indexOf('data-bs-target="#neuer-lieferant-modal"');
   assert.ok(zurueck >= 0 && neuLaden > zurueck && lieferant > neuLaden, 'Reihenfolge Zurück → Vorschau neu laden → + Lieferant');

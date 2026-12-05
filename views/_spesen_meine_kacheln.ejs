@@ -14,6 +14,9 @@
             <% if (job.status === 'abgelehnt' && job.ablehnungsgrund) { %>
               — <%= job.ablehnungsgrund %>
             <% } %>
+            <% if (job.status === 'abgelehnt' && locals.spesenModulAktiv !== false) { %>
+              <div class="mt-1"><a href="/spesen/neu?vorlage=<%= job.id %>" class="btn btn-sm btn-outline-primary">Neu einreichen</a></div>
+            <% } %>
           </dd>
           <dt>Zeitstempel</dt>
           <dd>

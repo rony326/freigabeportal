@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { BUCHUNGSARTEN, BUCHUNGSART_LABEL, createKonto, updateKonto, deactivateKonto, activateKonto, getKontoById, listKonten, validateKontoRoles } from '../../db/kontenRepo.js';
 import { listActivePersons, getPersonById } from '../../db/personenRepo.js';
 import { createKontenImportRouter } from './kontenImport.js';
+import { leseText, MAX_LAENGE } from '../../utils/eingabe.js';
 
 // Anzeigename einer Person oder 'Unbekannt'.
 function personDisplayName(db, id) {
@@ -11,17 +12,35 @@ function personDisplayName(db, id) {
   return person ? `${person.vorname} ${person.nachname}` : String(id);
 }
 
-// Liest die vier Rollenfelder aus dem Formular.
-function readRoleFields(body) {
-  return {
-    kontonummer: body.kontonummer,
-    bezeichnung: body.bezeichnung,
-    freigeber1Id: body.freigeber1Id,
-    stellvertreter1Id: body.stellvertreter1Id,
-    freigeber2Id: body.freigeber2Id,
-    stellvertreter2Id: body.stellvertreter2Id,
-    buchungsart: body.buchungsart,
+// Liest die Formularfelder als Text. Ein mehrfach gesendetes Feld (Liste statt Einzelwert) ergibt einen
+// Eingabefehler in `errors` statt eines Absturzes weiter unten.
+function readRoleFields(body, errors = []) {
+  const text = (wert, feld, max = MAX_LAENGE.kennung) => {
+    const gelesen = leseText(wert, { max, feld });
+    if (gelesen.fehler) errors.push(gelesen.fehler);
+    return gelesen.wert;
   };
+  return {
+    kontonummer: text(body.kontonummer, 'Kontonummer'),
+    bezeichnung: text(body.bezeichnung, 'Bezeichnung', MAX_LAENGE.einzeilig),
+    freigeber1Id: text(body.freigeber1Id, 'Freigeber 1'),
+    stellvertreter1Id: text(body.stellvertreter1Id, 'Stellvertreter 1'),
+    freigeber2Id: text(body.freigeber2Id, 'Freigeber 2'),
+    stellvertreter2Id: text(body.stellvertreter2Id, 'Stellvertreter 2'),
+    buchungsart: body.buchungsart === undefined ? undefined : text(body.buchungsart, 'Buchungsart'),
+  };
+}
+
+// Eine Kontonummer gibt es genau einmal, auch unter den deaktivierten Konten (die lassen sich reaktivieren).
+// Zwei Konten mit derselben Nummer wären in jeder Auswahl und in der Buchhaltung nicht zu unterscheiden.
+// `eigeneId`: beim Bearbeiten das Konto selbst.
+function kontonummerVergeben(db, kontonummer, eigeneId = null) {
+  if (!kontonummer) return null;
+  const anderes = listKonten(db, { includeInactive: true }).find((k) => k.id !== eigeneId && String(k.kontonummer).trim() === kontonummer);
+  if (!anderes) return null;
+  return anderes.aktiv
+    ? `Die Kontonummer ${kontonummer} ist bereits vergeben (${anderes.bezeichnung}).`
+    : `Die Kontonummer ${kontonummer} ist bereits vergeben (${anderes.bezeichnung}, deaktiviert). Reaktiviere dieses Konto, statt ein zweites anzulegen.`;
 }
 
 // Fehlt die Buchungsart im Formular, bleibt sie beim Bearbeiten unverändert und ist beim Anlegen 'beides'.
@@ -39,6 +58,15 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
   // Import vor allen /:id-Routen, sonst fängt POST /:id den Pfad /import ab.
   router.use('/import', createKontenImportRouter({ db, csrfProtection }));
 
+  // Rückmeldung nach dem Deaktivieren: was mit den Belegen geschieht, die noch auf dem Konto laufen.
+  // Belege in Freigabe 2 sind fertig kontiert und laufen zu Ende; Belege vor der Kontierung brauchen ein anderes Konto.
+  function deaktiviertHinweis(kontoId) {
+    const konto = kontoId === null ? null : getKontoById(db, kontoId);
+    if (!konto || konto.aktiv) return null;
+    const anzahl = (status) => db.prepare('SELECT COUNT(*) AS n FROM jobs WHERE konto_id = ? AND status = ?').get(konto.id, status).n;
+    return { kontonummer: konto.kontonummer, inFreigabe2: anzahl('freigabe2'), vorKontierung: anzahl('zugewiesen') + anzahl('abgelehnt') };
+  }
+
   // GET /admin/konten – Liste (aktive und inaktive).
   router.get('/', (req, res) => {
     const zeigtAlle = req.query.alle === '1';
@@ -49,6 +77,7 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
     }));
     const zahl = (roh) => (/^\d+$/.test(String(roh ?? '')) ? Number(roh) : null);
     res.render('admin/konten-liste', {
+      deaktiviert: deaktiviertHinweis(zahl(req.query.deaktiviert)),
       BUCHUNGSART_LABEL, konten, zeigtAlle, gespeichert: req.query.gespeichert === '1', angelegt: zahl(req.query.angelegt), uebersprungen: zahl(req.query.uebersprungen) ?? 0,
     });
   });
@@ -60,11 +89,14 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
 
   // POST /admin/konten – legt ein Konto an (Validierung der Rollenbesetzung: validateKontoRoles).
   router.post('/', csrfProtection, (req, res) => {
-    const values = readRoleFields(req.body);
-    const errors = validateKontoRoles(db, values);
+    const eingabeFehler = [];
+    const values = readRoleFields(req.body, eingabeFehler);
+    const errors = [...eingabeFehler, ...validateKontoRoles(db, values)];
     pruefeBuchungsart(values, errors);
     if (!values.kontonummer) errors.push('Kontonummer ist ein Pflichtfeld.');
     if (!values.bezeichnung) errors.push('Bezeichnung ist ein Pflichtfeld.');
+    const doppelt = kontonummerVergeben(db, values.kontonummer);
+    if (doppelt) errors.push(doppelt);
 
     if (errors.length > 0) {
       return res.status(400).render('admin/konten-form', { BUCHUNGSARTEN, BUCHUNGSART_LABEL, konto: null, values, errors, personen: listActivePersons(db) });
@@ -104,17 +136,21 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
       return res.status(404).render('error', { message: 'Konto nicht gefunden.' });
     }
 
-    const values = readRoleFields(req.body);
+    const eingabeFehler = [];
+    const values = readRoleFields(req.body, eingabeFehler);
     const existingRoles = {
       freigeber1Id: konto.freigeber1_id,
       stellvertreter1Id: konto.stellvertreter1_id,
       freigeber2Id: konto.freigeber2_id,
       stellvertreter2Id: konto.stellvertreter2_id,
     };
-    const errors = validateKontoRoles(db, values, existingRoles);
+    const errors = [...eingabeFehler, ...validateKontoRoles(db, values, existingRoles)];
     pruefeBuchungsart(values, errors);
     if (!values.kontonummer) errors.push('Kontonummer ist ein Pflichtfeld.');
     if (!values.bezeichnung) errors.push('Bezeichnung ist ein Pflichtfeld.');
+    // Nur beim Wechsel der Nummer prüfen: ein Konto, das aus früherer Zeit eine doppelte Nummer hat, bleibt bearbeitbar.
+    const doppelt = values.kontonummer !== String(konto.kontonummer).trim() ? kontonummerVergeben(db, values.kontonummer, id) : null;
+    if (doppelt) errors.push(doppelt);
 
     if (errors.length > 0) {
       return res.status(400).render('admin/konten-form', { BUCHUNGSARTEN, BUCHUNGSART_LABEL, konto, values, errors, personen: listActivePersons(db) });
@@ -126,8 +162,9 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
 
   // POST /admin/konten/:id/deaktivieren – Konto abschalten (wird nie gelöscht).
   router.post('/:id/deaktivieren', csrfProtection, (req, res) => {
-    deactivateKonto(db, Number(req.params.id));
-    res.redirect('/admin/konten');
+    const id = Number(req.params.id);
+    deactivateKonto(db, id);
+    res.redirect(Number.isInteger(id) ? `/admin/konten?deaktiviert=${id}` : '/admin/konten');
   });
 
   // POST /admin/konten/:id/aktivieren – Konto wieder einschalten.

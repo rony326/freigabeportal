@@ -1,6 +1,11 @@
-<%- include('_seite_anfang', { titel: 'Fehler' }) %>
+<%- include('_seite_anfang', { titel: 'Fehler', aktionen: false }) %>
+<% /* Überschrift nach Antwortstatus (app.js stellt `antwortStatus` bereit; schlanke Test-Apps ohne ihn behalten den allgemeinen Titel):
+     «Es ist ein Fehler aufgetreten» klingt nach einem Defekt, auch wenn nur der Zugriff fehlt oder die Seite nicht existiert. */
+   const feStatus = typeof locals.antwortStatus === 'function' ? locals.antwortStatus() : 0;
+   const feTitel = locals.titel || ({ 400: 'Das hat nicht geklappt', 403: 'Kein Zugriff', 404: 'Nicht gefunden', 409: 'Inzwischen geändert', 413: 'Zu gross', 429: 'Zu viele Anfragen', 503: 'Gerade nicht erreichbar' })[feStatus] || 'Es ist ein Fehler aufgetreten';
+   const feZuAufgaben = Boolean(locals.currentPerson) && [403, 404, 409].includes(feStatus); %>
     <div class="seitenkopf">
-      <h1 class="seitenkopf-titel"><%= locals.titel || 'Es ist ein Fehler aufgetreten' %></h1>
+      <h1 class="seitenkopf-titel"><%= feTitel %></h1>
     </div>
     <p class="alert alert-<%= locals.hinweisArt === 'warning' ? 'warning' : 'danger' %>"><%= message %></p>
     <% if (locals.anmelden) { %>
@@ -21,7 +26,11 @@
         </form>
       <% } %>
     <% } %>
-    <% if (!locals.anmelden) { %>
+    <% if (feZuAufgaben) { %>
+      <%# Kein Zugriff, nicht gefunden, inzwischen geändert: meist hat jemand anderes den Beleg übernommen oder er ist erledigt. %>
+      <p class="text-muted">Vielleicht hat inzwischen jemand anderes den Beleg übernommen, oder er ist schon erledigt. Was aktuell bei dir liegt, siehst du unter «Aufgaben».</p>
+      <p><a href="/pool" class="btn btn-primary">Zu meinen Aufgaben</a></p>
+    <% } else if (!locals.anmelden) { %>
       <p><a href="/" class="btn btn-outline-secondary">Zurück zur Startseite</a></p>
     <% } %>
 <%- include('_seite_ende') %>

@@ -1,0 +1,23 @@
+<%- include('../_seite_anfang', { titel }) %>
+<%# Rückfrage vor einer ungewöhnlich grossen Änderung (z. B. eine Gruppe verliert alle Rechte, mehrere Module
+    gehen auf einmal aus). Das Formular schickt dieselben Werte noch einmal, ergänzt um bestaetigt=ja.
+    Erwartet: titel, frage, punkte (Texte), hinweis, aktion (Adresse), felder ([name, wert]-Paare), knopf. %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel"><%= titel %></h1>
+    </div>
+    <div class="alert alert-warning" role="alert">
+      <p class="fw-semibold mb-2"><%= frage %></p>
+      <ul class="mb-0">
+        <% punkte.forEach((punkt) => { %><li><%= punkt %></li><% }) %>
+      </ul>
+    </div>
+    <p class="text-muted"><%= hinweis %></p>
+    <form method="post" action="<%= aktion %>">
+      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+      <% felder.forEach(([name, wert]) => { %><input type="hidden" name="<%= name %>" value="<%= wert %>">
+      <% }) %>
+      <input type="hidden" name="bestaetigt" value="ja">
+      <a class="btn btn-outline-secondary" href="<%= aktion %>">Abbrechen</a>
+      <button type="submit" class="btn btn-danger"><%= knopf %></button>
+    </form>
+<%- include('../_seite_ende') %>

@@ -23,22 +23,31 @@ export function listFreigabenByJob(db, jobId) {
   return db.prepare('SELECT * FROM freigaben WHERE job_id = ? ORDER BY id').all(jobId);
 }
 
-// Wer für diesen Vorgang auf Stufe 1 oder 2 einen Interessenskonflikt erklärt hat. Ein erklärter
-// Konflikt gehört zur Rechnung, nicht zu einem Routing-Zustand: gelesen wird deshalb der Verlauf
-// (freigaben), den weder Admin-Umhängen noch Ablehnung oder Überarbeitung zurücksetzen. Für
-// Stufe 1 zählt zusätzlich jobs.freigabe1_eskaliert_von (Eskalation ohne eigenen Verlaufseintrag).
-export function listKonfliktmelder(db, jobId, stufe) {
-  if (stufe !== 1 && stufe !== 2) throw new Error(`Unbekannte Freigabe-Stufe: ${stufe}`);
-  const rolle = stufe === 1 ? 'freigabe1_eskalation' : 'freigabe2_eskalation';
-  const melder = new Set(db.prepare('SELECT person_id FROM freigaben WHERE job_id = ? AND rolle = ?').all(jobId, rolle).map((f) => f.person_id));
-  if (stufe === 1) {
-    const job = db.prepare('SELECT freigabe1_eskaliert_von FROM jobs WHERE id = ?').get(jobId);
-    if (job?.freigabe1_eskaliert_von) melder.add(job.freigabe1_eskaliert_von);
-  }
+// Rollen im Verlauf, mit denen ein Interessenskonflikt erklärt wird (Stufe 1 und Stufe 2).
+export const KONFLIKT_ROLLEN = ['freigabe1_eskalation', 'freigabe2_eskalation'];
+// Dieselbe Regel als SQL für Listenabfragen in jobsRepo.js: Alias `f` = freigaben, äussere Tabelle `jobs`.
+export const KONFLIKT_ZEILE_SQL = "f.job_id IN (jobs.id, jobs.aufgesplittet_von) AND f.rolle IN ('freigabe1_eskalation', 'freigabe2_eskalation')";
+
+// Wer für diesen Beleg einen Interessenskonflikt erklärt hat -- egal auf welcher Stufe. Ein erklärter
+// Konflikt gehört zur Rechnung, nicht zu einer Stufe oder einem Routing-Zustand (Prüfbericht 2026-12-05, H1:
+// wer bei Freigabe 1 «befangen» meldete, konnte als Ferienvertretung oder nach Umhängen Freigabe 2 erteilen).
+// Gelesen wird deshalb der Verlauf (freigaben), den weder Admin-Umhängen noch Ablehnung oder Überarbeitung
+// zurücksetzen; bei einem Teilbeleg zählt auch der Verlauf der Ursprungsrechnung. Zusätzlich zählt
+// jobs.freigabe1_eskaliert_von (Eskalation ohne eigenen Verlaufseintrag).
+// @returns {Set<string>} Personen-ids
+export function listKonfliktmelder(db, jobId) {
+  const job = db.prepare('SELECT freigabe1_eskaliert_von, aufgesplittet_von FROM jobs WHERE id = ?').get(jobId);
+  const melder = new Set(
+    db
+      .prepare("SELECT person_id FROM freigaben WHERE job_id IN (?, ?) AND rolle IN ('freigabe1_eskalation', 'freigabe2_eskalation')")
+      .all(jobId, job?.aufgesplittet_von ?? null)
+      .map((f) => f.person_id)
+  );
+  if (job?.freigabe1_eskaliert_von) melder.add(job.freigabe1_eskaliert_von);
   return melder;
 }
 
-// true, wenn die Person auf dieser Stufe einen Interessenskonflikt gemeldet hat (darf dann nicht selbst freigeben).
-export function istKonfliktmelder(db, jobId, stufe, personId) {
-  return Boolean(personId) && listKonfliktmelder(db, jobId, stufe).has(personId);
+// true, wenn die Person für diesen Beleg einen Interessenskonflikt gemeldet hat (darf ihn dann auf keiner Stufe freigeben).
+export function istKonfliktmelder(db, jobId, personId) {
+  return Boolean(personId) && listKonfliktmelder(db, jobId).has(personId);
 }

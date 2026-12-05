@@ -4,7 +4,7 @@
     </div>
     <p class="text-muted">RFC3161-Zeitstempel-Server (TSA) für abgeschlossene Rechnungen. Leere TSA-URL deaktiviert die Funktion vollständig — es wird dann weder bei Freigabe-2-Abschluss noch beim Zeitstempel-Nachholen-Job ein Zeitstempel versucht, und n8n darf abgeschlossene Rechnungen ohne Wartezeit abholen.</p>
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger">
+      <div class="alert alert-danger" role="alert" data-fehler-fokus>
         <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
       </div>
     <% } %>

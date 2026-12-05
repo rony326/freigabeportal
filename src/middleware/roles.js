@@ -16,6 +16,12 @@ export const NICHT_ANGEMELDET_MELDUNG = 'Du bist nicht angemeldet, oder deine An
 // Wie oben, für die CSRF-Fehlerseite (app.js), wenn dabei keine Anmeldung mehr besteht.
 export const ANMELDUNG_ABGELAUFEN_MELDUNG = 'Deine Anmeldung ist abgelaufen. Deshalb ist die Sicherheitsprüfung fehlgeschlagen und deine Eingaben wurden nicht gespeichert. Bitte melde dich neu an und gib sie noch einmal ein.';
 
+// Sitzung besteht noch, die Person wurde aber inzwischen deaktiviert (Sync: in ChurchTools archiviert oder gelöscht).
+// «Bitte melde dich an» allein wäre hier irreführend: eine neue Anmeldung hilft erst, wenn die Person in ChurchTools wieder
+// aktiv ist (der Login reaktiviert sie dann, db/personenRepo.js upsertPerson).
+export const ZUGANG_DEAKTIVIERT_TITEL = 'Dein Zugang ist deaktiviert';
+export const ZUGANG_DEAKTIVIERT_MELDUNG = 'Dein Zugang zum Portal wurde deaktiviert. Das geschieht, wenn deine Person in ChurchTools archiviert oder gelöscht wurde. Wenn das ein Versehen ist, wende dich bitte an die Administration. Sobald du in ChurchTools wieder aktiv bist, kannst du dich neu anmelden.';
+
 // Protokolliert (fail-safe) und verweigert. Die Entscheidung ist bereits gefallen, bevor hier
 // irgendetwas protokolliert wird; ein Protokollfehler aendert weder Status noch Antwort.
 // 401-Antwort + Zugriffs-Audit `nicht_angemeldet`. Drei Fälle:
@@ -26,6 +32,10 @@ export const ANMELDUNG_ABGELAUFEN_MELDUNG = 'Deine Anmeldung ist abgelaufen. Des
 // - alles andere (POST, Datei-/Download-Ziele): 401-Seite mit Knopf «Anmelden», ohne Umleitung und ohne Merken.
 export function verweigereNichtAngemeldet(req, res) {
   meldeZugriffVerweigert(req, { grund: 'nicht_angemeldet', status: 401 });
+  if (req.currentPerson && !req.currentPerson.aktiv) {
+    if (erwartetJson(req)) return res.status(401).json({ error: ZUGANG_DEAKTIVIERT_MELDUNG });
+    return res.status(401).render('error', { titel: ZUGANG_DEAKTIVIERT_TITEL, message: ZUGANG_DEAKTIVIERT_MELDUNG, anmelden: true, hinweisArt: 'warning' });
+  }
   if (erwartetJson(req)) return res.status(401).json({ error: 'Bitte melde dich an, um fortzufahren.' });
   if (req.method === 'GET' && erwartetHtml(req) && req.session && !req.session.personId) {
     const ziel = sichereRueckkehr(req.originalUrl);

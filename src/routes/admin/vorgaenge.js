@@ -71,7 +71,7 @@ export function createVorgaengeRouter({ db, config, mailer, csrfProtection = (re
       personId: k.person_id,
     }));
     const kandidaten = listRapportEmpfaengerKandidaten(db)
-      .filter((p) => !offeneIds.has(p.churchtools_person_id))
+      .filter((p) => !offeneIds.has(p.churchtools_person_id) && p.churchtools_person_id !== job.rapport_markiert_von)
       .map((p) => ({ id: p.churchtools_person_id, name: `${p.vorname} ${p.nachname}` }));
     return { empfaenger, kandidaten, markiertVon: nameVon(job.rapport_markiert_von), markiertAm: job.rapport_markiert_am, bemerkung: job.rapport_bemerkung };
   }
@@ -80,7 +80,7 @@ export function createVorgaengeRouter({ db, config, mailer, csrfProtection = (re
   function renderDetail(req, res, status, job, { errors = [], werte = {}, umgehaengt = false, standOverride = null, rapportHinweis = null } = {}) {
     const darfEingreifen = kannEingreifen(req) && istUmhaengbar(job);
     res.status(status).render('admin/vorgang-detail', {
-      vorgang: beschreibeVorgang(db, job),
+      vorgang: beschreibeVorgang(db, job, { config }),
       auditLog: buildAuditLog(db, job.id),
       auffaelligkeitenBestaetigt: auffaelligkeitenKasten(db, job.id),
       pdfUrl: canViewJobPdf(db, config, req.currentPerson, job) ? buildSignedDownloadUrl(config, job.id, PDF_PREVIEW_TTL_SECONDS) : null,
@@ -109,11 +109,11 @@ export function createVorgaengeRouter({ db, config, mailer, csrfProtection = (re
       personId: typeof req.query.person === 'string' ? req.query.person : '',
       nurProbleme: req.query.probleme === '1',
     };
-    const alle = listLaufendeVorgaenge(db);
+    const alle = listLaufendeVorgaenge(db, {}, config);
     const personen = [...new Map(alle.filter((v) => v.zustaendig.personId).map((v) => [v.zustaendig.personId, v.zustaendig.name])).entries()]
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const vorgaenge = listLaufendeVorgaenge(db, filter);
+    const vorgaenge = listLaufendeVorgaenge(db, filter, config);
     res.render('admin/vorgaenge-liste', {
       vorgaenge,
       kommentarInfo: kommentarInfoFuer(db, config, req.currentPerson, vorgaenge.map((v) => v.id)),

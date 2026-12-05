@@ -12,7 +12,7 @@
     <p class="text-muted">Lade Belege zu Kreditkartenkäufen hier hoch, sobald du sie hast. Sie werden erst verbucht, wenn die Monatsabrechnung der Karte eintrifft und abgeglichen wird.</p>
     <% if (gespeichert) { %><div class="alert alert-success">Gespeichert.</div><% } %>
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
     <% } %>
 
     <% if (karten.length > 0) { %>

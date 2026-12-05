@@ -2517,7 +2517,7 @@ test('POST /kontierung/:id/aufsplitten succeeds for a job that never had a Betra
     .set('x-test-person-id', '1')
     .type('form')
     .send({
-      kreditorId: splitLieferant(db), gesamtbetrag: '150.00',
+      kreditorId: splitLieferant(db), rechnungsnummer: 'RE-1', zahlungsziel: '2026-09-01', gesamtbetrag: '150.00',
       teilKontoId: [String(kontoId), String(kontoId)],
       teilBetrag: ['100.00', '50.00'],
     });
@@ -2552,6 +2552,54 @@ test('POST /kontierung/:id/aufsplitten rejects fewer than two Teilbeträge', asy
   assert.equal(res.status, 400);
   assert.match(res.text, /Mindestens zwei Teilbeträge/);
   assert.equal(getJobById(db, id).status, 'zugewiesen');
+  db.close();
+  rmSync(jobsDir, { recursive: true, force: true });
+});
+
+test('M2: POST /kontierung/:id/aufsplitten lehnt mehr als 25 Teile ab, es entsteht kein einziger Teilbeleg', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-test-'));
+  const { id, kontoId } = seedJobMitDateien(db, jobsDir, { betrag: '26.00' });
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+
+  const res = await request(app)
+    .post(`/kontierung/${id}/aufsplitten`)
+    .set('x-test-person-id', '1')
+    .type('form')
+    .send({
+      kreditorId: splitLieferant(db), gesamtbetrag: '26.00',
+      teilKontoId: Array.from({ length: 26 }, () => String(kontoId)),
+      teilBetrag: Array.from({ length: 26 }, () => '1.00'),
+    });
+
+  assert.equal(res.status, 400);
+  assert.match(res.text, /höchstens 25 Teile/);
+  assert.equal(getJobById(db, id).status, 'zugewiesen');
+  assert.equal(listSplitKinder(db, id).length, 0);
+  db.close();
+  rmSync(jobsDir, { recursive: true, force: true });
+});
+
+test('M2: POST /kontierung/:id/aufsplitten nimmt genau 25 Teile an', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-test-'));
+  const { id, kontoId } = seedJobMitDateien(db, jobsDir, { betrag: '25.00' });
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+
+  const res = await request(app)
+    .post(`/kontierung/${id}/aufsplitten`)
+    .set('x-test-person-id', '1')
+    .type('form')
+    .send({
+      kreditorId: splitLieferant(db), gesamtbetrag: '25.00',
+      teilKontoId: Array.from({ length: 25 }, () => String(kontoId)),
+      teilBetrag: Array.from({ length: 25 }, () => '1.00'),
+    });
+
+  assert.equal(res.status, 302);
+  assert.equal(listSplitKinder(db, id).length, 25);
   db.close();
   rmSync(jobsDir, { recursive: true, force: true });
 });
@@ -2659,7 +2707,7 @@ test('POST /kontierung/:id/aufsplitten escalates to Portal-Admin, not back to th
     .set('x-test-person-id', '2')
     .type('form')
     .send({
-      kreditorId: splitLieferant(db), gesamtbetrag: '200.00',
+      kreditorId: splitLieferant(db), rechnungsnummer: 'RE-1', zahlungsziel: '2026-09-01', gesamtbetrag: '200.00',
       teilKontoId: [String(kontoId), String(kontoId)],
       teilBetrag: ['120.00', '80.00'],
       teilInteressenskonflikt: ['false', 'true'],
@@ -2695,7 +2743,7 @@ test('POST /kontierung/:id/aufsplitten keeps escalating to Portal-Admin on a Zei
     .set('x-test-person-id', '99')
     .type('form')
     .send({
-      kreditorId: splitLieferant(db), gesamtbetrag: '200.00',
+      kreditorId: splitLieferant(db), rechnungsnummer: 'RE-1', zahlungsziel: '2026-09-01', gesamtbetrag: '200.00',
       teilKontoId: [String(kontoId), String(kontoId)],
       teilBetrag: ['120.00', '80.00'],
       teilInteressenskonflikt: ['false', 'true'],
@@ -2803,7 +2851,7 @@ test('POST /kontierung/:id/aufsplitten lets an admin-escalated Portal-Admin stil
     .set('x-test-person-id', '99')
     .type('form')
     .send({
-      kreditorId: splitLieferant(db), gesamtbetrag: '200.00',
+      kreditorId: splitLieferant(db), rechnungsnummer: 'RE-1', zahlungsziel: '2026-09-01', gesamtbetrag: '200.00',
       teilKontoId: [String(kontoId), String(kontoId)],
       teilBetrag: ['120.00', '80.00'],
     });
@@ -4498,6 +4546,69 @@ test('Kontierung mit einem deaktivierten Konto wird abgelehnt', async () => {
   db.close();
 });
 
+test('M5: ein Beleg, der schon einem inzwischen deaktivierten Konto zugeordnet ist, lässt sich darauf nicht mehr kontieren', async () => {
+  const db = openDatabase(':memory:');
+  const { kontoId, kreditorId, id } = seedKontierbaren(db, 'beides');
+  db.prepare('UPDATE jobs SET konto_id = ? WHERE id = ?').run(kontoId, id);
+  deactivateKonto(db, kontoId);
+  const app = buildTestApp(db, createStubMailer());
+
+  const formular = await request(app).get(`/kontierung/${id}`).set('x-test-person-id', '1');
+  assert.equal(formular.status, 200);
+  assert.match(formular.text, /Konto «3000 Unterhalt» wurde deaktiviert/);
+  assert.doesNotMatch(formular.text, new RegExp(`<option value="${kontoId}"[^>]*data-buchungsart`), 'das deaktivierte Konto steht nicht mehr in der Kontoauswahl');
+
+  const res = await request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form')
+    .send(kontierungFormular({ kontoId: String(kontoId), kreditorId: String(kreditorId), typ: 'rechnung' }));
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Konto «3000 Unterhalt» wurde deaktiviert/);
+  assert.equal(getJobById(db, id).status, 'zugewiesen');
+  db.close();
+});
+
+test('Niedrig: Kontierung lehnt ein Zahlungsziel ab, das es nicht gibt (31.02.) oder das mehr als zehn Jahre entfernt liegt (9999)', async () => {
+  const db = openDatabase(':memory:');
+  const { kontoId, kreditorId, id } = seedKontierbaren(db, 'beides');
+  const app = buildTestApp(db, createStubMailer());
+  const senden = (zahlungsziel) => request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form')
+    .send(kontierungFormular({ kontoId: String(kontoId), kreditorId: String(kreditorId), typ: 'rechnung', zahlungsziel }));
+  for (const zahlungsziel of ['2026-02-31', '9999-12-31', '1900-01-01']) {
+    const res = await senden(zahlungsziel);
+    assert.equal(res.status, 400, zahlungsziel);
+    assert.match(res.text, /Zahlungsziel/, zahlungsziel);
+  }
+  assert.match((await senden('9999-12-31')).text, /Bitte das Jahr prüfen/);
+  assert.equal(getJobById(db, id).status, 'zugewiesen');
+  db.close();
+});
+
+test('Niedrig: Kontierung lehnt einen Betrag von 0 und absurd hohe Beträge ab', async () => {
+  const db = openDatabase(':memory:');
+  const { kontoId, kreditorId, id } = seedKontierbaren(db, 'beides');
+  const app = buildTestApp(db, createStubMailer());
+  const senden = (betrag) => request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form')
+    .send(kontierungFormular({ kontoId: String(kontoId), kreditorId: String(kreditorId), typ: 'rechnung', betrag }));
+  assert.match((await senden('0.00')).text, /Der Betrag muss grösser als 0 sein/);
+  assert.match((await senden('99999999999.99')).text, /Der Betrag ist zu hoch/);
+  assert.equal(getJobById(db, id).status, 'zugewiesen');
+  db.close();
+});
+
+test('Niedrig: Aufsplitten lehnt Teilbeträge von 0 ab', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-test-'));
+  const { id, kontoId } = seedJobMitDateien(db, jobsDir, { betrag: '100.00' });
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+  const res = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form')
+    .send({ kreditorId: splitLieferant(db), gesamtbetrag: '100.00', teilKontoId: [String(kontoId), String(kontoId), String(kontoId)], teilBetrag: ['100.00', '0.00', '0'] });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Jeder Teilbetrag muss grösser als 0 sein/);
+  assert.equal(listSplitKinder(db, id).length, 0);
+  db.close();
+  rmSync(jobsDir, { recursive: true, force: true });
+});
+
 test('GET /kontierung/:id: jede Konto-Option trägt data-buchungsart', async () => {
   const db = openDatabase(':memory:');
   const { kontoId, id } = seedKontierbaren(db, 'gutschrift');
@@ -4816,5 +4927,195 @@ test('POST /kontierung/:id: Admin-Mail nach Vier-Augen-Umleitung nennt das Vier-
   assert.ok(mail, 'die Admin-Gruppe wird benachrichtigt');
   assert.match(mail.text, /bereits Freigabe 1 erteilt hat \(Vier-Augen-Prinzip\) und keine Stellvertretung übernehmen kann/);
   assert.doesNotMatch(mail.text, /Interessenskonflikt/);
+  db.close();
+});
+
+// --- Prüfbericht 2026-12-05, H3: Aufsplitten verlangt Rechnungsnummer und Zahlungsziel wie die Kontierung ---
+
+function seedSplitOhneRechnungsangaben(db, jobsDir) {
+  const seed = seedJobMitDateien(db, jobsDir, { betrag: '200.00' });
+  db.prepare('UPDATE jobs SET rechnungsnummer = NULL, zahlungsziel = NULL WHERE id = ?').run(seed.id);
+  return seed;
+}
+const splitBasis = (db, kontoId) => ({ kreditorId: splitLieferant(db), gesamtbetrag: '200.00', teilKontoId: [String(kontoId), String(kontoId)], teilBetrag: ['120.00', '80.00'] });
+
+test('H3: Aufsplitten ohne Rechnungsnummer und Zahlungsziel wird abgelehnt (Schritt 1), nichts wird aufgesplittet', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h3-'));
+  const { id, kontoId } = seedSplitOhneRechnungsangaben(db, jobsDir);
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+
+  for (const felder of [{}, { rechnungsnummer: '', zahlungsziel: '' }, { rechnungsnummer: '   ', zahlungsziel: '' }]) {
+    const res = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form').send({ ...splitBasis(db, kontoId), ...felder });
+    assert.equal(res.status, 400, JSON.stringify(felder));
+    assert.match(res.text, /Bitte eine Rechnungsnummer angeben\./);
+    assert.match(res.text, /Bitte ein Zahlungsziel angeben\./);
+    assert.equal(startSchritt(res.text), '1');
+  }
+  assert.equal(getJobById(db, id).status, 'zugewiesen');
+  assert.equal(listSplitKinder(db, id).length, 0);
+  db.close();
+});
+
+test('H3: Im Assistenten erfasste Rechnungsnummer und Zahlungsziel gehen an alle Teile, auch ohne KI-Werte', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h3-'));
+  const { id, kontoId } = seedSplitOhneRechnungsangaben(db, jobsDir);
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+
+  const res = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form')
+    .send({ ...splitBasis(db, kontoId), rechnungsnummer: 'RE-2026-77', zahlungsziel: '2026-12-31' });
+  assert.equal(res.status, 302);
+  const kinder = listSplitKinder(db, id);
+  assert.equal(kinder.length, 2);
+  for (const kind of kinder) {
+    assert.equal(kind.rechnungsnummer, 'RE-2026-77');
+    assert.equal(kind.zahlungsziel, '2026-12-31');
+  }
+  assert.equal(getJobById(db, id).rechnungsnummer, 'RE-2026-77');
+  db.close();
+});
+
+test('H3: Eine Gutschrift lässt sich ohne Zahlungsziel aufsplitten, aber nicht ohne Rechnungsnummer', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h3-'));
+  const { id, kontoId } = seedSplitOhneRechnungsangaben(db, jobsDir);
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+
+  const ohneNummer = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form').send({ ...splitBasis(db, kontoId), typ: 'gutschrift' });
+  assert.equal(ohneNummer.status, 400);
+  assert.match(ohneNummer.text, /Bitte eine Rechnungsnummer angeben\./);
+  assert.doesNotMatch(ohneNummer.text, /Bitte ein Zahlungsziel angeben\./);
+  const mitNummer = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form').send({ ...splitBasis(db, kontoId), typ: 'gutschrift', rechnungsnummer: 'GS-1' });
+  assert.equal(mitNummer.status, 302);
+  db.close();
+});
+
+test('H3: Der Aufsplitten-Assistent zeigt Rechnungsnummer und Zahlungsziel auch ohne KI-Werte', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h3-'));
+  const { id } = seedSplitOhneRechnungsangaben(db, jobsDir);
+  const res = await request(buildTestAppMitDateien(db, createStubMailer(), jobsDir)).get(`/kontierung/${id}?aufsplitten=1`).set('x-test-person-id', '1');
+  assert.equal(res.status, 200);
+  const formular = splitFormular(res.text);
+  assert.match(formular, /id="split-rechnungsnummer"[^>]*name="rechnungsnummer"/);
+  assert.match(formular, /id="split-zahlungsziel"[^>]*name="zahlungsziel"/);
+  db.close();
+});
+
+// --- Prüfbericht 2026-12-05, H2: Lieferant und Typ eines Teilbelegs gelten für die ganze Rechnung ---
+
+async function seedUeberarbeitbarenTeilbeleg(db, jobsDir, app) {
+  const { id, kontoId } = seedJobMitDateien(db, jobsDir, { betrag: '200.00' });
+  const kreditorId = splitLieferant(db);
+  const split = await request(app).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form')
+    .send({ kreditorId, gesamtbetrag: '200.00', teilKontoId: [String(kontoId), String(kontoId)], teilBetrag: ['120.00', '80.00'] });
+  assert.equal(split.status, 302);
+  const teil = listSplitKinder(db, id).find((k) => k.betrag === '120.00');
+  // In Freigabe 2 abgelehnt und zur Überarbeitung wieder geöffnet.
+  assert.ok(ablehnenJob(db, teil.id, { abgelehntVon: '3', grund: 'bitte prüfen' }));
+  assert.ok(wiederOeffnenJob(db, teil.id, '1'));
+  return { teilId: teil.id, kontoId, kreditorId };
+}
+
+test('H2: Ein Teilbeleg lässt sich nicht mit einem anderen Lieferanten neu kontieren', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h2-'));
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+  const { teilId, kontoId, kreditorId } = await seedUeberarbeitbarenTeilbeleg(db, jobsDir, app);
+  const anderer = kreditorOhneIbanPflicht(db, { name: 'Andere GmbH' });
+
+  const res = await request(app).post(`/kontierung/${teilId}`).set('x-test-person-id', '1').type('form')
+    .send(kontierungFormular({ kontoId: String(kontoId), kreditorId: String(anderer), betrag: '120.00', rechnungsnummer: 'RE-1' }));
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Teil einer aufgesplitteten Rechnung[^<]*Lieferant/);
+  assert.equal(getJobById(db, teilId).status, 'zugewiesen');
+  assert.equal(String(getJobById(db, teilId).kreditor_id), String(kreditorId));
+  db.close();
+});
+
+test('H2: Ein Teilbeleg lässt sich nicht als Gutschrift neu kontieren, wenn die Rechnung eine Rechnung ist', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h2-'));
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+  const { teilId, kontoId, kreditorId } = await seedUeberarbeitbarenTeilbeleg(db, jobsDir, app);
+
+  const res = await request(app).post(`/kontierung/${teilId}`).set('x-test-person-id', '1').type('form')
+    .send(kontierungFormular({ kontoId: String(kontoId), kreditorId: String(kreditorId), betrag: '120.00', rechnungsnummer: 'RE-1', typ: 'gutschrift' }));
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Teil einer aufgesplitteten Rechnung[^<]*Typ/);
+  assert.equal(getJobById(db, teilId).typ, 'rechnung');
+  db.close();
+});
+
+test('H2: Ein Teilbeleg mit unverändertem Lieferanten und Typ lässt sich neu kontieren', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-h2-'));
+  const app = buildTestAppMitDateien(db, createStubMailer(), jobsDir);
+  const { teilId, kontoId, kreditorId } = await seedUeberarbeitbarenTeilbeleg(db, jobsDir, app);
+
+  const res = await request(app).post(`/kontierung/${teilId}`).set('x-test-person-id', '1').type('form')
+    .send(kontierungFormular({ kontoId: String(kontoId), kreditorId: String(kreditorId), betrag: '120.00', rechnungsnummer: 'RE-1' }));
+  assert.equal(res.status, 302);
+  assert.equal(getJobById(db, teilId).status, 'freigabe2');
+  db.close();
+});
+
+// --- Prüfbericht 2026-12-05, M1: keine Mail mit einem Link, den die Person nicht öffnen kann ---
+
+test('M1: «Zurück in den Pool» mit Hinweis-Konto mailt Freigeber 1 nur, wenn er den Pool sehen kann (Buchhaltung)', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const kontoMitBuchhaltung = seedKontoAndPersonen(db);
+  upsertPerson(db, { id: '5', vorname: 'Person5', nachname: 'Muster', email: 'p5@example.org', gruppen: ['10'], loggedInNow: true });
+  for (const id of ['6', '7', '8', '9']) upsertPerson(db, { id, vorname: `Person${id}`, nachname: 'Muster', email: `p${id}@example.org`, gruppen: [], loggedInNow: true });
+  const kontoOhneBuchhaltung = createKonto(db, { kontonummer: '4000', bezeichnung: 'Jugend', freigeber1Id: '6', stellvertreter1Id: '7', freigeber2Id: '8', stellvertreter2Id: '9' });
+  const mailer = createStubMailer();
+  const app = buildTestApp(db, mailer);
+  const id = createJob(db, { eingangAm: '2026-08-15T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+
+  claimJob(db, id, '5');
+  const ohne = await request(app).post(`/kontierung/${id}/zurueck-in-pool`).set('x-test-person-id', '5').type('form').send({ hinweisKontoId: String(kontoOhneBuchhaltung) });
+  assert.equal(ohne.status, 302);
+  assert.equal(getJobById(db, id).hinweis_konto_id, kontoOhneBuchhaltung, 'der Hinweis bleibt am Beleg');
+  assert.deepEqual(mailer.sent.map((m) => m.to), [], 'Person 6 sieht den Pool nicht und bekommt keinen Link dorthin');
+
+  claimJob(db, id, '5');
+  const mit = await request(app).post(`/kontierung/${id}/zurueck-in-pool`).set('x-test-person-id', '5').type('form').send({ hinweisKontoId: String(kontoMitBuchhaltung) });
+  assert.equal(mit.status, 302);
+  assert.deepEqual(mailer.sent.map((m) => m.to), ['p1@example.org']);
+  db.close();
+});
+
+test('Gestaltung: the Kontierung heading names the step and the Beleg number; the file name is a secondary line with a short explanation', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedKontoAndPersonen(db);
+  const id = createJob(db, { eingangAm: '2026-08-15T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'upload.pdf', pdfPfad: '/tmp/a.pdf' });
+  claimJob(db, id, '1');
+  const res = await request(buildTestApp(db, createStubMailer())).get(`/kontierung/${id}`).set('x-test-person-id', '1');
+  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(res.text)[1];
+  assert.match(h1, /^\s*Kontierung\s*<span class="beleg-nr"/);
+  assert.doesNotMatch(h1, /upload\.pdf/);
+  assert.match(res.text, /Quelle: Scanner · Datei: upload\.pdf/);
+  assert.match(res.text, /Kontieren heisst: dem Beleg Konto, Lieferant und Betrag zuordnen\./);
+  db.close();
+});
+
+test('Gestaltung: the search fields for Konto and Lieferant take over the label of their select', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedKontoAndPersonen(db);
+  const id = createJob(db, { eingangAm: '2026-08-15T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'upload.pdf', pdfPfad: '/tmp/a.pdf' });
+  claimJob(db, id, '1');
+  const res = await request(buildTestApp(db, createStubMailer())).get(`/kontierung/${id}`).set('x-test-person-id', '1');
+  assert.match(res.text, /input\.setAttribute\('aria-label', beschriftung\.textContent\.trim\(\)\)/);
   db.close();
 });

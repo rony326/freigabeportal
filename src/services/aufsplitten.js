@@ -21,6 +21,7 @@ import { listKreditorIbansByKreditor } from '../db/kreditorIbanRepo.js';
 import { sendeAuffaelligkeitenWarnung } from './auffaelligkeitenWarnung.js';
 import { ibanBefund } from './betrugspruefung.js';
 import { sendNotification, sendNotificationMitVertretung, resolveEmpfaenger, freigabe2AnAdminGrund } from './notify.js';
+import { personHasRole } from '../middleware/roles.js';
 
 // teilPosition landet später wörtlich auf der gemeinsamen Stempelseite der Splitgruppe
 // (stampGruppenDokument, pdfStamp.js), die mit pdf-lib's Helvetica-Standardfont gezeichnet wird —
@@ -278,6 +279,12 @@ export function erzeugeTeilJobs(db, { job, teile, konten, person, ip, begruendun
   return ergebnis;
 }
 
+// Sieht die Person den Pool? Dort liegen unzugewiesene Belege, sichtbar nur für die Buchhaltung. Eine Mail mit Link
+// zum Pool geht nur an Personen, die ihn auch öffnen können.
+export function siehtPool(config, person) {
+  return Boolean(person) && Array.isArray(person.gruppen) && personHasRole(person, config, 'buchhaltung');
+}
+
 // Verschickt nach dem Commit die Mails zu allen angelegten Teilvorgängen (nächste zuständige Person je Behandlung).
 export async function benachrichtigeNachAufsplitten(db, mailer, config, { job, ergebnis, person }) {
   for (const { id: kindId, konto } of ergebnis.selbstFreigegeben) {
@@ -352,7 +359,8 @@ export async function benachrichtigeNachAufsplitten(db, mailer, config, { job, e
 
   for (const { id: kindId, konto } of ergebnis.fremdeKonten) {
     const freigeber1 = getPersonById(db, konto.freigeber1_id);
-    if (freigeber1) {
+    // Nur wer den Pool sehen kann (Buchhaltung), bekommt den Link dorthin (Prüfbericht 2026-12-05, M1).
+    if (freigeber1 && siehtPool(config, freigeber1)) {
       await sendNotification(db, mailer, {
         to: freigeber1.email,
         typ: 'zuweisung',

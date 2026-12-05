@@ -22,13 +22,18 @@ export function createAblehnungRouter({ db, config, csrfProtection = (req, res, 
   function loadAuthorizedJob(req, res) {
     const job = getJobById(db, Number(req.params.id));
     if (!job || job.status !== 'abgelehnt') {
-      res.status(403).render('error', { message: 'Dieser Job ist für dich aktuell nicht zur Überarbeitung verfügbar.' });
+      res.status(403).render('error', { message: 'Dieser Beleg ist für dich aktuell nicht zur Überarbeitung verfügbar.' });
       return null;
     }
     // Eine abgelehnte Spesenposition erfüllt die Prüfungen auf Status/zugewiesen_an unten genau wie eine gewöhnliche Rechnung; /:id/ueberarbeiten würde so
     // still ablehnungsgrund löschen und nach /kontierung/:id umleiten — falsch für Spesen (siehe die identische Sperre in kontierung.js).
+    // Die einreichende Person landet nicht auf einer Sackgasse, sondern bei ihrer Position in «Meine Spesen» (dort: «Neu einreichen»).
     if (job.quelle === 'spesen') {
-      res.status(403).render('error', { message: 'Diese Spesen-Position kann nicht über die Kontierung bearbeitet werden.' });
+      if (req.method === 'GET' && job.eingereicht_von === req.currentPerson.churchtools_person_id) {
+        res.redirect(`/meine-spesen#spesen-meine-row-${job.id}`);
+        return null;
+      }
+      res.status(403).render('error', { message: 'Abgelehnte Spesen-Positionen werden nicht überarbeitet. Die einreichende Person kann die Auslage unter «Meine Spesen» neu einreichen.' });
       return null;
     }
     const authorized = job.freigabe1_eskaliert_an_admin
@@ -36,7 +41,7 @@ export function createAblehnungRouter({ db, config, csrfProtection = (req, res, 
       : job.zugewiesen_an === req.currentPerson.churchtools_person_id ||
         istAktiveVertretungFuer(db, req.currentPerson.churchtools_person_id, job.zugewiesen_an);
     if (!authorized) {
-      res.status(403).render('error', { message: 'Dieser Job ist für dich aktuell nicht zur Überarbeitung verfügbar.' });
+      res.status(403).render('error', { message: 'Dieser Beleg ist für dich aktuell nicht zur Überarbeitung verfügbar.' });
       return null;
     }
     return job;

@@ -54,6 +54,18 @@ function isPdf(buffer) {
 
 // B2: Eingangsprüfung im PDF-Worker vorübergehend nicht möglich (Überlastung, Zeitlimit, Absturz, Worker
 // nicht startbar) → 503 mit Retry-After; n8n wiederholt die Einreichung (docs/n8n-schnittstelle.md).
+// Höchstlängen beim Eingang (Zeichen). Absender: «Name <adresse>», eine Mailadresse allein hat höchstens 254.
+const MAX_DATEINAME = 200;
+const MAX_ABSENDER = 320;
+const EIN_TAG_MS = 86_400_000;
+
+// Kürzt einen überlangen Dateinamen vor der Endung und behält diese (aus «xxxx….pdf» bleibt erkennbar ein PDF).
+function kuerzeDateiname(name) {
+  if (name.length <= MAX_DATEINAME) return name;
+  const endung = /\.[A-Za-z0-9]{1,5}$/.exec(name)?.[0] ?? '';
+  return `${name.slice(0, MAX_DATEINAME - endung.length - 1)}…${endung}`;
+}
+
 function antworteVoruebergehendNichtVerfuegbar(res, err, dateiname) {
   console.warn(`PDF-Eingang vorübergehend nicht prüfbar (${err.name}): ${JSON.stringify(String(dateiname || '(ohne Dateiname)').slice(0, 200))}`);
   res.set('Retry-After', String(RETRY_AFTER_SEKUNDEN));
@@ -119,13 +131,23 @@ export function createN8nJobsRouter({ db, config, mailer, pdfArbeit = null }) {
         };
         if (duplikatAntwort()) return;
 
-        const { quelle, absender, dateiname } = req.body;
+        const { quelle } = req.body;
         if (!VALID_QUELLEN.has(quelle)) {
           return res.status(400).json({ error: 'quelle muss "scanner" oder "lieferant" sein.' });
         }
-        if (!dateiname) {
+        if (!req.body.dateiname) {
           return res.status(400).json({ error: 'dateiname ist ein Pflichtfeld.' });
         }
+        // Mehrfach gesendete Felder kämen als Liste an und würden weiter unten abstürzen.
+        for (const feld of ['dateiname', 'absender']) {
+          if (req.body[feld] !== undefined && typeof req.body[feld] !== 'string') {
+            return res.status(400).json({ error: `${feld} muss ein einzelner Text sein.` });
+          }
+        }
+        // Überlange Werte kürzen statt ablehnen: Der Beleg soll nie an einem langen Mailbetreff scheitern,
+        // aber ein 5000 Zeichen langer Name macht jede Liste unbrauchbar.
+        const dateiname = kuerzeDateiname(req.body.dateiname.trim());
+        const absender = (req.body.absender || '').trim().slice(0, MAX_ABSENDER);
 
         // Optionale Vorbefüllung (z. B. KI-gelesen): ungültige Werte werden still verworfen, nie 400.
         const vorbefuellung = leseEingangVorbefuellung(req.body);
@@ -137,6 +159,13 @@ export function createN8nJobsRouter({ db, config, mailer, pdfArbeit = null }) {
             return res.status(400).json({ error: 'eingang_am ist kein gültiges Datum.' });
           }
           // Die normalisierte ISO-Form speichern, nicht die Rohangabe — die Erinnerungs-/Eskalationsläufe vergleichen eingang_am als einfachen Text mit einer ISO-Schwelle, ein fehlerhaft formatierter, aber parsbarer Wert (z. B. nicht ISO), roh gespeichert, könnte einen Vorgang dauerhaft für diese Vergleiche unsichtbar machen.
+          // Ein Datum in der Zukunft erreicht nie eine Erinnerungsfrist, eines aus grauer Vorzeit löst sofort alle aus.
+          if (parsed.getTime() > Date.now() + EIN_TAG_MS) {
+            return res.status(400).json({ error: 'eingang_am liegt in der Zukunft.' });
+          }
+          if (parsed.getTime() < Date.now() - 5 * 366 * EIN_TAG_MS) {
+            return res.status(400).json({ error: 'eingang_am liegt mehr als fünf Jahre zurück.' });
+          }
           eingangAm = parsed.toISOString();
         } else {
           eingangAm = new Date().toISOString();

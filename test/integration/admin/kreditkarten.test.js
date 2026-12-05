@@ -109,3 +109,38 @@ test('POST /admin/kreditkarten validates the Absender-Muster like the Zuweisungs
 function listKreditkartenCount(db) {
   return db.prepare('SELECT COUNT(*) AS n FROM kreditkarten').get().n;
 }
+
+test('M3: zwei Karten mit demselben Absender-Muster brauchen je eigene Endziffern, sonst sind ihre Abrechnungen nicht zu unterscheiden', async () => {
+  const db = setup();
+  const app = buildApp(db);
+  const karte = (felder) => ({ bezeichnung: 'Visa', verantwortlichId: '2', erfassungOffen: '1', absenderMuster: 'viseca.ch', ...felder });
+  const senden = (felder, id = '') => request(app).post(`/admin/kreditkarten${id}`).set('x-test-person-id', '1').type('form').send(karte(felder));
+  assert.equal((await senden({ bezeichnung: 'Visa Jugend' })).status, 302);
+
+  const ohneZiffern = await senden({ bezeichnung: 'Visa Büro' });
+  assert.equal(ohneZiffern.status, 400);
+  assert.match(ohneZiffern.text, /«Visa Jugend» hat denselben Absender/);
+  assert.match(ohneZiffern.text, /Endziffern/);
+
+  const andereOhne = await senden({ bezeichnung: 'Visa Büro', karteEndziffern: '2222' });
+  assert.equal(andereOhne.status, 400, 'die bestehende Karte hat noch keine Endziffern');
+  assert.match(andereOhne.text, /bei «Visa Jugend» zuerst die Endziffern/);
+  assert.equal(listKreditkartenCount(db), 1);
+
+  assert.equal((await senden({ bezeichnung: 'Visa Jugend', karteEndziffern: '1111' }, '/1')).status, 302, 'die eigene Karte bleibt speicherbar');
+  const gleiche = await senden({ bezeichnung: 'Visa Büro', karteEndziffern: '1111' });
+  assert.equal(gleiche.status, 400);
+  assert.match(gleiche.text, /dieselben Endziffern/);
+  assert.equal((await senden({ bezeichnung: 'Visa Büro', karteEndziffern: '2222' })).status, 302);
+  assert.equal(listKreditkartenCount(db), 2);
+  db.close();
+});
+
+test('Niedrig: mehrfach gesendete Felder im Kartenformular ergeben einen Eingabefehler (400) statt Fehler 500', async () => {
+  const db = setup();
+  const res = await request(buildApp(db)).post('/admin/kreditkarten').set('x-test-person-id', '1').type('form').send('bezeichnung=a&bezeichnung=b&verantwortlichId=2&erfassungOffen=1');
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Bezeichnung: Bitte genau einen Text angeben/);
+  assert.equal(listKreditkartenCount(db), 0);
+  db.close();
+});

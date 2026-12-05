@@ -18,7 +18,7 @@ import { pdfArbeit, PdfWorkerFehler, antworteSpaeterErneut, PDF_VORUEBERGEHEND_M
 import { setZeitstempelMitNachweis } from '../services/zeitstempel.js';
 import { speichereTsaNachweis } from '../services/tsaNachweis.js';
 import { fetchPersonById, extractCustomFieldValue } from '../services/churchtools.js';
-import { validateSpesenPayment, paymentReviewFingerprint, ermittleRechnungsZahlung, zahlungBestaetigungspflichtig, ZAHLUNGSHINWEIS_TEXT } from '../services/paymentApproval.js';
+import { validateSpesenPayment, kontoinhaberPasstZuPerson, paymentReviewFingerprint, ermittleRechnungsZahlung, zahlungBestaetigungspflichtig, ZAHLUNGSHINWEIS_TEXT } from '../services/paymentApproval.js';
 import { buildSignedDownloadUrl, PDF_PREVIEW_TTL_SECONDS } from '../services/downloadUrl.js';
 import { sendNotification, sendNotificationMitVertretung, resolveEmpfaenger } from '../services/notify.js';
 import { istAktiveVertretungFuer } from '../services/vertretung.js';
@@ -59,16 +59,17 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
   }
 
   // Zahlungsdaten samt Fingerabdruck (gegen veraltete Formulare) und Hinweistexten für die Bestätigung im Formular.
-  function zahlungsReview(job, konto, zahlung, personId) {
+  // `texte`: genauere Hinweistexte für diesen Vorgang (z. B. mit den beiden Namen), sonst gilt der allgemeine Text.
+  function zahlungsReview(job, konto, zahlung, personId, texte = {}) {
     const payment = { art: zahlung.art, daten: zahlung.daten, abgleich: zahlung.abgleich, hinweise: zahlung.hinweise };
-    return { ...payment, fingerprint: paymentReviewFingerprint(job, konto, payment, personId), hinweisTexte: zahlung.hinweise.map((h) => ZAHLUNGSHINWEIS_TEXT[h]) };
+    return { ...payment, fingerprint: paymentReviewFingerprint(job, konto, payment, personId), hinweisTexte: zahlung.hinweise.map((h) => texte[h] ?? ZAHLUNGSHINWEIS_TEXT[h]) };
   }
 
   // Lädt den Vorgang und prüft die Berechtigung (effektiver Freigeber 2 oder Vertretung; bei Admin-Eskalation Superadmin) samt Sperren gegen Selbstfreigabe; bei Mangel 403 gerendert und null geliefert.
   function loadAuthorized(req, res) {
     const job = getJobById(db, Number(req.params.id));
     if (!job || job.status !== 'freigabe2') {
-      res.status(403).render('error', { message: 'Für diesen Job ist aktuell keine Freigabe 2 möglich.' });
+      res.status(403).render('error', { message: 'Für diesen Beleg ist aktuell keine Freigabe 2 möglich.' });
       return null;
     }
     const konto = getKontoById(db, job.konto_id);
@@ -92,10 +93,10 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
       });
       return null;
     }
-    // Ein erklärter Interessenskonflikt gehört zur Rechnung: wer ihn auf dieser Stufe erklärt hat,
+    // Ein erklärter Interessenskonflikt gehört zur Rechnung: wer ihn erklärt hat (bei Freigabe 1 oder 2),
     // darf Freigabe 2 nie erteilen -- unabhängig davon, wie der Vorgang ihn wieder erreicht
     // (Admin-Umhängen mit anschliessender Ablehnung, Ferienvertretung, Admin-Gruppe).
-    if (istKonfliktmelder(db, job.id, 2, req.currentPerson.churchtools_person_id)) {
+    if (istKonfliktmelder(db, job.id, req.currentPerson.churchtools_person_id)) {
       res.status(403).render('error', {
         message: 'Du hast für diese Rechnung einen Interessenskonflikt erklärt und kannst Freigabe 2 nicht erteilen.',
       });
@@ -117,7 +118,7 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
     const freigaben = listFreigabenByJob(db, job.id);
     const freigabe1 = freigaben.findLast((f) => f.rolle === 'freigeber1');
     if (!freigabe1) {
-      return res.status(500).render('error', { message: 'Freigabe 1 fehlt für diesen Job — bitte an den Portal-Admin wenden.' });
+      return res.status(500).render('error', { message: 'Freigabe 1 fehlt für diesen Beleg — bitte an den Portal-Admin wenden.' });
     }
     const freigeber1Person = getPersonById(db, freigabe1.person_id);
     const spesenEinreicher = job.quelle === 'spesen' ? getPersonById(db, job.eingereicht_von) : null;
@@ -354,10 +355,13 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
 
       let zahlungsdaten = null;
       let zahlung;
+      const hinweisTexte = {};
       if (job.quelle === 'spesen') {
         if (job.eingereicht_von) {
           try {
-            const einreicher = await fetchPersonById(config.churchtools, config.churchtools.syncServiceToken, job.eingereicht_von);
+            const lokal = getPersonById(db, job.eingereicht_von);
+            const einreicher = await fetchPersonById(config.churchtools, config.churchtools.syncServiceToken, job.eingereicht_von,
+              lokal ? { testmodusKontoinhaber: `${lokal.vorname} ${lokal.nachname}` } : {});
             const ibanRoh = extractCustomFieldValue(einreicher, config.churchtools.customFieldIban);
             zahlungsdaten = validateSpesenPayment(ibanRoh, extractCustomFieldValue(einreicher, config.churchtools.customFieldKontoinhaber));
           } catch (err) {
@@ -367,7 +371,15 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
         if (!zahlungsdaten) {
           return renderForm(req, res, 400, result, { interessenskonflikt, begruendung }, ['Freigabe gesperrt: Eine gültige Schweizer IBAN und der Kontoinhaber müssen in ChurchTools hinterlegt und abrufbar sein.']);
         }
-        zahlung = { art: 'spesen', daten: zahlungsdaten, abgleich: null, hinweise: [] };
+        // Der Kontoinhaber aus ChurchTools wird mit dem Namen der einreichenden Person verglichen. Eine Abweichung
+        // sperrt nichts (gemeinsames Konto, Mädchenname), Freigeber 2 muss sie aber eigens bestätigen.
+        const einreicherPerson = getPersonById(db, job.eingereicht_von);
+        const hinweise = [];
+        if (!kontoinhaberPasstZuPerson(zahlungsdaten.kontoinhaber, einreicherPerson)) {
+          hinweise.push('kontoinhaber_abweichung');
+          hinweisTexte.kontoinhaber_abweichung = `Der Kontoinhaber «${zahlungsdaten.kontoinhaber}» weicht vom Namen der einreichenden Person «${einreicherPerson.vorname} ${einreicherPerson.nachname}» ab. Bitte kläre, ob das Konto wirklich ihr gehört (zum Beispiel ein gemeinsames Konto).`;
+        }
+        zahlung = { art: 'spesen', daten: zahlungsdaten, abgleich: null, hinweise };
       } else {
         zahlung = rechnungsZahlung(job);
         if (zahlung.fehler) return renderForm(req, res, 400, result, { interessenskonflikt, begruendung }, []);
@@ -375,7 +387,7 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
       const zahlungPflichtig = zahlungBestaetigungspflichtig(zahlung);
       let zahlungsStand = null;
       if (zahlungPflichtig) {
-        const review = zahlungsReview(job, konto, zahlung, req.currentPerson.churchtools_person_id);
+        const review = zahlungsReview(job, konto, zahlung, req.currentPerson.churchtools_person_id, hinweisTexte);
         const bestaetigt = req.body.zahlungsdaten_bestaetigt === 'ja' && req.body.zahlungsdaten_stand === review.fingerprint &&
           (zahlung.hinweise.length === 0 || req.body.zahlungshinweise_bestaetigt === 'ja');
         if (!bestaetigt) {
@@ -383,6 +395,12 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
           const standGeaendert = changed && req.body.zahlungsdaten_stand !== review.fingerprint;
           const text = standGeaendert ? 'Der Zahlungs- oder Vorgangsstand wurde geändert. Bitte erneut prüfen und bestätigen.' : 'Bitte die Zahlungsdaten prüfen und bestätigen.';
           const feld = standGeaendert ? null : (req.body.zahlungsdaten_bestaetigt !== 'ja' ? 'zahlungsdatenBestaetigt' : (zahlung.hinweise.length > 0 ? 'zahlungshinweiseBestaetigt' : null));
+          // Spesen: Der erste Klick («Zahlungsdaten prüfen») holt die Daten erst aus ChurchTools. Da war nichts
+          // falsch, also kein roter Fehlerkasten, sondern eine ruhige Aufforderung über den Zahlungsdaten.
+          if (zahlung.art === 'spesen' && !changed) {
+            res.locals.zahlungsAufforderung = 'Bitte prüfe die Zahlungsdaten und bestätige sie mit dem Haken. Danach kannst du freigeben.';
+            return renderForm(req, res, 400, result, { interessenskonflikt, begruendung }, [], review);
+          }
           return renderForm(req, res, changed ? 409 : 400, result, { interessenskonflikt, begruendung },
             [text], review, feld ? { [feld]: text } : {});
         }
@@ -455,7 +473,7 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
         if (err instanceof PdfWorkerFehler) {
           antworteSpaeterErneut(res, err, 'Freigabe 2');
           return renderForm(req, res, 503, result, { interessenskonflikt, begruendung }, [PDF_VORUEBERGEHEND_MELDUNG_OHNE_DATEI],
-            zahlungPflichtig ? zahlungsReview(job, konto, zahlung, req.currentPerson.churchtools_person_id) : null);
+            zahlungPflichtig ? zahlungsReview(job, konto, zahlung, req.currentPerson.churchtools_person_id, hinweisTexte) : null);
         }
         return renderForm(req, res, 400, result, { interessenskonflikt, begruendung }, [err.message]);
       }
@@ -508,7 +526,7 @@ export function createFreigabe2Router({ db, config, mailer, csrfProtection = (re
         if (kommentarStandVon(db, job.id) !== stampKommentarStand) {
           db.exec('ROLLBACK');
           unlinkSync(tmpPfad);
-          return renderForm(req, res, 409, result, { interessenskonflikt, begruendung }, [NEUER_KOMMENTAR], zahlungPflichtig ? zahlungsReview(job, konto, zahlung, req.currentPerson.churchtools_person_id) : null);
+          return renderForm(req, res, 409, result, { interessenskonflikt, begruendung }, [NEUER_KOMMENTAR], zahlungPflichtig ? zahlungsReview(job, konto, zahlung, req.currentPerson.churchtools_person_id, hinweisTexte) : null);
         }
         createFreigabe(db, {
           jobId: job.id,

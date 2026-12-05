@@ -174,6 +174,17 @@ test('POST kk-abgleich: 400 on sum mismatch, on Eigenbeleg without reason, on no
   t.cleanup();
 });
 
+test('M2: POST kk-abgleich lehnt mehr als 100 Positionen ab, nichts wird angelegt', async () => {
+  const t = await setup();
+  const zeilen = Array.from({ length: 101 }, () => ({ art: 'eigenbeleg', kontoId: t.eigen, betrag: '1.00', grund: 'Beleg verloren' }));
+  const res = await post(t, '1', { gesamtbetrag: '101.00', zeilen });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /höchstens 100 Positionen/);
+  assert.equal(getJobById(t.db, t.jobId).status, 'zugewiesen');
+  assert.equal(listSplitKinder(t.db, t.jobId).length, 0);
+  t.cleanup();
+});
+
 test('POST kk-abgleich: a receipt discarded meanwhile makes the whole Abgleich fail with 409, no children, no leftover files', async () => {
   const t = await setup();
   const b = await t.beleg('12.00', 'Einzelkauf', t.eigen);

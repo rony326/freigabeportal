@@ -59,10 +59,17 @@ async function konten(page) {
     .filter((o) => o.value && !o.disabled).map((o) => ({ id: o.value, text: o.textContent.trim(), eigen: o.hasAttribute('data-eigenes-konto') })));
 }
 
+// Rechnungsnummer und Zahlungsziel sind in Schritt 1 Pflicht (Prüfbericht 2026-12-05, H3); ein schon vorhandener Wert bleibt stehen.
+async function rechnungsangaben(page) {
+  if (!await page.locator('#split-rechnungsnummer').inputValue()) await page.locator('#split-rechnungsnummer').fill('RE-SPLIT-1');
+  if (!await page.locator('#split-zahlungsziel').inputValue()) await page.locator('#split-zahlungsziel').fill('2026-12-31');
+}
+
 async function schritt2(page, { gesamt = '210.00', versand = '10.00' } = {}) {
   await page.locator('#split-kreditorId').selectOption(String(b.server.ids.langerKreditor));
   await page.locator('#gesamtbetrag').fill(gesamt);
   await page.locator('#versandkosten').fill(versand);
+  await rechnungsangaben(page);
   await weiter(page);
   await page.locator('section[data-schritt="2"]').waitFor({ state: 'visible' });
 }
@@ -213,10 +220,38 @@ test('Weiter erst mit gültigen Angaben', async () => {
   assert.match(await page.locator('#split-zusammenfassung').textContent(), /Interessenskonflikt/);
 });
 
+test('Schritt 1 verlangt Rechnungsnummer und bei Rechnungen das Zahlungsziel, bevor es weitergeht', async () => {
+  const page = await b.neueSeite(kontierung(), { als: 'test-1' });
+  await oeffnen(page);
+  await page.locator('#split-kreditorId').selectOption(String(b.server.ids.langerKreditor));
+  await page.locator('#gesamtbetrag').fill('210.00');
+  await page.locator('#split-rechnungsnummer').fill('');
+  await page.locator('#split-zahlungsziel').fill('');
+  await weiter(page);
+  await page.locator(BANNER).waitFor({ state: 'visible' });
+  assert.match(await page.locator(BANNER).textContent(), /Bitte eine Rechnungsnummer angeben\.[\s\S]*Bitte ein Zahlungsziel angeben\./);
+  assert.deepEqual(await sichtbareSchritte(page), ['1']);
+  // Der Banner-Link führt zum Feld.
+  await page.locator(`${BANNER} a`, { hasText: 'Rechnungsnummer' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'split-rechnungsnummer');
+
+  await page.locator('#split-rechnungsnummer').fill('RE-77');
+  await weiter(page);
+  assert.doesNotMatch(await page.locator(BANNER).textContent(), /Rechnungsnummer/);
+  assert.match(await page.locator(BANNER).textContent(), /Bitte ein Zahlungsziel angeben\./);
+  assert.deepEqual(await sichtbareSchritte(page), ['1']);
+
+  // Eine Gutschrift hat kein Fälligkeitsdatum: ohne Zahlungsziel geht es weiter.
+  await page.locator('label[for="split-typGutschrift"]').click();
+  await weiter(page);
+  assert.deepEqual(await sichtbareSchritte(page), ['2']);
+});
+
 test('Enter sendet nicht ab, sondern geht einen Schritt weiter', async () => {
   const page = await b.neueSeite(`${kontierung()}?aufsplitten=1`, { als: 'test-1' });
   const url = page.url();
   await page.locator('#split-kreditorId').selectOption(String(b.server.ids.langerKreditor));
+  await rechnungsangaben(page);
   await page.locator('#gesamtbetrag').fill('100.00');
   await page.locator('#gesamtbetrag').press('Enter');
   assert.deepEqual(await sichtbareSchritte(page), ['2']);
@@ -355,6 +390,7 @@ for (const [breite, hoehe] of [[360, 700], [800, 700], [1280, 800]]) {
     const page = await b.neueSeite(`${kontierung()}?aufsplitten=1`, { als: 'test-1' });
     await page.setViewportSize({ width: breite, height: hoehe });
     await page.locator('#split-kreditorId').selectOption(String(b.server.ids.langerKreditor));
+    await rechnungsangaben(page);
     await page.locator('#gesamtbetrag').fill('100.00');
     await page.locator('#versandkosten').press('Enter');
     await wartetImBlick(page, '#split-kopf');
@@ -383,6 +419,7 @@ test('«Zurück» und «Weiter» stehen auch am Ende von Schritt 1 und 2', async
   const url = page.url();
   assert.equal(await page.locator('#split-zurueck-unten-1').count(), 0);
   await page.locator('#split-kreditorId').selectOption(String(b.server.ids.langerKreditor));
+  await rechnungsangaben(page);
   await page.locator('#gesamtbetrag').fill('');
   await page.locator('#split-weiter-unten-1').click();
   await page.locator(BANNER).waitFor({ state: 'visible' });

@@ -30,6 +30,16 @@ test('erkenneKarte returns null when nothing or more than one card matches, and 
   db.close();
 });
 
+test('M3: zwei Karten desselben Herausgebers werden über die Endziffern auseinandergehalten', () => {
+  const { db, visa } = setup();
+  const visa2 = createKreditkarte(db, { bezeichnung: 'Visa Büro', karteEndziffern: '7777', verantwortlichId: '1', erfassungOffen: true, absenderMuster: 'viseca.ch' });
+  assert.equal(erkenneKarte(db, { absender: 'noreply@viseca.ch', text: 'Karte **** 7777' }).karte.id, visa2);
+  assert.equal(erkenneKarte(db, { absender: 'noreply@viseca.ch', text: 'Karte **** 4242' }).karte.id, visa);
+  assert.equal(erkenneKarte(db, { absender: 'noreply@viseca.ch', text: 'ohne Ziffern' }), null, 'ohne Endziffern bleibt es mehrdeutig');
+  assert.equal(erkenneKarte(db, { absender: 'noreply@viseca.ch', text: 'Karten 7777 und 4242' }), null, 'beide Karten im Text bleibt mehrdeutig');
+  db.close();
+});
+
 test('hatErkennbareKarten is true only while an active card has an Absender-Muster or Endziffern', () => {
   const { db, visa, master } = setup();
   assert.equal(hatErkennbareKarten(db), true);

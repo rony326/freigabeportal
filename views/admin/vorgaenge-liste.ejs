@@ -66,7 +66,7 @@
                 <td>
                   <%= v.statusLabel %><% if (v.fortschritt) { %> <small class="text-body-secondary">(<%= v.fortschritt %>)</small><% } %>
                   <% v.kennzeichen.forEach((k) => { %><span class="badge text-bg-secondary ms-1"><%= k %></span><% }) %>
-                  <% if (v.haengt) { %><span class="badge text-bg-danger ms-1">hängt</span><% } %>
+                  <% if (v.haengt) { %><span class="badge text-bg-danger ms-1" title="<%= v.haengtGrund || '' %>">hängt</span><% } %>
                   <% if (v.ueberfaellig) { %><span class="badge text-bg-warning ms-1">überfällig</span><% } %>
                 </td>
                 <td><%= v.zustaendig.name %><% if (v.zustaendig.vertretungName) { %><br><small class="text-body-secondary">vertreten durch <%= v.zustaendig.vertretungName %></small><% } %></td>

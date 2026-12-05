@@ -1,7 +1,7 @@
 // Gemeinsame Prüfung und Anlage von Kreditoren (Lieferanten) für das Admin-Formular und die Schnellanlage in der Kontierung.
 
 import { getKontoById, kontoErlaubtFuerTyp } from '../db/kontenRepo.js';
-import { createKreditor, ZAHLUNGSARTEN, brauchtIban } from '../db/kreditorenRepo.js';
+import { createKreditor, listKreditoren, ZAHLUNGSARTEN, brauchtIban } from '../db/kreditorenRepo.js';
 import { createKreditorIban, findKreditorIbanByIban } from '../db/kreditorIbanRepo.js';
 import { createZuweisungsregel, findZuweisungsregelByMuster } from '../db/zuweisungsregelnRepo.js';
 import { normalizeIban, isValidIbanInternational } from './ibanUtils.js';
@@ -22,6 +22,31 @@ export function pruefeStandardKonto(db, kontoId) {
   return konto && !kontoErlaubtFuerTyp(konto, 'rechnung') ? STANDARD_KONTO_FEHLER : null;
 }
 
+// Namen vergleichen ohne Rücksicht auf Gross-/Kleinschreibung und mehrfache Leerzeichen.
+const nameNormalisiert = (name) => String(name ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-CH');
+
+/**
+ * Zwei Lieferanten mit gleichem Namen (und verschiedener IBAN) sind in der Auswahl der Kontierung nicht zu
+ * unterscheiden: ein klassisches Betrugsmuster. Die IBAN-Endung in der Auswahl zu zeigen, kommt nicht in Frage,
+ * weil die Kontierung genau diese vier Zeichen als Gegenprobe abfragt. Deshalb muss der Name eindeutig sein,
+ * auch gegenüber deaktivierten Lieferanten (die lassen sich reaktivieren).
+ * @param {number|null} eigeneId beim Bearbeiten der Lieferant selbst
+ * @returns {string|null} Fehlermeldung oder null
+ */
+export function pruefeKreditorName(db, name, { eigeneId = null } = {}) {
+  const gesucht = nameNormalisiert(name);
+  if (!gesucht) return null;
+  const anderer = listKreditoren(db, { includeInactive: true }).find((k) => k.id !== eigeneId && nameNormalisiert(k.name) === gesucht);
+  if (!anderer) return null;
+  const zusatz = anderer.aktiv ? '' : ' (deaktiviert)';
+  return `Es gibt bereits einen Lieferanten mit dem Namen «${anderer.name}»${zusatz}. Zwei gleichnamige Lieferanten lassen sich in der Auswahl nicht unterscheiden. Bitte ergänze den Namen, zum Beispiel um den Ort.`;
+}
+
+// true, wenn sich zwei Namen nur in Gross-/Kleinschreibung oder Leerzeichen unterscheiden.
+export function gleicherKreditorName(a, b) {
+  return nameNormalisiert(a) === nameNormalisiert(b);
+}
+
 /**
  * Prüft die Eingaben für einen neuen Lieferanten (Name, Zahlungsart, IBAN-Pflicht und -Gültigkeit, Standardkonto).
  * @returns {{errors: string[], normalizedIban: string}}
@@ -32,6 +57,8 @@ export function pruefeNeuenKreditor(db, { name, zahlungsart, iban, kontoId = nul
   const kontoFehler = pruefeStandardKonto(db, kontoId);
   if (kontoFehler) errors.push(kontoFehler);
   if (!name || !name.trim()) errors.push('Name ist ein Pflichtfeld.');
+  const namensFehler = pruefeKreditorName(db, name);
+  if (namensFehler) errors.push(namensFehler);
   if (!ZAHLUNGSARTEN.includes(zahlungsart)) {
     errors.push('Zahlungsart ist ungültig.');
   } else if (brauchtIban(zahlungsart) && !normalizedIban) {

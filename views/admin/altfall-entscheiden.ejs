@@ -6,7 +6,7 @@
     </div>
     <div class="alert alert-warning"><%= anzeige.grund %></div>
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul></div>
     <% } %>
     <% if (anzeige.fehler) { %><div class="alert alert-danger"><%= anzeige.fehler %></div><% } %>
 

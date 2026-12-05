@@ -4,7 +4,7 @@
     </div>
 <div style="max-width: 720px">
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
     <% } %>
     <form method="post" action="<%= karte ? `/admin/kreditkarten/${karte.id}` : '/admin/kreditkarten' %>">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">

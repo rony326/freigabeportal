@@ -69,6 +69,12 @@ ungültiger Wert: nur der gültige wird übernommen. Prüfung in
 `src/services/eingangVorbefuellung.js`. Bestehende n8n-Workflows ohne diese
 Felder funktionieren unverändert.
 
+**Längen und Datum beim Eingang:** `dateiname` wird auf 200 Zeichen gekürzt (die Endung
+bleibt, davor steht `…`), `absender` auf 320 Zeichen; gekürzt statt abgewiesen, damit keine
+Rechnung in n8n hängen bleibt. Ein Feld, das mehrfach gesendet wird (Liste statt Text), ergibt
+`400` «`<feld>` muss ein einzelner Text sein.». `eingang_am` darf höchstens einen Tag in der
+Zukunft und höchstens fünf Jahre zurück liegen, sonst `400`.
+
 Antworten: `201` mit `{id, status}` bei neuer Rechnung, `200` mit
 `{id, status, duplikat: true}` bei bytegleichem Wiederholungs-Upload
 (SHA-256-Hash-Vergleich — macht die Schnittstelle idempotent gegenüber
@@ -101,6 +107,10 @@ nach der Wartezeit wiederholen** (wie beim Wartungsmodus, «Retry On Fail» mit
 Pause); erst nach mehreren erfolglosen Versuchen zur manuellen Bearbeitung
 weiterleiten. Vorschaubild und QR-Erkennung sind dagegen weiterhin best effort:
 scheitern sie, entsteht der Job trotzdem (ohne Vorschaubild bzw. QR-Daten).
+
+**Fehlerantworten sind immer JSON:** unbekannte Adresse unter `/api/n8n/` → `404
+{"error": "Nicht gefunden."}`, kaputter Anfrage-Inhalt → `400 {"error": "Ungültiger
+Anfrage-Inhalt."}`, unerwarteter Fehler → `500 {"error": "Interner Fehler.", "fehlerId"}`.
 
 ## Wartungsmodus (503)
 

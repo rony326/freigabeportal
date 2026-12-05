@@ -275,6 +275,18 @@ test('ersetzen: alte Zeile entfernt mit ersetzt_durch_id, neue Person bekommt Ma
   assert.match(detail.text, /Empfänger ersetzt/);
 });
 
+test('M4: ersetzen durch die Person, die den Rapport markiert hat → 400 (niemand bestätigt den eigenen Rapport)', async (t) => {
+  const x = await seedRapport(t);
+  const [k1] = listKenntnisnahmen(x.db, x.jobId);
+  const res = await ersetzen(x, k1.id, { neuePersonId: '1', begruendung: 'Person ist abwesend' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /hat den Rapport selbst weitergegeben/);
+  assert.equal(listKenntnisnahmen(x.db, x.jobId).filter((k) => !k.entfernt_am).some((k) => k.person_id === '1'), false);
+  const detail = await request(x.app).get(`/admin/vorgaenge/${x.jobId}`).set('x-test-person-id', '99');
+  const auswahl = detail.text.slice(detail.text.indexOf('name="neuePersonId"'));
+  assert.doesNotMatch(auswahl.slice(0, auswahl.indexOf('</select>')), /<option value="1"/);
+});
+
 test('ersetzen mit Begründung < 10 Zeichen → 400; ohne workflow_eingreifen → 403; schon offene oder gleiche Person → 409', async (t) => {
   const x = await seedRapport(t);
   const [k1, k2] = listKenntnisnahmen(x.db, x.jobId);

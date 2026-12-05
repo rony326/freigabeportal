@@ -95,6 +95,7 @@ const TEXTE = [
     pfad: '/ferienmodus',
     titel: 'Hilfe: Ferienmodus',
     worum: 'Bist du abwesend, erhält dein Stellvertreter für diese Zeit zusätzlichen Zugriff auf deine Aufgaben.',
+    tipp: 'Wähle jemanden, der in dieser Zeit da ist. Wer selbst abwesend ist, kann dich nicht vertreten.',
   },
 ];
 

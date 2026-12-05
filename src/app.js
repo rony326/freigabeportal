@@ -101,7 +101,7 @@ import { testmodusWeiche } from './middleware/testmodusWeiche.js';
 import { createTestmodusRouter } from './routes/admin/testmodus.js';
 import { createTestmodusInstanzRouter } from './routes/testmodusInstanz.js';
 import { zeitpunktAnzeige } from './services/auditLog.js';
-import { createPublicRateLimiter, createSessionRateLimiter, createMachineRateLimiter, createSpesenRateLimiter, createFehlerMeldenRateLimiter, nurPost } from './middleware/rateLimit.js';
+import { createPublicRateLimiter, createSessionRateLimiter, createMachineRateLimiter, createThumbnailRateLimiter, createSpesenRateLimiter, createFehlerMeldenRateLimiter, nurPost } from './middleware/rateLimit.js';
 import { getVersionInfo } from './utils/version.js';
 import { auditContext, auditRequestContext } from './services/auditContext.js';
 import { zugriffsAuditMiddleware, meldeZugriffVerweigert } from './services/zugriffsAudit.js';
@@ -228,6 +228,15 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
       if (res.req?.query?.v) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     },
   }));
+  // Alles, was nach den statischen Dateien kommt, ist eine Seite oder Antwort des Portals mit Belegen, Namen oder Beträgen:
+  // nichts davon soll im Browser-Cache liegen bleiben (Zurück-Taste nach dem Abmelden an einem geteilten Gerät).
+  // Routen mit eigener Regel überschreiben den Kopf (Logo/Favicon in routes/branding.js, PDF in routes/downloads.js).
+  app.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    // Für views/error.ejs: Überschrift passend zum Status, der beim Rendern gilt (403 «Kein Zugriff», 404 «Nicht gefunden» …).
+    res.locals.antwortStatus = () => res.statusCode;
+    next();
+  });
   app.use(loadBranding(db));
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
@@ -276,7 +285,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
     echteDb: db,
     config,
     baueTestApp: (sp) => {
-      testLimiter ??= { publicLimiter: createPublicRateLimiter(), sessionLimiter: createSessionRateLimiter(), machineLimiter: createMachineRateLimiter() };
+      testLimiter ??= { publicLimiter: createPublicRateLimiter(), sessionLimiter: createSessionRateLimiter(), machineLimiter: createMachineRateLimiter(), thumbnailLimiter: createThumbnailRateLimiter() };
       return createApp({ db: sp.db, config: sp.config, testmodus: true, limiter: testLimiter });
     },
   });
@@ -301,6 +310,9 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   const publicLimiter = limiter?.publicLimiter ?? createPublicRateLimiter();
   const sessionLimiter = limiter?.sessionLimiter ?? createSessionRateLimiter();
   const machineLimiter = limiter?.machineLimiter ?? createMachineRateLimiter();
+  // Vorschaubilder zählen nicht am Sitzungs-Begrenzer, sondern an diesem eigenen (siehe middleware/rateLimit.js); alle
+  // anderen Anfragen überspringt er.
+  app.use(limiter?.thumbnailLimiter ?? createThumbnailRateLimiter());
   // Eigenlimits je Person für die schreibenden POST-Routen (Spesen 10/h, Fehlermeldung 5/h). Sie sitzen hinter
   // requireLogin (Person bekannt, Fremde zählen nicht) und vor multer/CSRF: Bei multipart liest CSRF erst nach multer den
   // Body, ein Limit dahinter würde die Uploads bereits annehmen. Fehlschläge (>= 400) zählen nicht mit.
@@ -430,8 +442,12 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
     res.redirect(req.currentPerson ? '/pool' : '/auth/login');
   });
 
+  // Maschinenrouten (n8n, Cron) werden von Programmen gelesen: Ihre Fehler kommen als JSON, nie als HTML-Seite.
+  const istMaschinenroute = (req) => req.path.startsWith('/api/n8n/') || req.path.startsWith('/internal/cron');
+
   // Alles, was kein Router beantwortet hat.
   app.use((req, res) => {
+    if (istMaschinenroute(req)) return res.status(404).json({ error: 'Nicht gefunden.' });
     res.status(404).render('error', { message: 'Seite nicht gefunden.' });
   });
 
@@ -465,6 +481,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
     if (istKaputterBody) {
       // Erfasst wird nur mit angemeldeter Person, damit anonyme Anfragen betrieb_fehler nicht füllen können.
       const fehlerId = req.currentPerson ? erfasseFehler(db, { req, err, status: 400 }).slice(0, 8) : null;
+      if (istMaschinenroute(req)) return res.status(400).json({ error: 'Ungültiger Anfrage-Inhalt.' });
       return res.status(400).render('error', { message: 'Ungültiger Anfrage-Inhalt.', fehlerId });
     }
     console.error(err.stack || err);
@@ -472,6 +489,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
     res.locals.currentPath ??= String(req.originalUrl || '').split('?')[0];
     // Fehler-ID = Request-ID; angezeigt werden nur die ersten 8 Zeichen, nie der Stack.
     const fehlerId = erfasseFehler(db, { req, err, status: 500 }).slice(0, 8);
+    if (istMaschinenroute(req)) return res.status(500).json({ error: 'Interner Fehler.', fehlerId });
     res.status(500).render('error', { message: 'Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es später erneut.', fehlerId });
   });
 

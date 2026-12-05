@@ -7,7 +7,7 @@
       <div class="col-lg-7 beleg-umschalter-formular" id="beleg-umschalter-formular">
         <p class="text-muted mb-2"><%- include('_beleg_name', { job }) %> <%- include('_beleg_nr', { jobId: job.id }) %></p>
         <% if (errors.length > 0) { %>
-          <div class="alert alert-danger"><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul>
+          <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul>
             <% if (errors.some((e) => e.includes('Datei'))) { %><div class="small mt-2">Hinweis: Nachgereichte Dateien müssen nach einem Fehler neu ausgewählt werden.</div><% } %>
           </div>
         <% } %>
@@ -46,7 +46,7 @@
                   <input type="checkbox" class="form-check-input beleg-check" value="<%= b.id %>"
                     data-betrag="<%= b.betrag %>" data-konto-id="<%= b.konto_id || '' %>" data-beschreibung="<%= b.beschreibung %>"
                     <%= (zeilen.length > 0 ? zeilen.some((z) => z.art === 'beleg' && String(z.belegId) === String(b.id)) : (errors.length === 0 && b.vorschlag)) ? 'checked' : '' %>>
-                  <% if (b.thumbnail_pfad) { %><a href="/kreditkarte/belege/<%= b.id %>/datei" target="_blank" rel="noopener"><img src="/kreditkarte/belege/<%= b.id %>/thumbnail" alt="" style="max-height:48px"></a><% } %>
+                  <% if (b.thumbnail_pfad) { %><a href="/kreditkarte/belege/<%= b.id %>/datei" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="/kreditkarte/belege/<%= b.id %>/thumbnail" alt="" style="max-height:48px"></a><% } %>
                   <span class="flex-grow-1 text-break">
                     <strong><%= b.betrag %></strong> · <%= b.kaufdatum %> · <%= b.beschreibung %>
                     <span class="small text-muted d-block">gekauft von <%= b.gekauftVonName %>, erfasst von <%= b.hochgeladenVonName %></span>

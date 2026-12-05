@@ -345,3 +345,36 @@ test('resolveEmpfaenger deduplicates a mixed list of person, group and literal l
   assert.deepEqual(result.sort(), ['p1@example.org', 'p3@example.org']);
   db.close();
 });
+
+// --- Belegart im Betreff: Spesen sind keine Rechnungen ---
+
+function betreffFuer(quelle, typ) {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobId = createJob(db, { eingangAm: '2026-08-15T08:00:00.000Z', quelle, absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  reiheBenachrichtigungEin(db, { to: 'x@example.org', typ, jobId, variablen: { empfaengerName: 'X', jobDateiname: 'a.pdf', grund: 'G', begruendung: 'B', link: 'L' } });
+  const betreff = listMailLog(db)[0].betreff;
+  db.close();
+  return betreff;
+}
+
+test('Niedrig: the assignment mail for a Spesen position does not call it a Rechnung', () => {
+  assert.equal(betreffFuer('spesen', 'zuweisung'), 'Freigabeportal: Neue Spesen-Position zur Bearbeitung');
+});
+
+test('Niedrig: the rejection mail for a Spesen position does not call it a Rechnung', () => {
+  assert.equal(betreffFuer('spesen', 'ablehnung'), 'Freigabeportal: Spesen-Position abgelehnt');
+});
+
+test('Niedrig: invoices keep the subject «Neue Rechnung zur Bearbeitung» and «Rechnung abgelehnt»', () => {
+  assert.equal(betreffFuer('scanner', 'zuweisung'), 'Freigabeportal: Neue Rechnung zur Bearbeitung');
+  assert.equal(betreffFuer('lieferant', 'ablehnung'), 'Freigabeportal: Rechnung abgelehnt');
+});
+
+test('Niedrig: a mail without a job falls back to «Rechnung» instead of showing the raw placeholder', () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  reiheBenachrichtigungEin(db, { to: 'x@example.org', typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'X', jobDateiname: 'a.pdf', grund: 'G', link: 'L' } });
+  assert.equal(listMailLog(db)[0].betreff, 'Freigabeportal: Neue Rechnung zur Bearbeitung');
+  db.close();
+});

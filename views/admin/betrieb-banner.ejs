@@ -16,7 +16,7 @@
 
     <h2 class="h5"><%= formular.id ? `Banner #${formular.id} bearbeiten` : 'Neues Banner' %></h2>
     <% if (fehler.length) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul></div>
     <% } %>
     <form method="post" action="<%= formular.id ? `/admin/betrieb/banner/${formular.id}` : '/admin/betrieb/banner' %>" class="col-12 col-lg-8 mb-4">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">

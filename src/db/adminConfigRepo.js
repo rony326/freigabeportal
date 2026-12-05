@@ -67,7 +67,8 @@ export const DEFAULTS = {
   // Bestätigungsmail an die einreichende Person, sobald ihre Spesenabrechnung erledigt ist (Admin → Benachrichtigungen).
   spesen_bestaetigung_aktiv: '1',
   // --- Mail-Vorlagen: je Ereignis Betreff + Text mit %platzhaltern% (services/mailTemplates.js, Admin → Benachrichtigungen) ---
-  mail_vorlage_zuweisung_betreff: 'Freigabeportal: Neue Rechnung zur Bearbeitung',
+  // %belegArt%: «Rechnung» oder «Spesen-Position» (services/notify.js belegArtFuerJob).
+  mail_vorlage_zuweisung_betreff: 'Freigabeportal: Neue %belegArt% zur Bearbeitung',
   mail_vorlage_zuweisung_text: 'Hallo %empfaengerName%,\n\n%grund%\n\nBeleg: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_reminder_betreff: 'Freigabeportal: Rechnung wartet im Pool',
   mail_vorlage_reminder_text: 'Diese Rechnung ist seit mehr als %stunden% Stunden unbeansprucht im Pool: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
@@ -77,7 +78,7 @@ export const DEFAULTS = {
   mail_vorlage_freigabe2_reminder_text: 'Hallo %empfaengerName%,\n\ndiese Rechnung wartet seit mehr als %stunden% Stunden auf deine Freigabe: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_freigabe2_eskalation_betreff: 'Freigabeportal: Eskalation – Freigabe seit langem ausstehend',
   mail_vorlage_freigabe2_eskalation_text: 'Diese Rechnung wartet seit mehr als %stunden% Stunden auf Freigabe 2 und wurde an die Administration übergeben: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
-  mail_vorlage_ablehnung_betreff: 'Freigabeportal: Rechnung abgelehnt',
+  mail_vorlage_ablehnung_betreff: 'Freigabeportal: %belegArt% abgelehnt',
   mail_vorlage_ablehnung_text: 'Hallo %empfaengerName%,\n\n%grund% %jobDateiname%\n\nGrund: %begruendung%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_sync_fehler_betreff: 'Freigabeportal: ChurchTools-Sync fehlgeschlagen',
   mail_vorlage_sync_fehler_text: 'Der ChurchTools-Personen-Sync konnte nicht erfolgreich abgeschlossen werden (%zeitpunkt%): %fehlerDetails%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',

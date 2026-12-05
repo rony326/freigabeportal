@@ -11,6 +11,7 @@ function buildTestApp(db) {
   const app = express();
   app.use((req, res, next) => {
     req.session = { personId: req.headers['x-test-person-id'] };
+    res.locals.branding = { primaryColor: '#000', secondaryColor: '#fff', hasLogo: false, themeAttr: null };
     next();
   });
   app.set('view engine', 'ejs');
@@ -175,4 +176,47 @@ test('personHasRole recognizes manager group membership', () => {
   const person = { gruppen: ['30'] };
   assert.equal(personHasRole(person, config, 'manager'), true);
   assert.equal(personHasRole(person, config, 'superadmin'), false);
+});
+
+// --- Niedrig: deaktivierte Person mit offener Sitzung ---
+
+function deaktivierteApp(db) {
+  upsertPerson(db, { id: '1', vorname: 'A', nachname: 'B', email: 'a@b.ch', gruppen: ['10'], loggedInNow: true });
+  db.prepare('UPDATE personen SET aktiv = 0 WHERE churchtools_person_id = ?').run('1');
+  const app = buildTestApp(db);
+  app.get('/nur-angemeldet', requireLogin(), (req, res) => res.json({ ok: true }));
+  return app;
+}
+
+test('Niedrig: a deactivated person with an open session is told that the access was deactivated, not «nicht angemeldet»', async () => {
+  const db = openDatabase(':memory:');
+  const app = deaktivierteApp(db);
+  for (const pfad of ['/nur-angemeldet', '/buchhaltung-only']) {
+    const res = await request(app).get(pfad).set('x-test-person-id', '1').set('Accept', 'text/html');
+    assert.equal(res.status, 401, pfad);
+    assert.match(res.text, /Dein Zugang ist deaktiviert/, pfad);
+    assert.match(res.text, /Dein Zugang zum Portal wurde deaktiviert\. Das geschieht, wenn deine Person in ChurchTools archiviert oder gelöscht wurde\. Wenn das ein Versehen ist, wende dich bitte an die Administration\./, pfad);
+    assert.doesNotMatch(res.text, /Du bist nicht angemeldet/, pfad);
+    assert.match(res.text, /Sobald du in ChurchTools wieder aktiv bist, kannst du dich neu anmelden\./, pfad);
+    assert.match(res.text, /<a href="\/auth\/login" class="btn btn-primary">Anmelden<\/a>/, pfad);
+  }
+  db.close();
+});
+
+test('Niedrig: a deactivated person calling a JSON endpoint gets the same explanation as JSON', async () => {
+  const db = openDatabase(':memory:');
+  const res = await request(deaktivierteApp(db)).get('/nur-angemeldet').set('x-test-person-id', '1').set('Accept', 'application/json');
+  assert.equal(res.status, 401);
+  assert.match(res.body.error, /Dein Zugang zum Portal wurde deaktiviert/);
+  db.close();
+});
+
+test('Niedrig: without any session the page still says «Bitte melde dich an»', async () => {
+  const db = openDatabase(':memory:');
+  const res = await request(deaktivierteApp(db)).post('/nur-angemeldet').set('Accept', 'text/html');
+  assert.equal(res.status, 404);
+  const get = await request(buildTestApp(db)).get('/buchhaltung-only').set('Accept', 'application/json');
+  assert.equal(get.status, 401);
+  assert.match(get.body.error, /Bitte melde dich an/);
+  db.close();
 });

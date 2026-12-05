@@ -4,7 +4,7 @@
     </div>
   <div style="max-width: 760px">
     <% if (errors.length > 0) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
     <% } %>
     <% if (beleg.pdf_pfad) { %><p><a href="/kreditkarte/belege/<%= beleg.id %>/datei" target="_blank" rel="noopener">Aktuellen Beleg ansehen</a></p><% } %>
     <form method="post" action="/kreditkarte/belege/<%= beleg.id %>" enctype="multipart/form-data">

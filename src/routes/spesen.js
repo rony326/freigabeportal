@@ -20,14 +20,17 @@ import { PdfEingangFehler } from '../services/pdfFehler.js';
 import { pdfArbeit, PdfWorkerFehler, antworteSpaeterErneut, PDF_VORUEBERGEHEND_MELDUNG } from '../services/pdfArbeit.js';
 import { loescheDateienStill } from '../services/kkBelegDatei.js';
 import { sendNotification } from '../services/notify.js';
-import { asyncCallback } from '../middleware/asyncHandler.js';
-import { leseText, MAX_LAENGE, eingabeGrenzen } from '../utils/eingabe.js';
+import { asyncCallback, asyncHandler } from '../middleware/asyncHandler.js';
+import { fetchPersonById, extractCustomFieldValue } from '../services/churchtools.js';
+import { validateSpesenPayment } from '../services/paymentApproval.js';
+import { leseText, MAX_LAENGE, eingabeGrenzen, betragAusserhalb } from '../utils/eingabe.js';
+import { datumsFehler, verschiebeJahre } from '../utils/datum.js';
 import { begrenzeUploadGroesse, MAX_UPLOAD_GESAMT_BYTES } from '../middleware/uploadLimit.js';
 
 const BETRAG_PATTERN = /^\d+([.,]\d{1,2})?$/;
-const AUSLAGE_DATUM_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BELEG_SIZE = 20 * 1024 * 1024;
 const MAX_POSITIONEN = 25;
+const ZU_VIELE_POSITIONEN_FEHLER = `Eine Abrechnung kann höchstens ${MAX_POSITIONEN} Positionen haben. Bitte teile sie auf mehrere Abrechnungen auf.`;
 
 const uploadBelege = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BELEG_SIZE, files: MAX_POSITIONEN } });
 
@@ -45,6 +48,7 @@ export function createSpesenRouter({ db, config, mailer, csrfProtection = (req, 
   // Grössengrenzen für den Hinweis im Formular (aus denselben Konstanten wie die Prüfungen), auch bei Neudarstellung nach Fehlern.
   router.use((req, res, next) => {
     res.locals.belegGrenzen = { dateiMb: MAX_BELEG_SIZE / (1024 * 1024), megapixel: MAX_BILD_MEGAPIXEL, gesamtMb: MAX_UPLOAD_GESAMT_BYTES / (1024 * 1024) };
+    res.locals.maxPositionen = MAX_POSITIONEN;
     next();
   });
 
@@ -56,19 +60,52 @@ export function createSpesenRouter({ db, config, mailer, csrfProtection = (req, 
   });
 
   // GET /spesen/neu – das Formular (zwei leere Positionen).
-  router.get('/neu', (req, res) => {
+  // Fehlt in ChurchTools eine gültige IBAN mit Kontoinhaber, erfuhr die Person das bisher erst, wenn Freigeber 2
+  // die Auszahlung nicht freigeben konnte. Der Hinweis steht jetzt schon auf dem Formular. Er sperrt nichts, und
+  // wenn ChurchTools gerade nicht antwortet (oder das IBAN-Feld nicht eingerichtet ist), bleibt er einfach weg.
+  async function fehlenZahlungsdaten(person) {
+    const ct = config.churchtools || {};
+    if (!ct.customFieldIban || ct.testmodus) return false;
+    try {
+      const daten = await fetchPersonById(ct, ct.syncServiceToken, person.churchtools_person_id);
+      return !validateSpesenPayment(extractCustomFieldValue(daten, ct.customFieldIban), extractCustomFieldValue(daten, ct.customFieldKontoinhaber));
+    } catch {
+      return false;
+    }
+  }
+
+  // «Neu einreichen» aus «Meine Spesen» (?vorlage=<id>): eine eigene, abgelehnte Position liefert Konto, Betrag, Datum und Zweck vor.
+  // Der Beleg muss neu hochgeladen werden. Alles andere (fremd, nicht abgelehnt, unbekannt) wird still übergangen.
+  function vorlagePosition(req) {
+    const id = Number(req.query.vorlage);
+    if (!Number.isInteger(id) || id <= 0) return null;
+    const job = getJobById(db, id);
+    if (!job || job.quelle !== 'spesen' || job.status !== 'abgelehnt' || job.eingereicht_von !== req.currentPerson.churchtools_person_id) return null;
+    return job;
+  }
+
+  router.get('/neu', asyncHandler(async (req, res) => {
+    const vorlage = vorlagePosition(req);
     res.render('spesen-neu', {
       alleKonten: filterKontenFuerTyp(listKonten(db), 'rechnung'),
-      values: { titel: '', positionen: [{}, {}] },
+      values: vorlage
+        ? { titel: '', positionen: [{ kontoId: String(vorlage.konto_id ?? ''), betrag: vorlage.betrag || '', auslageDatum: vorlage.auslage_datum || '', beschreibung: vorlage.beschreibung || '' }] }
+        : { titel: '', positionen: [{}, {}] },
+      vorlageGrund: vorlage ? (vorlage.ablehnungsgrund || '') : null,
       errors: [],
+      zahlungsdatenFehlen: await fehlenZahlungsdaten(req.currentPerson),
     });
-  });
+  }));
 
   // POST /spesen – prüft alle Positionen (Konto, Betrag, Datum nicht in der Zukunft, Zweck, Beleg PDF/PNG/JPEG), legt Abrechnung und Positionen in einer Transaktion an und benachrichtigt die Zuständigen.
   router.post('/', (req, res, next) => {
     // multer muss vor csrfProtection laufen: Die CSRF-Prüfung liest req.body._csrf, das erst existiert, wenn multer den multipart-Body geparst hat — gleiche Reihenfolge wie bei den eigenen multipart-POST-Routen in kontierung.js.
     mitAuditKontext(begrenzeUploadGroesse(uploadBelege.any()))(req, res, (uploadErr) => {
-      csrfProtection(req, res, asyncCallback(next, async (csrfErr) => {
+      // Zu viele Belege: multer bricht mitten im Formular ab, das CSRF-Feld ist dann womöglich noch gar nicht gelesen und die Prüfung
+      // meldete «Sicherheitsprüfung fehlgeschlagen». Dieser Zweig ändert nichts (er zeigt nur das Formular mit der Meldung zur
+      // Obergrenze erneut), deshalb darf er ohne CSRF-Prüfung antworten.
+      const csrfPruefung = uploadErr?.code === 'LIMIT_FILE_COUNT' ? (rq, rs, weiter) => weiter() : csrfProtection;
+      csrfPruefung(req, res, asyncCallback(next, async (csrfErr) => {
         if (csrfErr) return next(csrfErr);
         try {
           const aktiveKonten = listKonten(db);
@@ -110,8 +147,12 @@ export function createSpesenRouter({ db, config, mailer, csrfProtection = (req, 
             return res.status(400).render('spesen-neu', {
               alleKonten,
               values: { titel: titelText, positionen },
-              errors: [uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Ein Beleg darf höchstens 20 MB gross sein.' : 'Fehler beim Datei-Upload.'],
+              errors: [uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Ein Beleg darf höchstens 20 MB gross sein.'
+                : uploadErr.code === 'LIMIT_FILE_COUNT' ? ZU_VIELE_POSITIONEN_FEHLER : 'Fehler beim Datei-Upload.'],
             });
+          }
+          if (positionen.length > MAX_POSITIONEN) {
+            return res.status(400).render('spesen-neu', { alleKonten, values: { titel: titelText, positionen }, errors: [ZU_VIELE_POSITIONEN_FEHLER] });
           }
 
           const errors = [...new Set(eingabeFehler)];
@@ -136,7 +177,18 @@ export function createSpesenRouter({ db, config, mailer, csrfProtection = (req, 
               errors.push(`Position ${i + 1}: Bitte einen gültigen Betrag angeben.`);
               return;
             }
-            if (!AUSLAGE_DATUM_PATTERN.test(pos.auslageDatum) || pos.auslageDatum > heute) {
+            const betragFehler = betragAusserhalb(pos.betrag);
+            if (betragFehler) {
+              errors.push(`Position ${i + 1}: ${betragFehler === 'null' ? 'Der Betrag muss grösser als 0 sein.' : 'Der Betrag ist zu hoch (höchstens 9 999 999.99).'}`);
+              return;
+            }
+            // Ein echter Kalendertag (kein 31.02.), nicht in der Zukunft und höchstens zwei Jahre alt (fängt 1900 und Tippfehler im Jahr ab).
+            const datumFehler = datumsFehler(pos.auslageDatum, { fruehestens: verschiebeJahre(heute, -2), spaetestens: heute });
+            if (datumFehler === 'zu_frueh') {
+              errors.push(`Position ${i + 1}: Das Auslage-Datum liegt mehr als zwei Jahre zurück. Bitte das Jahr prüfen.`);
+              return;
+            }
+            if (datumFehler) {
               errors.push(`Position ${i + 1}: Bitte ein gültiges, nicht in der Zukunft liegendes Auslage-Datum angeben.`);
               return;
             }

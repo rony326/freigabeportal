@@ -297,7 +297,7 @@ async function gruppe(s, { qr = true, kinder = 2 } = {}) {
   for (let i = 0; i < kinder; i++) {
     const pfad = join(s.dir, `kind-${parentId}-${i}.pdf`);
     writeFileSync(pfad, await buildPdfFixture(['Rechnung Seite 1']));
-    const kind = createSplitJob(s.db, getJobById(s.db, parentId), { pdfPfad: pfad, kontoId: s.kontoId, betrag: i === 0 ? '10.00' : '20.00', zugewiesenAn: '1', position: `Pos. ${i + 1}` });
+    const kind = createSplitJob(s.db, getJobById(s.db, parentId), { pdfPfad: pfad, kontoId: s.kontoId, betrag: kinder === 1 ? '30.00' : i === 0 ? '10.00' : '20.00', zugewiesenAn: '1', position: `Pos. ${i + 1}` });
     createFreigabe(s.db, { jobId: kind, personId: '1', rolle: 'freigeber1', zeitpunkt: '2026-09-01T09:00:00.000Z', ip: '1.2.3.4', interessenskonflikt: false, kommentar: null, eskaliertVon: null });
     s.db.prepare("UPDATE jobs SET status = 'freigabe2' WHERE id = ?").run(kind);
     ids.push(kind);

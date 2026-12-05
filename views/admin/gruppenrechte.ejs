@@ -25,16 +25,18 @@
                     <% if (fest && gruppe !== 'superadmin') { %>
                       <span class="text-muted" aria-hidden="true">–</span>
                     <% } else { %>
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        id="recht-<%= gruppe %>-<%= recht %>"
-                        name="recht_<%= gruppe %>"
-                        value="<%= recht %>"
-                        aria-label="<%= labels[recht] %> für <%= gruppenLabel[gruppe] %>"
-                        <%= rechte[gruppe].includes(recht) ? 'checked' : '' %>
-                        <%= fest ? 'disabled' : '' %>
-                      >
+                      <label class="recht-zelle">
+                        <input
+                          class="form-check-input"
+                          type="checkbox"
+                          id="recht-<%= gruppe %>-<%= recht %>"
+                          name="recht_<%= gruppe %>"
+                          value="<%= recht %>"
+                          aria-label="<%= labels[recht] %> für <%= gruppenLabel[gruppe] %>"
+                          <%= rechte[gruppe].includes(recht) ? 'checked' : '' %>
+                          <%= fest ? 'disabled' : '' %>
+                        >
+                      </label>
                     <% } %>
                   </td>
                 <% }) %>

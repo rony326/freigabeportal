@@ -143,6 +143,22 @@
     --bs-btn-disabled-color: color-mix(in srgb, var(--brand-primary) 30%, #fff);
     --bs-btn-disabled-border-color: color-mix(in srgb, var(--brand-primary) 30%, #fff);
   }
+  /* .btn-outline-danger («Ablehnen»): Bootstraps festes #dc3545 hat auf dem dunklen Kartenhintergrund nur rund 3.4:1.
+     Im Dunkelmodus sind Text und Rand heller (#ea868f, rund 6:1); beim Überfahren bleibt es bei Rot mit weisser Schrift. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="hell"]) .btn-outline-danger {
+      --bs-btn-color: #ea868f;
+      --bs-btn-border-color: #ea868f;
+      --bs-btn-disabled-color: #ea868f;
+      --bs-btn-disabled-border-color: #ea868f;
+    }
+  }
+  :root[data-theme="dunkel"] .btn-outline-danger {
+    --bs-btn-color: #ea868f;
+    --bs-btn-border-color: #ea868f;
+    --bs-btn-disabled-color: #ea868f;
+    --bs-btn-disabled-border-color: #ea868f;
+  }
 </style>
 <style nonce="<%= locals.cspNonce %>">
   /* Scoped to only render alongside the menu itself: an anonymous visitor gets no menu at all,

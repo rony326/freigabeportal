@@ -1,0 +1,3 @@
+<% /* Absender (Mailadresse) klein und gedämpft. Nach dem @ darf umgebrochen werden (<wbr>), damit eine schmale Spalte die
+     Adresse an einer sinnvollen Stelle teilt statt mitten im Wort. Aufruf: include('_absender', { absender }). */
+   const abTeile = String(absender).split('@'); %><small class="text-body-secondary absender-angabe" title="Absender"><%= abTeile[0] %><% abTeile.slice(1).forEach((teil) => { %>@<wbr><%= teil %><% }) %></small>

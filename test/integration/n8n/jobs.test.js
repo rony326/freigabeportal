@@ -245,6 +245,67 @@ test('POST /api/n8n/jobs rejects a malformed eingang_am, creates nothing', async
   rmSync(jobsDir, { recursive: true, force: true });
 });
 
+async function eingangMit(felder) {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const jobsDir = mkdtempSync(join(tmpdir(), 'jobs-test-'));
+  const app = buildTestApp(db, testConfig(jobsDir), createStubMailer());
+  let req = request(app).post('/api/n8n/jobs').set('X-API-Key', 'n8n-key');
+  for (const [name, wert] of Object.entries({ quelle: 'lieferant', dateiname: 'scan.pdf', ...felder })) {
+    for (const einzel of [].concat(wert)) req = req.field(name, einzel);
+  }
+  const res = await req.attach('pdf', PDF_BYTES, { filename: 'scan.pdf', contentType: 'application/pdf' });
+  const job = res.status === 201 ? getJobById(db, res.body.id) : null;
+  const anzahl = db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n;
+  db.close();
+  rmSync(jobsDir, { recursive: true, force: true });
+  return { res, job, anzahl };
+}
+
+test('M6: POST /api/n8n/jobs kürzt einen überlangen Dateinamen auf 200 Zeichen und behält die Endung', async () => {
+  const { res, job } = await eingangMit({ dateiname: `${'x'.repeat(5000)}.pdf` });
+  assert.equal(res.status, 201, 'der Beleg geht nicht verloren');
+  assert.equal(job.dateiname.length, 200);
+  assert.match(job.dateiname, /^x+….pdf$/);
+});
+
+test('M6: POST /api/n8n/jobs kürzt einen überlangen Absender auf 320 Zeichen', async () => {
+  const { res, job } = await eingangMit({ absender: `${'a'.repeat(100000)}@lieferant.example` });
+  assert.equal(res.status, 201);
+  assert.equal(job.absender.length, 320);
+});
+
+test('M6: POST /api/n8n/jobs lässt normale Namen und Absender unverändert', async () => {
+  const { job } = await eingangMit({ dateiname: 'Rechnung 2026-118.pdf', absender: 'Muster AG <rechnung@muster.example>' });
+  assert.equal(job.dateiname, 'Rechnung 2026-118.pdf');
+  assert.equal(job.absender, 'Muster AG <rechnung@muster.example>');
+});
+
+test('M6: POST /api/n8n/jobs lehnt mehrfach gesendete Felder ab (400 als JSON), nichts wird angelegt', async () => {
+  const { res, anzahl } = await eingangMit({ dateiname: ['a.pdf', 'b.pdf'] });
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /dateiname/);
+  const zwei = await eingangMit({ absender: ['a@x.example', 'b@x.example'] });
+  assert.equal(zwei.res.status, 400);
+  assert.match(zwei.res.body.error, /absender/);
+  assert.equal(anzahl + zwei.anzahl, 0);
+});
+
+test('Niedrig: POST /api/n8n/jobs lehnt ein Eingangsdatum in der Zukunft oder aus grauer Vorzeit ab', async () => {
+  const zukunft = await eingangMit({ eingang_am: '2099-01-01T00:00:00.000Z' });
+  assert.equal(zukunft.res.status, 400);
+  assert.match(zukunft.res.body.error, /eingang_am liegt in der Zukunft/);
+  const vorzeit = await eingangMit({ eingang_am: '1970-01-01T00:00:00.000Z' });
+  assert.equal(vorzeit.res.status, 400);
+  assert.match(vorzeit.res.body.error, /eingang_am liegt mehr als fünf Jahre zurück/);
+  assert.equal(zukunft.anzahl + vorzeit.anzahl, 0);
+  const gestern = await eingangMit({ eingang_am: new Date(Date.now() - 86_400_000).toISOString() });
+  assert.equal(gestern.res.status, 201);
+});
+
 test('POST /api/n8n/jobs rejects a file that is not a real PDF, creates nothing', async () => {
   const { mkdtempSync, readdirSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');

@@ -102,6 +102,15 @@ test('GET /abgelehnt/:id returns 403 for a rejected Spesen position even when st
   const app = buildTestApp(db);
   const res = await request(app).get(`/abgelehnt/${id}`).set('x-test-person-id', '1');
   assert.equal(res.status, 403, 'a rejected Spesen position must not be reworked through /abgelehnt/:id/ueberarbeiten -> /kontierung');
+  assert.match(res.text, /Abgelehnte Spesen-Positionen werden nicht überarbeitet\. Die einreichende Person kann die Auslage unter «Meine Spesen» neu einreichen\./);
+
+  // Niedrig: die einreichende Person landet statt auf einer Sackgasse bei ihrer Position in «Meine Spesen».
+  const eigene = await request(app).get(`/abgelehnt/${id}`).set('x-test-person-id', '2');
+  assert.equal(eigene.status, 302);
+  assert.equal(eigene.headers.location, `/meine-spesen#spesen-meine-row-${id}`);
+  const post = await request(app).post(`/abgelehnt/${id}/ueberarbeiten`).set('x-test-person-id', '2').type('form').send({ _csrf: 'valid-token' });
+  assert.notEqual(post.status, 302, 'reworking stays impossible, also for the submitter');
+  assert.equal(getJobById(db, id).status, 'abgelehnt');
   db.close();
 });
 

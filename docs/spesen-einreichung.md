@@ -64,6 +64,24 @@ flowchart TD
     H --> I["Benachrichtigungs-Mail an<br/>zuständigen Freigeber1/Stellvertreter1"]
 ```
 
+**Grenzen und Hinweise beim Einreichen:**
+
+- höchstens **25 Positionen** je Abrechnung; die Seite sperrt «+ Position hinzufügen» bei 25,
+  der Server antwortet sonst mit «Eine Abrechnung kann höchstens 25 Positionen haben …»
+- Betrag grösser als 0 und höchstens 9 999 999.99; das Auslage-Datum muss es geben, darf nicht in
+  der Zukunft und höchstens zwei Jahre zurück liegen
+- fehlt in ChurchTools eine gültige Schweizer IBAN mit Kontoinhaber, steht das als Hinweis schon
+  auf dem Formular (einreichen geht trotzdem, ausbezahlt wird erst mit beidem). Antwortet
+  ChurchTools gerade nicht, bleibt der Hinweis weg
+- weicht bei Freigabe 2 der **Kontoinhaber** vom Namen der einreichenden Person ab, erscheint ein
+  Hinweis, den Freigeber 2 eigens bestätigen muss (`kontoinhaberPasstZuPerson` in
+  `src/services/paymentApproval.js`; exportiert als `zahlung.hinweise: ["kontoinhaber_abweichung"]`)
+- eine **abgelehnte Position** wird nicht überarbeitet. Unter «Meine Spesen» führt «Neu
+  einreichen» auf das Formular mit Konto, Betrag, Datum und Zweck der abgelehnten Position
+  (`/spesen/neu?vorlage=<id>`, nur eigene, abgelehnte Positionen); der Beleg wird neu hochgeladen.
+  `/abgelehnt/:id` leitet die einreichende Person nach «Meine Spesen» um
+- Mails zu Spesen tragen im Betreff «Spesen-Position» statt «Rechnung» (`%belegArt%`)
+
 Jede Position ist unabhängig — bei mehreren Positionen mit
 unterschiedlichen Konten geht jede an ihren eigenen Freigeber 1. Eine
 Sammelabrechnung ist immer rein Spesen (keine gemischten Einreichungen mit

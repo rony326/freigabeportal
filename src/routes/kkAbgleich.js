@@ -21,6 +21,8 @@ import { detectBelegMimetype, countBelegSeiten, pruefeBelegBild } from '../servi
 import { istAktiveVertretungFuer } from '../services/vertretung.js';
 import { bereiteTeilDateienVor, erzeugeTeilJobs, benachrichtigeNachAufsplitten, pruefeIbanNachKkAbgleich, alleKindIds, POSITION_PATTERN } from '../services/aufsplitten.js';
 import { speichereKkBelegDatei, loescheDateienStill, KK_BETRAG_PATTERN, normalisiereBetrag } from '../services/kkBelegDatei.js';
+import { betragAusserhalb } from '../utils/eingabe.js';
+import { zahlungszielFehler } from '../utils/datum.js';
 import { pdfArbeit, PdfWorkerFehler, antworteSpaeterErneut, PDF_VORUEBERGEHEND_MELDUNG } from '../services/pdfArbeit.js';
 import { analysiereText, LEERE_ANALYSE, berechneVorschlaege } from '../services/kkTextAnalyse.js';
 import { kommentarBereich } from './kommentare.js';
@@ -135,7 +137,6 @@ export function createKkAbgleichRouter({ db, config, mailer, csrfProtection = (r
   }));
 
   const ARTEN = new Set(['beleg', 'nachreichen', 'eigenbeleg', 'gebuehr']);
-  const DATUM_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
   class AbgleichKonflikt extends Error {}
 
@@ -191,10 +192,12 @@ export function createKkAbgleichRouter({ db, config, mailer, csrfProtection = (r
           }
 
           if (!KK_BETRAG_PATTERN.test(werte.gesamtbetrag)) errors.push('Bitte ein gültiges Abrechnungstotal angeben.');
-          if (werte.zahlungsziel && !DATUM_PATTERN.test(werte.zahlungsziel)) errors.push('Zahlungsziel ist kein gültiges Datum.');
+          else if (betragAusserhalb(werte.gesamtbetrag) === 'zu_hoch') errors.push('Das Abrechnungstotal ist zu hoch (höchstens 9 999 999.99).');
+          if (werte.zahlungsziel && zahlungszielFehler(werte.zahlungsziel)) errors.push(zahlungszielFehler(werte.zahlungsziel));
           const kreditor = werte.kreditorId ? getKreditorById(db, werte.kreditorId) : null;
           if (werte.kreditorId && (!kreditor || !istKreditorVollstaendig(db, kreditor))) errors.push('Bitte einen gültigen Kartenherausgeber wählen.');
           if (zeilen.length === 0) errors.push('Mindestens eine Position ist nötig.');
+          if (zeilen.length > MAX_ZEILEN) errors.push(`Eine Abrechnung kann höchstens ${MAX_ZEILEN} Positionen haben.`);
 
           // Nachgereichte Dateien müssen sich öffnen lassen, sonst scheitert erst die Dateiarbeit
           // (500 statt Hinweis im Formular).

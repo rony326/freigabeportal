@@ -20,7 +20,7 @@ function isSuperadmin(config, person) {
 export function ladeKontierbarenJob(db, config, req, res, { zurueckgeben = false } = {}) {
   const job = getJobById(db, Number(req.params.id));
   if (!job || job.status !== 'zugewiesen') {
-    res.status(403).render('error', { message: 'Dieser Job ist dir aktuell nicht zur Kontierung zugewiesen.' });
+    res.status(403).render('error', { message: 'Dieser Beleg ist dir aktuell nicht zur Kontierung zugewiesen.' });
     return null;
   }
   // Eine Spesenposition erfüllt die Prüfungen auf Status/zugewiesen_an unten genau wie eine gewöhnliche Rechnung — sie läuft aber
@@ -35,16 +35,18 @@ export function ladeKontierbarenJob(db, config, req, res, { zurueckgeben = false
     : job.zugewiesen_an === req.currentPerson.churchtools_person_id ||
       istAktiveVertretungFuer(db, req.currentPerson.churchtools_person_id, job.zugewiesen_an);
   if (!authorized) {
-    res.status(403).render('error', { message: 'Dieser Job ist dir aktuell nicht zur Kontierung zugewiesen.' });
+    res.status(403).render('error', { message: 'Dieser Beleg ist dir aktuell nicht zur Kontierung zugewiesen.' });
     return null;
   }
-  // Ein erklärter Interessenskonflikt gehört zur Rechnung: wer ihn bei Freigabe 1 erklärt hat,
+  // Ein erklärter Interessenskonflikt gehört zur Rechnung: wer ihn erklärt hat (egal auf welcher Stufe),
   // darf sie nie mehr kontieren -- weder als Ferienvertretung der zuständigen Person noch nach
   // einem Admin-Umhängen noch als Superadmin bei einer an die Admin-Gruppe eskalierten Rechnung.
-  if (!zurueckgeben && listKonfliktmelder(db, job.id, 1).has(req.currentPerson.churchtools_person_id)) {
+  if (!zurueckgeben && listKonfliktmelder(db, job.id).has(req.currentPerson.churchtools_person_id)) {
     res.status(403).render('error', { message: 'Du hast für diese Rechnung einen Interessenskonflikt erklärt und kannst sie nicht kontieren.' });
     return null;
   }
+  // Für den Hinweis im Formular: Der Beleg ist einem Konto zugeordnet, das inzwischen deaktiviert wurde.
+  res.locals.kontoDeaktiviert = deaktiviertesKontoDesJobs(db, job);
   return job;
 }
 
@@ -55,14 +57,26 @@ export function ladeKontierbarenJob(db, config, req, res, { zurueckgeben = false
 // Selbst-Eskalation. Ohne diese Funktion könnte so ein Admin das Formular zwar sehen (200), aber nie absenden: das Dropdown hat
 // nichts Auswählbares, und konten.find(...) im POST-Handler scheitert immer. Bedingungslos, nicht an freigabe1_eskaliert_an_admin
 // gebunden, da sie im Normalfall wirkungslos ist: das Konto des Vorgangs steckt dort ohnehin im eigenen listKontenForPerson-Ergebnis.
+// Ein deaktiviertes Konto gehört nie dazu: Auf ein deaktiviertes Konto wird nichts Neues mehr kontiert, auch nicht
+// ein Beleg, der ihm schon zugeordnet war (Belege in Freigabe 2 laufen dagegen normal zu Ende).
 export function ladeKontenFuerJob(db, req, job) {
   const konten = listKontenForPerson(db, req.currentPerson.churchtools_person_id);
   if (job.konto_id && !konten.some((k) => k.id === job.konto_id)) {
     const bestehendes = getKontoById(db, job.konto_id);
-    if (bestehendes) konten.push(bestehendes);
+    if (bestehendes && bestehendes.aktiv) konten.push(bestehendes);
   }
   return konten;
 }
+
+// Das Konto des Belegs, falls es inzwischen deaktiviert wurde, sonst null.
+export function deaktiviertesKontoDesJobs(db, job) {
+  if (!job.konto_id) return null;
+  const konto = getKontoById(db, job.konto_id);
+  return konto && !konto.aktiv ? konto : null;
+}
+
+export const kontoDeaktiviertText = (konto) =>
+  `Das Konto «${konto.kontonummer} ${konto.bezeichnung}» wurde deaktiviert. Bitte wähle ein anderes Konto oder gib den Beleg zurück in den Pool.`;
 
 // Ziel der strikten Freigeber-1-Weiterleitung. Wer für diesen Vorgang einen Freigabe-1-Konflikt
 // erklärt hat, darf die Freigabe nie (zurück)bekommen -- auch nicht, wenn ein Admin den Vorgang
@@ -70,7 +84,7 @@ export function ladeKontenFuerJob(db, req, job) {
 // Freigeber und kommt zuerst. Ohne zulässigen Kandidaten geht der Vorgang an die Admin-Gruppe.
 // @returns {{personId: string}|{anAdmin: true}} Ziel der strikten Freigeber-1-Weiterleitung (siehe Regeln oben)
 export function ermittleStriktesWeiterleitungsZiel(db, job, konto, aktuellePersonId) {
-  const konfliktmelder = listKonfliktmelder(db, job.id, 1);
+  const konfliktmelder = listKonfliktmelder(db, job.id);
   const kandidaten = job.freigabe1_eskaliert_von
     ? [konto.stellvertreter1_id, konto.freigeber1_id]
     : [konto.freigeber1_id, konto.stellvertreter1_id];

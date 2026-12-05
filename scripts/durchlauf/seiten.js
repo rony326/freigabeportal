@@ -72,7 +72,7 @@ export function neueBelege(vorher, eintraege) {
 export function fehlerMeldungen(html) {
   const text = String(html ?? '');
   const meldungen = [];
-  const liste = /<div class="alert alert-danger" role="alert">\s*<strong>Bitte korrigieren:<\/strong>([\s\S]*?)<\/ul>/.exec(text);
+  const liste = /<div class="alert alert-danger" role="alert"[^>]*>\s*<strong>Bitte korrigieren:<\/strong>([\s\S]*?)<\/ul>/.exec(text);
   if (liste) {
     for (const li of liste[1].matchAll(/<li>([\s\S]*?)<\/li>/g)) meldungen.push(ohneTags(li[1]));
   }

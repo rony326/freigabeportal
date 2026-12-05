@@ -193,3 +193,31 @@ test('aufheben durch Dritten ohne workflow_eingreifen → 403, mit Recht → ok'
   assert.equal(getJobById(t.db, t.jobId).status, 'zugewiesen');
   t.db.close();
 });
+
+test('M4: sich selbst als einzigen Empfänger wählen → 400, Beleg bleibt zugewiesen', async () => {
+  const t = setup();
+  const res = await markiere(t, t.jobId, { empfaengerIds: ['1'], bemerkung: 'zur Info' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /nicht selbst als Empfänger/);
+  assert.equal(getJobById(t.db, t.jobId).status, 'zugewiesen');
+  assert.equal(listKenntnisnahmen(t.db, t.jobId).length, 0);
+  t.db.close();
+});
+
+test('M4: sich selbst neben einer anderen Person wählen → Rapport geht nur an die andere Person', async () => {
+  const t = setup();
+  const res = await markiere(t, t.jobId, { empfaengerIds: ['1', '2'] });
+  assert.equal(res.status, 302);
+  assert.deepEqual(listKenntnisnahmen(t.db, t.jobId).map((k) => k.person_id), ['2']);
+  t.db.close();
+});
+
+test('M4: die eigene Person steht nicht in der Empfängerauswahl', async () => {
+  const t = setup();
+  const get = await request(t.app).get(`/kontierung/${t.jobId}`).set('x-test-person-id', '1');
+  const auswahl = get.text.slice(get.text.indexOf('id="rapportEmpfaenger"'));
+  const optionen = auswahl.slice(0, auswahl.indexOf('</select>'));
+  assert.match(optionen, /<option value="2"/);
+  assert.doesNotMatch(optionen, /<option value="1"/);
+  t.db.close();
+});

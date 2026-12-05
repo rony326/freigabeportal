@@ -32,12 +32,12 @@ test('missing Stellvertretung and self-escalation are excluded', (t) => {
   assert.match(ausschlussGrundFuerEskalationsziel(db, job, { stufe: 1, zielId: '1', meldenderId: '1' }), /meldende Person/);
 });
 
-test('a person who already declared a conflict on the same stage is excluded, on the other stage not', (t) => {
+test('a person who already declared a conflict is excluded on both stages (a conflict concerns the invoice, not the stage)', (t) => {
   const { db, job } = setup();
   t.after(() => db.close());
   freigabe(db, job.id, '2', 'freigabe1_eskalation');
   assert.match(ausschlussGrundFuerEskalationsziel(db, job, { stufe: 1, zielId: '2', meldenderId: '3' }), /Interessenskonflikt/);
-  assert.equal(ausschlussGrundFuerEskalationsziel(db, job, { stufe: 2, zielId: '2', meldenderId: '3' }), null);
+  assert.match(ausschlussGrundFuerEskalationsziel(db, job, { stufe: 2, zielId: '2', meldenderId: '3' }), /Interessenskonflikt/);
 });
 
 test('at Freigabe 2 the person who granted Freigabe 1 is excluded (Vier-Augen-Prinzip)', (t) => {

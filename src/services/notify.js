@@ -79,12 +79,20 @@ export function renderBenachrichtigung(db, typ, variablen, vorlage = getVorlage(
   return { subject: renderTemplate(vorlage.betreff, alleVariablen), text: renderTemplate(vorlage.text, alleVariablen) };
 }
 
+// Wert für %belegArt%: Spesen-Positionen laufen durch dieselben Mails wie Rechnungen, heissen aber nicht so.
+// Ohne Vorgang (oder bei unbekanntem) bleibt es bei «Rechnung».
+export function belegArtFuerJob(db, jobId) {
+  if (jobId == null) return 'Rechnung';
+  const job = db.prepare('SELECT quelle FROM jobs WHERE id = ?').get(jobId);
+  return job?.quelle === 'spesen' ? 'Spesen-Position' : 'Rechnung';
+}
+
 // Synchron: rendert und reiht eine Benachrichtigung dauerhaft ein, ohne SMTP-Aufruf. Wirft, wenn die Vorlage nicht gerendert werden
 // kann — gedacht für Aufrufer, die in derselben Transaktion wie ihre eigene fachliche Marke einreihen (Erinnerungen in cronJobs.js)
 // und danach über stelleEintraegeZu zustellen. Liefert { id, status } mit status 'eingereiht' oder 'geplant' (Bündelung).
 // `gerendert` optional: bereits gerenderte { subject, text } (der Aufrufer hat Vorlagenfehler selbst behandelt).
 export function reiheBenachrichtigungEin(db, { to, typ, jobId, variablen = {}, gerendert = null }) {
-  const { subject, text } = gerendert ?? renderBenachrichtigung(db, typ, variablen);
+  const { subject, text } = gerendert ?? renderBenachrichtigung(db, typ, { belegArt: belegArtFuerJob(db, jobId), ...variablen });
   const geplant = !IMMER_SOFORT_TYPEN.has(typ) && benachrichtigungFuer(db, to) !== 'sofort';
   // Empfänger bündelt (täglich/wöchentlich): nur einreihen, kein SMTP-Call -- runMailDigestJob
   // sammelt diese Zeile später ein und verschickt sie als Teil der Digest-Mail des Empfängers.

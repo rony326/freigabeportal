@@ -5,7 +5,8 @@ import request from 'supertest';
 import { openDatabase } from '../../src/db/index.js';
 import { upsertPerson } from '../../src/db/personenRepo.js';
 import { createKonto, deactivateKonto } from '../../src/db/kontenRepo.js';
-import { getJobById } from '../../src/db/jobsRepo.js';
+import { getJobById, createSpesenPosition, ablehnenJob } from '../../src/db/jobsRepo.js';
+import { createSpesenabrechnung } from '../../src/db/spesenabrechnungenRepo.js';
 import { buildPdfFixture } from '../helpers/pdfFixture.js';
 import { PNG_1X1, buildPngHeaderOnly } from '../helpers/imageFixture.js';
 import { loadCurrentPerson, requireLogin } from '../../src/middleware/roles.js';
@@ -516,4 +517,197 @@ test('B2: Spesen im Worker-Betrieb – Bildbeleg wird PDF mit Vorschaubild; kapu
   } finally {
     t.cleanup();
   }
+});
+
+// M8: Hinweis auf dem Einreichformular, wenn in ChurchTools keine gültige IBAN mit Kontoinhaber hinterlegt ist.
+async function spesenFormularMitCt(antwort) {
+  const { setupMockChurchTools } = await import('../helpers/mockChurchTools.js');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedGrundlagen(db);
+  const churchtools = { groupIdBuchhaltung: '10', groupIdAdmin: '20', baseUrl: 'https://ct.example.org', syncServiceToken: 'sync-token', customFieldIban: 'iban_1', customFieldKontoinhaber: 'kontoinhaber' };
+  const client = setupMockChurchTools(churchtools.baseUrl);
+  client.intercept({ path: '/api/persons/5', method: 'GET' }).reply(antwort.status, antwort.body);
+  const app = buildTestApp(db, createStubMailer(), { ...testConfig(), churchtools });
+  const res = await request(app).get('/spesen/neu').set('x-test-person-id', '5');
+  db.close();
+  return res;
+}
+
+test('M8: GET /spesen/neu sagt einer Person ohne hinterlegte IBAN, dass die Auszahlung so nicht möglich ist', async () => {
+  const res = await spesenFormularMitCt({ status: 200, body: { data: { id: 5, iban_1: '', kontoinhaber: '' } } });
+  assert.equal(res.status, 200);
+  assert.match(res.text, /In ChurchTools ist für dich keine gültige Schweizer IBAN mit Kontoinhaber hinterlegt/);
+  assert.match(res.text, /Du kannst die Spesen trotzdem einreichen/);
+});
+
+test('M8: GET /spesen/neu zeigt keinen Hinweis, wenn IBAN und Kontoinhaber hinterlegt sind', async () => {
+  const res = await spesenFormularMitCt({ status: 200, body: { data: { id: 5, iban_1: 'CH93 0076 2011 6238 5295 7', kontoinhaber: 'Ein Reicher' } } });
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(res.text, /keine gültige Schweizer IBAN/);
+});
+
+test('M8: GET /spesen/neu bleibt ohne Hinweis benutzbar, wenn ChurchTools gerade nicht antwortet', async () => {
+  const res = await spesenFormularMitCt({ status: 500, body: { message: 'kaputt' } });
+  assert.equal(res.status, 200);
+  assert.doesNotMatch(res.text, /keine gültige Schweizer IBAN/);
+});
+
+async function spesenMit(felder) {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const kontoId = seedGrundlagen(db);
+  const app = buildTestApp(db, createStubMailer());
+  const pdf = await buildPdfFixture(['Beleg']);
+  const res = await request(app).post('/spesen').set('x-test-person-id', '5')
+    .field('_csrf', 'valid-token').field('posKontoId', String(kontoId))
+    .field('posBetrag', felder.betrag ?? '10.00').field('posAuslageDatum', felder.datum ?? new Date().toISOString().slice(0, 10)).field('posBeschreibung', 'x')
+    .attach('posBeleg_0', pdf, { filename: 'a.pdf', contentType: 'application/pdf' });
+  const anzahl = db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE quelle = 'spesen'").get().n;
+  db.close();
+  return { res, anzahl };
+}
+
+test('Niedrig: Spesen lehnen ein Auslage-Datum ab, das es nicht gibt oder das mehr als zwei Jahre zurückliegt', async () => {
+  const unmoeglich = await spesenMit({ datum: '2026-02-31' });
+  assert.equal(unmoeglich.res.status, 400);
+  assert.match(unmoeglich.res.text, /Position 1: Bitte ein gültiges, nicht in der Zukunft liegendes Auslage-Datum angeben/);
+  const uralt = await spesenMit({ datum: '1900-01-01' });
+  assert.equal(uralt.res.status, 400);
+  assert.match(uralt.res.text, /Position 1: Das Auslage-Datum liegt mehr als zwei Jahre zurück/);
+  assert.equal(unmoeglich.anzahl + uralt.anzahl, 0);
+});
+
+test('Niedrig: Spesen lehnen einen Betrag von 0 und absurd hohe Beträge ab', async () => {
+  const null0 = await spesenMit({ betrag: '0.00' });
+  assert.equal(null0.res.status, 400);
+  assert.match(null0.res.text, /Position 1: Der Betrag muss grösser als 0 sein/);
+  const riesig = await spesenMit({ betrag: '99999999999.99' });
+  assert.equal(riesig.res.status, 400);
+  assert.match(riesig.res.text, /Position 1: Der Betrag ist zu hoch/);
+  assert.equal(null0.anzahl + riesig.anzahl, 0);
+  assert.equal((await spesenMit({ betrag: '0.05' })).res.status, 302);
+});
+
+// 26 Positionen: `csrfZuerst` wie im Browser (Feld steht oben im Formular) oder erst nach den Belegen.
+async function spesenMitPositionen(anzahl, { csrfZuerst = true, mitBeleg = true } = {}) {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const kontoId = seedGrundlagen(db);
+  const app = buildTestApp(db, createStubMailer());
+  const pdf = await buildPdfFixture(['Beleg']);
+  let anfrage = request(app).post('/spesen').set('x-test-person-id', '5');
+  if (csrfZuerst) anfrage = anfrage.field('_csrf', 'valid-token');
+  for (let i = 0; i < anzahl; i++) {
+    anfrage = anfrage.field('posKontoId', String(kontoId)).field('posBetrag', '10.00').field('posAuslageDatum', new Date().toISOString().slice(0, 10)).field('posBeschreibung', `Position ${i + 1}`);
+    if (mitBeleg) anfrage = anfrage.attach(`posBeleg_${i}`, pdf, { filename: `b${i}.pdf`, contentType: 'application/pdf' });
+  }
+  if (!csrfZuerst) anfrage = anfrage.field('_csrf', 'valid-token');
+  const res = await anfrage;
+  const jobs = db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE quelle = 'spesen'").get().n;
+  db.close();
+  return { res, jobs };
+}
+
+test('Niedrig: more than 25 Spesen positions get a clear message about the limit instead of «Fehler beim Datei-Upload»', async () => {
+  const { res, jobs } = await spesenMitPositionen(26);
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Eine Abrechnung kann höchstens 25 Positionen haben\. Bitte teile sie auf mehrere Abrechnungen auf\./);
+  assert.doesNotMatch(res.text, /Fehler beim Datei-Upload/);
+  assert.match(res.text, /Position 3/, 'the typed positions are kept');
+  assert.equal(jobs, 0);
+});
+
+test('Niedrig: too many Belege are reported as such even when the upload stops before the CSRF field was read', async () => {
+  const { res, jobs } = await spesenMitPositionen(26, { csrfZuerst: false });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /höchstens 25 Positionen/);
+  assert.equal(jobs, 0);
+});
+
+test('Niedrig: more than 25 positions without Belege get the limit message once, not 26 single errors', async () => {
+  const { res, jobs } = await spesenMitPositionen(26, { mitBeleg: false });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /höchstens 25 Positionen/);
+  assert.doesNotMatch(res.text, /Position 26:/);
+  assert.equal(jobs, 0);
+});
+
+test('Niedrig: exactly 25 Spesen positions are accepted', async () => {
+  const { res, jobs } = await spesenMitPositionen(25);
+  assert.equal(res.status, 302);
+  assert.equal(jobs, 25);
+});
+
+test('Niedrig: the Spesen form tells the page how many positions are allowed', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedGrundlagen(db);
+  const res = await request(buildTestApp(db, createStubMailer())).get('/spesen/neu').set('x-test-person-id', '5');
+  assert.match(res.text, /id="zeile-hinzufuegen"[^>]*data-max-positionen="25"/);
+  db.close();
+});
+
+// Abgelehnte Position von Person 5 (Einreicher der Grundlagen) als Vorlage für eine neue Einreichung.
+function abgelehntePosition(db, kontoId, eingereichtVon = '5') {
+  const spesenabrechnungId = createSpesenabrechnung(db, { eingereichtVon, eingereichtAm: '2026-08-31T08:00:00.000Z', titel: null });
+  const id = createSpesenPosition(db, {
+    eingangAm: '2026-08-31T08:00:00.000Z', eingereichtVon, kontoId, betrag: '61.75', auslageDatum: '2026-08-20',
+    beschreibung: 'Bahnticket Bern', dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf', thumbnailPfad: null, spesenabrechnungId,
+    zugewiesenAn: '1', freigabe1EskaliertVon: null, freigabe1Eskalationsgrund: null,
+  });
+  ablehnenJob(db, id, { abgelehntVon: '1', grund: 'Beleg unleserlich' });
+  return id;
+}
+
+test('Niedrig: «Neu einreichen» prefills the form with the rejected position and names the reason', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const kontoId = seedGrundlagen(db);
+  const id = abgelehntePosition(db, kontoId);
+  const res = await request(buildTestApp(db, createStubMailer())).get(`/spesen/neu?vorlage=${id}`).set('x-test-person-id', '5');
+  assert.equal(res.status, 200);
+  assert.match(res.text, /name="posBetrag"[^>]*value="61\.75"/);
+  assert.match(res.text, /name="posAuslageDatum"[^>]*value="2026-08-20"/);
+  assert.match(res.text, /name="posBeschreibung"[^>]*value="Bahnticket Bern"/);
+  assert.match(res.text, new RegExp(`<option value="${kontoId}" selected`));
+  assert.equal((res.text.match(/class="[^"]*position-zeile/g) || []).length, 1, 'only the rejected position, no empty second row');
+  assert.match(res.text, /Die Angaben der abgelehnten Position sind übernommen \(Grund der Ablehnung: Beleg unleserlich\)\. Bitte passe sie an und lade den Beleg erneut hoch\./);
+  db.close();
+});
+
+test('Niedrig: «Neu einreichen» ignores positions of other people and positions that were not rejected', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  const kontoId = seedGrundlagen(db);
+  const fremd = abgelehntePosition(db, kontoId, '1');
+  const app = buildTestApp(db, createStubMailer());
+  for (const vorlage of [fremd, 99999, 'abc']) {
+    const res = await request(app).get(`/spesen/neu?vorlage=${vorlage}`).set('x-test-person-id', '5');
+    assert.equal(res.status, 200);
+    assert.doesNotMatch(res.text, /Bahnticket Bern/);
+    assert.doesNotMatch(res.text, /abgelehnten Position/);
+  }
+  db.close();
+});
+
+test('Gestaltung: every Spesen position field has a programmatic label, in the rendered rows and in the row template', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedGrundlagen(db);
+  const res = await request(buildTestApp(db, createStubMailer())).get('/spesen/neu').set('x-test-person-id', '5');
+  for (const [name, label] of [['posKontoId', 'Konto'], ['posBetrag', 'Betrag in Franken'], ['posAuslageDatum', 'Auslage-Datum'], ['posBeschreibung', 'Verwendungszweck']]) {
+    const treffer = res.text.match(new RegExp(`name="${name}"`, 'g')).length;
+    const beschriftet = (res.text.match(new RegExp(`name="${name}"[^>]*aria-label="${label}"`, 'g')) || []).length;
+    assert.equal(beschriftet, treffer, name);
+    assert.ok(treffer >= 3, `${name}: two rows and the template`);
+  }
+  assert.equal((res.text.match(/position-beleg-input"[^>]*aria-label="Beleg \(PDF, PNG oder JPEG\)"/g) || []).length, 3);
+  db.close();
+});
+
+test('Gestaltung: the error list of a rejected Spesen form is marked so the page can move the keyboard focus to it', async () => {
+  const { res } = await spesenMit({ betrag: '0' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /<div class="alert alert-danger" role="alert" data-fehler-fokus>/);
 });

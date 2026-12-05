@@ -311,3 +311,78 @@ test('Bearbeiten zeigt die Buchungsart vorausgewählt; Änderung wird gespeicher
   assert.match(audit[0].nachher, /"buchungsart":"gutschrift"/);
   db.close();
 });
+
+test('M3: POST /admin/konten lehnt eine bereits vergebene Kontonummer ab (auch mit Leerzeichen und bei deaktiviertem Konto)', async () => {
+  const db = openDatabase(':memory:');
+  seedPersonen(db);
+  const app = buildTestApp(db);
+  const konto = { bezeichnung: 'Unterhalt', freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' };
+  assert.equal((await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: '3000' })).status, 302);
+
+  const doppelt = await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: ' 3000 ', bezeichnung: 'Zweites' });
+  assert.equal(doppelt.status, 400);
+  assert.match(doppelt.text, /Kontonummer 3000 ist bereits vergeben \(Unterhalt\)/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM konten').get().n, 1);
+
+  db.prepare('UPDATE konten SET aktiv = 0').run();
+  const deaktiviert = await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: '3000', bezeichnung: 'Drittes' });
+  assert.equal(deaktiviert.status, 400);
+  assert.match(deaktiviert.text, /deaktiviert/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM konten').get().n, 1);
+  db.close();
+});
+
+test('M3: POST /admin/konten/:id lehnt den Wechsel auf die Nummer eines anderen Kontos ab, die eigene Nummer bleibt speicherbar', async () => {
+  const db = openDatabase(':memory:');
+  seedPersonen(db);
+  const app = buildTestApp(db);
+  const konto = { freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' };
+  await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: '3000', bezeichnung: 'Unterhalt' });
+  await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: '4000', bezeichnung: 'Jugend' });
+  const [a, b] = db.prepare('SELECT id FROM konten ORDER BY id').all().map((k) => k.id);
+
+  const wechsel = await request(app).post(`/admin/konten/${b}`).set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: '3000', bezeichnung: 'Jugend' });
+  assert.equal(wechsel.status, 400);
+  assert.match(wechsel.text, /Kontonummer 3000 ist bereits vergeben/);
+  assert.equal(db.prepare('SELECT kontonummer FROM konten WHERE id = ?').get(b).kontonummer, '4000');
+
+  const eigen = await request(app).post(`/admin/konten/${a}`).set('x-test-person-id', '99').type('form').send({ ...konto, kontonummer: '3000', bezeichnung: 'Unterhalt neu' });
+  assert.equal(eigen.status, 302);
+  db.close();
+});
+
+test('Niedrig: mehrfach gesendete Felder im Kontoformular ergeben einen Eingabefehler (400) statt Fehler 500', async () => {
+  const db = openDatabase(':memory:');
+  seedPersonen(db);
+  const app = buildTestApp(db);
+  const basis = 'freigeber1Id=1&stellvertreter1Id=2&freigeber2Id=3&stellvertreter2Id=4';
+  const neu = await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send(`kontonummer=3000&bezeichnung=a&bezeichnung=b&${basis}`);
+  assert.equal(neu.status, 400);
+  assert.match(neu.text, /Bezeichnung: Bitte genau einen Text angeben/);
+  const nummer = await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form').send(`kontonummer=1&kontonummer=2&bezeichnung=a&${basis}`);
+  assert.equal(nummer.status, 400);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM konten').get().n, 0);
+  db.close();
+});
+
+test('M5: beim Deaktivieren eines Kontos mit laufenden Belegen sagt die Liste, wie viele es sind und was mit ihnen geschieht', async () => {
+  const db = openDatabase(':memory:');
+  seedPersonen(db);
+  const app = buildTestApp(db);
+  await request(app).post('/admin/konten').set('x-test-person-id', '99').type('form')
+    .send({ kontonummer: '3000', bezeichnung: 'Unterhalt', freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' });
+  const kontoId = db.prepare('SELECT id FROM konten').get().id;
+  const beleg = (status) => db.prepare("INSERT INTO jobs (eingang_am, quelle, dateiname, pdf_pfad, status, konto_id, zugewiesen_an) VALUES ('2026-12-01T08:00:00.000Z', 'scanner', 'a.pdf', '/tmp/a.pdf', ?, ?, '1')").run(status, kontoId);
+  beleg('zugewiesen'); beleg('freigabe2'); beleg('freigabe2'); beleg('abgeholt');
+
+  const res = await request(app).post(`/admin/konten/${kontoId}/deaktivieren`).set('x-test-person-id', '99');
+  assert.equal(res.status, 302);
+  const liste = await request(app).get(res.headers.location).set('x-test-person-id', '99');
+  assert.match(liste.text, /Konto 3000 ist deaktiviert/);
+  assert.match(liste.text, /2 Belege in Freigabe 2 laufen normal zu Ende/);
+  assert.match(liste.text, /1 Beleg wartet noch auf die Kontierung und braucht ein anderes Konto/);
+
+  const ohne = await request(app).get('/admin/konten').set('x-test-person-id', '99');
+  assert.doesNotMatch(ohne.text, /ist deaktiviert\./);
+  db.close();
+});

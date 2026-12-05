@@ -2,7 +2,7 @@
     <div class="seitenkopf">
       <h1 class="seitenkopf-titel">Kommentar nicht gespeichert</h1>
     </div>
-    <div class="alert alert-danger" role="alert">
+    <div class="alert alert-danger" role="alert" data-fehler-fokus>
       <ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul>
     </div>
     <% if (darfKommentieren) { %>

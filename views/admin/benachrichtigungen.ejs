@@ -34,7 +34,7 @@
         <p class="text-muted"><%= ereignis.beschreibung %></p>
 
         <% if (errors.length > 0) { %>
-          <div class="alert alert-danger">
+          <div class="alert alert-danger" role="alert" data-fehler-fokus>
             <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
           </div>
         <% } %>

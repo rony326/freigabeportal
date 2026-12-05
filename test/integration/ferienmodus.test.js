@@ -22,7 +22,8 @@ function buildTestApp(db) {
     next();
   });
   app.use(loadCurrentPerson(db));
-  app.use('/ferienmodus', requireLogin(), createFerienmodusRouter({ db }));
+  // Feste Uhr: Die Tests rechnen mit Daten im September 2026 (Abwesenheiten in der Vergangenheit werden abgelehnt).
+  app.use('/ferienmodus', requireLogin(), createFerienmodusRouter({ db, heute: () => '2026-09-01' }));
   return app;
 }
 
@@ -162,5 +163,129 @@ test('GET /ferienmodus still shows the Stellvertreter\'s name once they drop out
   const res = await request(app).get('/ferienmodus').set('x-test-person-id', '1');
   assert.equal(res.status, 200);
   assert.match(res.text, /Person2 Muster/, 'the name must still render even though person 2 no longer appears in kandidaten');
+  db.close();
+});
+
+// --- Sperre: Stellvertretung darf im selben Zeitraum nicht selbst abwesend sein (Prüfbericht 2026-12-05) ---
+
+const ferienSetzen = (app, personId, body) => request(app).post('/ferienmodus').set('x-test-person-id', personId).type('form').send(body);
+
+test('POST /ferienmodus rejects a stellvertreter who is absent in an overlapping period (gegenseitige Vertretung)', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  setFerienmodus(db, '2', { von: '2026-09-20', bis: '2026-09-30', stellvertreterId: '1' });
+  const app = buildTestApp(db);
+
+  const res = await ferienSetzen(app, '1', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '2' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Person2 Muster ist vom 2026-09-20 bis 2026-09-30 selbst abwesend/);
+  assert.equal(getPersonById(db, '1').ferienmodus_von, null, 'nothing may be saved');
+  db.close();
+});
+
+test('POST /ferienmodus rejects a stellvertreter whose absence only touches the period on a single day', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  setFerienmodus(db, '2', { von: '2026-09-01', bis: '2026-09-10', stellvertreterId: '3' });
+  const app = buildTestApp(db);
+
+  const res = await ferienSetzen(app, '1', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '2' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /selbst abwesend/);
+  db.close();
+});
+
+test('POST /ferienmodus accepts mutual stellvertreter when the two periods do not overlap', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  setFerienmodus(db, '2', { von: '2026-09-01', bis: '2026-09-09', stellvertreterId: '1' });
+  const app = buildTestApp(db);
+
+  const res = await ferienSetzen(app, '1', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '2' });
+  assert.equal(res.status, 302);
+  assert.equal(getPersonById(db, '1').ferienmodus_stellvertreter_id, '2');
+  db.close();
+});
+
+test('POST /ferienmodus rejects an absence that overlaps a period in which the person is someone else\'s stellvertreter', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  setFerienmodus(db, '1', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '2' });
+  const app = buildTestApp(db);
+
+  const res = await ferienSetzen(app, '2', { von: '2026-09-15', bis: '2026-09-20', stellvertreterId: '3' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Du vertrittst vom 2026-09-10 bis 2026-09-24 Person1 Muster/);
+  assert.equal(getPersonById(db, '2').ferienmodus_von, null, 'nothing may be saved');
+  db.close();
+});
+
+test('POST /ferienmodus ignores the entry of a deactivated person when checking whom the person covers for', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  setFerienmodus(db, '1', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '2' });
+  deactivatePerson(db, '1');
+  const app = buildTestApp(db);
+
+  const res = await ferienSetzen(app, '2', { von: '2026-09-15', bis: '2026-09-20', stellvertreterId: '3' });
+  assert.equal(res.status, 302);
+  db.close();
+});
+
+test('POST /ferienmodus lets a person change their own existing period', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  setFerienmodus(db, '1', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '2' });
+  const app = buildTestApp(db);
+
+  const res = await ferienSetzen(app, '1', { von: '2026-09-12', bis: '2026-09-26', stellvertreterId: '2' });
+  assert.equal(res.status, 302);
+  assert.equal(getPersonById(db, '1').ferienmodus_bis, '2026-09-26');
+  db.close();
+});
+
+test('Niedrig: Ferienmodus lehnt Kalendertage ab, die es nicht gibt (31.02.)', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  const res = await ferienSetzen(buildTestApp(db), '1', { von: '2027-02-31', bis: '2027-03-05', stellvertreterId: '2' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Bitte ein gültiges Von-Datum angeben/);
+  db.close();
+});
+
+test('Niedrig: Ferienmodus lehnt eine Abwesenheit ab, die schon vorbei ist (1990)', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  const res = await ferienSetzen(buildTestApp(db), '1', { von: '1990-01-01', bis: '1990-01-31', stellvertreterId: '2' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Das Bis-Datum liegt in der Vergangenheit/);
+  db.close();
+});
+
+test('Niedrig: Ferienmodus lehnt ein Bis-Datum ab, das mehr als zwei Jahre in der Zukunft liegt (9999)', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  const app = buildTestApp(db);
+  const res = await ferienSetzen(app, '1', { von: '2026-09-10', bis: '9999-12-31', stellvertreterId: '2' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Das Bis-Datum liegt mehr als zwei Jahre in der Zukunft/);
+  const heuteBisInZweiJahren = await ferienSetzen(app, '1', { von: '2026-09-01', bis: '2028-09-01', stellvertreterId: '2' });
+  assert.equal(heuteBisInZweiJahren.status, 302, 'die Grenzen selbst sind erlaubt');
+  db.close();
+});
+
+test('Niedrig: wer keine Kontorolle hat, bekommt statt des Formulars eine Erklärung, und ein Absenden nennt den wahren Grund', async () => {
+  const db = openDatabase(':memory:');
+  seedKontoAndPersonen(db);
+  const app = buildTestApp(db);
+  const seite = await request(app).get('/ferienmodus').set('x-test-person-id', '5');
+  assert.equal(seite.status, 200);
+  assert.match(seite.text, /Du hast keine Freigabe-Rolle auf einem Konto/);
+  assert.doesNotMatch(seite.text, /name="stellvertreterId"/);
+
+  const res = await ferienSetzen(app, '5', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '' });
+  assert.equal(res.status, 400);
+  assert.match(res.text, /Du hast keine Freigabe-Rolle auf einem Konto/);
+  assert.doesNotMatch(res.text, /gültigen Stellvertreter aus der Liste/);
   db.close();
 });

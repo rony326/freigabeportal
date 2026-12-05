@@ -29,3 +29,37 @@ export function istAktiveVertretungFuer(db, kandidatId, urspruenglichePersonId) 
   if (!kandidatId || !urspruenglichePersonId) return false;
   return getAktivenVertreter(db, urspruenglichePersonId) === kandidatId;
 }
+
+// --- Sperre gegen Vertretungen, die ins Leere laufen (Prüfbericht 2026-12-05) ---
+// Die Vertretung wird immer nur einen Schritt weit aufgelöst (getAktivenVertreter): Ist die Stellvertretung im selben Zeitraum
+// selbst abwesend, bleibt die Arbeit liegen, ohne dass es jemand merkt — auch wenn sich zwei Personen gegenseitig eintragen.
+// Deshalb wird beim Speichern (routes/ferienmodus.js) in beide Richtungen geprüft. Zwei Zeiträume überschneiden sich, sobald sie
+// einen gemeinsamen Tag haben (Vergleich der ISO-Datumstexte wie oben).
+
+// Eingetragene Abwesenheit der Person, die sich mit von..bis überschneidet.
+// @returns {{von: string, bis: string}|null}
+export function abwesenheitImZeitraum(db, personId, von, bis) {
+  const row = db
+    .prepare(
+      `SELECT ferienmodus_von AS von, ferienmodus_bis AS bis FROM personen
+       WHERE churchtools_person_id = ? AND ferienmodus_von IS NOT NULL AND ferienmodus_bis IS NOT NULL
+         AND ferienmodus_von <= ? AND ferienmodus_bis >= ?`
+    )
+    .get(personId, bis, von);
+  return row || null;
+}
+
+// Aktive Personen, die `stellvertreterId` für einen Zeitraum eingetragen haben, der sich mit von..bis überschneidet.
+// Deaktivierte Personen zählen nicht: ihr Eintrag vertritt niemanden mehr und soll keine Ferien blockieren.
+// @returns {{vorname: string, nachname: string, von: string, bis: string}[]}
+export function vertreteneImZeitraum(db, stellvertreterId, von, bis) {
+  return db
+    .prepare(
+      `SELECT vorname, nachname, ferienmodus_von AS von, ferienmodus_bis AS bis FROM personen
+       WHERE ferienmodus_stellvertreter_id = ? AND churchtools_person_id != ? AND aktiv = 1
+         AND ferienmodus_von IS NOT NULL AND ferienmodus_bis IS NOT NULL
+         AND ferienmodus_von <= ? AND ferienmodus_bis >= ?
+       ORDER BY ferienmodus_von, nachname, vorname`
+    )
+    .all(stellvertreterId, stellvertreterId, bis, von);
+}

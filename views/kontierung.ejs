@@ -1,7 +1,7 @@
 <%- include('_seite_anfang', { titel: 'Kontierung', rahmen: 'kompakt' }) %>
 <% const ff = locals.feldFehler || {}; const ffAttr = locals.feldFehlerAttr || (() => ''); %>
     <div class="seitenkopf">
-      <h1 class="seitenkopf-titel">Kontierung: <%- include('_beleg_name', { job }) %> <%- include('_beleg_nr', { jobId: job.id }) %></h1>
+      <h1 class="seitenkopf-titel">Kontierung <%- include('_beleg_nr', { jobId: job.id }) %></h1>
     </div>
     <div class="row g-3 beleg-umschalter" data-beleg-umschalter data-refresh-url="/downloads/<%= job.id %>/refresh-url">
       <div class="col-12">
@@ -9,7 +9,8 @@
           <div class="alert <%= kkHinweis.startsWith('Kreditkartenbeleg') ? 'alert-info' : 'alert-warning' %> py-2"><%= kkHinweis %></div>
         <% } %>
         <%- include('_auffaelligkeiten_bestaetigt', { kasten: locals.auffaelligkeitenBestaetigt }) %>
-        <p class="text-muted">Quelle: <%= job.quelle === 'scanner' ? 'Scanner' : 'Lieferant' %></p>
+        <p class="text-muted mb-1 text-break">Quelle: <%= job.quelle === 'scanner' ? 'Scanner' : 'Lieferant' %> · Datei: <%- include('_beleg_name', { job }) %></p>
+        <p class="text-muted small">Kontieren heisst: dem Beleg Konto, Lieferant und Betrag zuordnen. Danach geht er zur zweiten Freigabe.</p>
         <%- include('_ki_banner', { hinweise: locals.kiHinweise }) %>
         <%# Wird von public/js/kontierung-pflicht.js gefüllt, wenn vor dem Absenden Pflichtfelder fehlen oder KI-Haken offen sind. %>
         <div class="alert alert-warning ki-banner py-2" role="alert" tabindex="-1" data-pflicht-banner="kontierung-form" hidden></div>
@@ -36,6 +37,9 @@
               <div class="alert alert-warning">
                 QR-Code deutet auf Lieferant <strong><%= qrInfo.vorschlagKreditor.name %></strong> hin, aktuell zugewiesen: <strong><%= qrInfo.zugewiesenerKreditor.name %></strong> — bitte prüfen.
               </div>
+            <% } %>
+            <% if (locals.kontoDeaktiviert && errors.length === 0) { %>
+              <div class="alert alert-warning" role="status">Das Konto «<%= kontoDeaktiviert.kontonummer %> <%= kontoDeaktiviert.bezeichnung %>» wurde deaktiviert. Bitte wähle ein anderes Konto oder gib den Beleg zurück in den Pool.</div>
             <% } %>
             <%- include('_fehler_liste', { errors, feldFehler: locals.feldFehler || {} }) %>
             <% if (locals.auffaelligkeiten) { %><%- include('_auffaelligkeiten_modal', { auffaelligkeiten, values, formId: 'kontierung-form', submitName: 'aktion', submitValue: 'kontieren' }) %><% } %>
@@ -427,6 +431,9 @@
         if (select.disabled) input.disabled = true;
         var placeholderOption = select.querySelector('option[value=""]');
         if (placeholderOption) input.placeholder = placeholderOption.textContent;
+        // Das sichtbare Suchfeld ersetzt das <select>: es übernimmt dessen Beschriftung, sonst hätte es für Screenreader keinen Namen.
+        var beschriftung = select.id ? document.querySelector('label[for="' + select.id + '"]') : null;
+        if (beschriftung) input.setAttribute('aria-label', beschriftung.textContent.trim());
 
         wrapper.appendChild(input);
         wrapper.appendChild(select);

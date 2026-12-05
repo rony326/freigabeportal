@@ -440,6 +440,9 @@ async function pruefeSeite(browser, server, seite, b, schema) {
     const erwartet = seite.status ?? 200;
     if (status !== erwartet) fehler.push(`${pfad}: HTTP ${status} statt ${erwartet}`);
     await page.waitForTimeout(50);
+    // Die Fehlerliste bekommt nach einem abgelehnten Formular den Fokus (public/js/portal.js) und der Browser rollt sie ins
+    // Bild. Die Prüfungen messen am Seitenanfang: unter der angehefteten Kopfzeile durchgerollter Inhalt ist keine Überlappung.
+    await page.evaluate(() => window.scrollTo(0, 0));
     const optionen = { minTouch: MIN_TOUCH, touch: b.hasTouch, bandMaxAnteil: BAND_MAX_ANTEIL, minKontrast: MIN_KONTRAST, dateiauswahlAb: DATEIAUSWAHL_AB };
     verstoesse.push(...await page.evaluate(pruefeImBrowser, optionen));
     if (b.breite < MENUE_BIS) verstoesse.push(...await pruefeMenue(page, optionen));

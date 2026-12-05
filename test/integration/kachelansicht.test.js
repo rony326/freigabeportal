@@ -90,7 +90,7 @@ test('/pool ohne Cookie: Tabelle und Kacheln responsiv, alle IDs eindeutig, Umsc
   const kachelB = poolPaar.kacheln.match(new RegExp(`id="pool-kachel-${poolB}"[\\s\\S]*?beanspruchen-btn`))[0];
   assert.match(kachelB, /Keine Vorschau/);
   assert.match(kachelB, /Lieferant/);
-  assert.match(kachelB, /rechnung@firma\.ch/);
+  assert.match(kachelB, /rechnung@<wbr>firma\.ch/);
   db.close();
 });
 
@@ -269,7 +269,7 @@ test('/admin/vorgaenge Kacheln: hängender Vorgang mit Rand und Badge, Umhängen
   });
   const kachel = divBereiche(res.text, 'ansicht-kacheln')[0];
   assert.match(kachel, /kachel-haengt/);
-  assert.match(kachel, /badge text-bg-danger ms-1">hängt</);
+  assert.match(kachel, /badge text-bg-danger ms-1"[^>]*>hängt</);
   assert.match(kachel, />Umhängen</);
   assert.match(res.text, /<form[^>]*class="filterzeile"/);
   assert.doesNotMatch(divBereiche(res.text, 'ansicht-kacheln')[0], /filterzeile/);

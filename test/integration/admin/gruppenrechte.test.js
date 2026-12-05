@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import express from 'express';
 import request from 'supertest';
 import { openDatabase } from '../../../src/db/index.js';
@@ -63,6 +64,19 @@ test('GET zeigt eine Zeile pro Recht und die drei Gruppen', async () => {
   db.close();
 });
 
+test('Gestaltung: jedes Häkchen der Matrix steckt in einem Label (Klickfläche 44 px auf Touch-Geräten)', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const res = await request(buildTestApp(db)).get('/admin/gruppenrechte').set('x-test-person-id', '99');
+  db.close();
+  const haken = [...res.text.matchAll(/<input\s+class="form-check-input"\s+type="checkbox"\s+id="recht-[^"]+"/g)];
+  assert.ok(haken.length > 20);
+  const imLabel = [...res.text.matchAll(/<label class="recht-zelle">\s*<input\s+class="form-check-input"\s+type="checkbox"\s+id="recht-[^"]+"/g)];
+  assert.equal(imLabel.length, haken.length);
+  const css = readFileSync(new URL('../../../public/css/portal.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(pointer: coarse\) \{\s*\.recht-zelle \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
+});
+
 test('POST ändert Manager-Rechte, schreibt Audit und wirkt sofort', async () => {
   const db = openDatabase(':memory:');
   seed(db);
@@ -88,7 +102,7 @@ test('gruppenrechte_verwalten lässt sich nicht abschalten und nicht anderen Gru
   seed(db);
   const app = buildTestApp(db);
   await request(app).post('/admin/gruppenrechte').set('x-test-person-id', '99').type('form')
-    .send({ recht_superadmin: [], recht_manager: ['gruppenrechte_verwalten', 'konten_verwalten'], recht_buchhaltung: ['gruppenrechte_verwalten'] });
+    .send({ recht_superadmin: [], recht_manager: ['gruppenrechte_verwalten', 'konten_verwalten'], recht_buchhaltung: ['gruppenrechte_verwalten'], bestaetigt: 'ja' });
   assert.ok(listGruppenBerechtigungen(db, 'superadmin').includes('gruppenrechte_verwalten'));
   assert.deepEqual(listGruppenBerechtigungen(db, 'manager'), ['konten_verwalten']);
   assert.deepEqual(listGruppenBerechtigungen(db, 'buchhaltung'), []);
@@ -120,5 +134,49 @@ test('Schlägt das Audit fehl, wird auch die Rechteänderung zurückgenommen (ei
   assert.equal(res.status, 500);
   assert.deepEqual(listGruppenBerechtigungen(db, 'manager'), vorher);
   assert.equal(db.isTransaction, false);
+  db.close();
+});
+
+test('M7: ein Formular ohne Haken entzieht nichts, sondern fragt zuerst nach und nennt, was verloren ginge', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  const app = buildTestApp(db);
+  const vorher = { manager: listGruppenBerechtigungen(db, 'manager'), superadmin: listGruppenBerechtigungen(db, 'superadmin') };
+  assert.ok(vorher.manager.length > 0, 'Startwerte: Manager hat Rechte');
+
+  const res = await request(app).post('/admin/gruppenrechte').set('x-test-person-id', '99').type('form').send({});
+  assert.equal(res.status, 200);
+  assert.match(res.text, /Wirklich so viele Rechte entziehen\?/);
+  assert.match(res.text, /Manager verliert alle Rechte/);
+  assert.match(res.text, /Superadmin verliert/);
+  assert.match(res.text, /name="bestaetigt" value="ja"/);
+  assert.deepEqual(listGruppenBerechtigungen(db, 'manager'), vorher.manager, 'noch nichts gespeichert');
+  assert.deepEqual(listGruppenBerechtigungen(db, 'superadmin'), vorher.superadmin);
+  assert.equal(audit(db).length, 0);
+
+  const ja = await request(app).post('/admin/gruppenrechte').set('x-test-person-id', '99').type('form').send({ bestaetigt: 'ja' });
+  assert.equal(ja.status, 302);
+  assert.deepEqual(listGruppenBerechtigungen(db, 'manager'), []);
+  db.close();
+});
+
+test('M7: die Rückfrage trägt die gewählten Haken weiter, einzelne Rechte entziehen geht ohne Rückfrage', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  setGruppenBerechtigungen(db, 'manager', ['konten_verwalten', 'kreditoren_verwalten']);
+  setGruppenBerechtigungen(db, 'buchhaltung', ['kreditoren_verwalten']);
+  const app = buildTestApp(db);
+
+  const einzeln = await request(app).post('/admin/gruppenrechte').set('x-test-person-id', '99').type('form')
+    .send({ recht_superadmin: GRANTABLE_BERECHTIGUNGEN, recht_manager: ['konten_verwalten'], recht_buchhaltung: ['kreditoren_verwalten'] });
+  assert.equal(einzeln.status, 302, 'ein einzelnes Recht weniger braucht keine Rückfrage');
+
+  const alle = await request(app).post('/admin/gruppenrechte').set('x-test-person-id', '99').type('form')
+    .send({ recht_superadmin: GRANTABLE_BERECHTIGUNGEN, recht_manager: ['konten_verwalten'], recht_buchhaltung: [] });
+  assert.equal(alle.status, 200);
+  assert.match(alle.text, /Buchhaltung verliert alle Rechte/);
+  assert.doesNotMatch(alle.text, /Manager verliert/);
+  assert.match(alle.text, /name="recht_manager" value="konten_verwalten"/);
+  assert.deepEqual(listGruppenBerechtigungen(db, 'buchhaltung'), ['kreditoren_verwalten']);
   db.close();
 });

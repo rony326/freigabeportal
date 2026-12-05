@@ -403,6 +403,19 @@ Export, eine Datei).
   (`Accept: text/html`) die normale Fehlerseite mit Wartezeit («in etwa N
   Minuten»), fetch-/Maschinenaufrufe bekommen JSON; `Retry-After` bleibt. Der
   Handler ist als `createRateLimitHandler()` wiederverwendbar.
+  **Vorschaubilder** (`GET …/thumbnail` unter `/downloads` und `/kreditkarte/belege`) zählen
+  nicht gegen die `session`-Grenze, sondern haben einen eigenen Begrenzer (3000/15 Min je
+  Person, `createThumbnailRateLimiter`), und werden fünf Minuten im Browser zwischengespeichert
+  (`Cache-Control: private, max-age=300`, danach Rückfrage per ETag). Vorher sperrte ein Pool
+  mit 40 Belegen eine Person nach acht Seitenaufrufen für eine Viertelstunde aus.
+- **Kein Browser-Cache für Seiten**: alles nach den statischen Dateien wird mit
+  `Cache-Control: no-store` ausgeliefert (Zurück-Taste nach dem Abmelden an einem geteilten
+  Gerät). Ausnahmen setzen ihren Kopf selbst: Logo/Favicon, Vorschaubilder, signierte PDFs.
+- **Fehlerantworten der Maschinenrouten** (`/api/n8n/…`, `/internal/cron/…`) sind immer JSON:
+  `404 {error: "Nicht gefunden."}`, `400 {error: "Ungültiger Anfrage-Inhalt."}` bei kaputtem
+  Body, `500 {error: "Interner Fehler.", fehlerId}`. Browser bekommen die Fehlerseite; ihre
+  Überschrift richtet sich nach dem Status («Kein Zugriff», «Nicht gefunden», «Inzwischen
+  geändert» …), und bei 403/404/409 führt ein Knopf zu den eigenen Aufgaben.
   Zusätzlich gelten **Eigenlimits je Person und Stunde** auf den schreibenden
   POST-Routen: `POST /spesen` 10 Abrechnungen, `POST /fehler-melden` 5 Meldungen
   (Schlüssel = angemeldete Person, IP nur ohne Sitzung). Sie sitzen in `app.js`

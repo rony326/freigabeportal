@@ -94,7 +94,7 @@ export function createPoolPageRouter({ db, config, mailer, csrfProtection = (req
       // quelle === 'spesen' entspricht dem Ausschluss, den listPoolJobs/listPoolRuecklaeufer oben schon anwenden — eine Spesenposition erscheint in keiner der beiden Pool-Listen, diese Route soll
       // sie also auch nie erreichen. Über die Oberfläche nicht erreichbar, aber eine von Hand gebaute Anfrage könnte per id direkt eine ansteuern, daher eine zusätzliche Absicherung neben der Statusprüfung.
       if (!job || job.status !== 'unzugewiesen' || job.quelle === 'spesen') {
-        return res.status(409).json({ error: 'Job ist nicht mehr im Pool verfügbar.' });
+        return res.status(409).json({ error: 'Der Beleg ist nicht mehr im Pool verfügbar.' });
       }
       const zielPerson = listPersonenMitFreigeberRolle(db).find((p) => p.churchtools_person_id === req.body.personId);
       if (!zielPerson) {
@@ -102,7 +102,7 @@ export function createPoolPageRouter({ db, config, mailer, csrfProtection = (req
       }
       const zugewiesen = assignJobToPerson(db, job.id, zielPerson.churchtools_person_id);
       if (!zugewiesen) {
-        return res.status(409).json({ error: 'Job ist nicht mehr im Pool verfügbar.' });
+        return res.status(409).json({ error: 'Der Beleg ist nicht mehr im Pool verfügbar.' });
       }
       createFreigabe(db, {
         jobId: job.id,

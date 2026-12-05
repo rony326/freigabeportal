@@ -17,7 +17,8 @@ import {
 import { listKonten, getKontoById, filterKontenFuerTyp } from '../../db/kontenRepo.js';
 import { createKreditorIban, deleteKreditorIban, getKreditorIbanById, listKreditorIbansAll, listKreditorIbansByKreditor, findKreditorIbanByIban } from '../../db/kreditorIbanRepo.js';
 import { normalizeIban, isValidIbanInternational, ibanKurz } from '../../services/ibanUtils.js';
-import { pruefeNeuenKreditor, pruefeStandardKonto, legeKreditorAn, pruefeAbsenderMuster } from '../../services/kreditorAnlegen.js';
+import { pruefeNeuenKreditor, pruefeStandardKonto, legeKreditorAn, pruefeAbsenderMuster, pruefeKreditorName, gleicherKreditorName } from '../../services/kreditorAnlegen.js';
+import { leseText, MAX_LAENGE } from '../../utils/eingabe.js';
 import { kreditorIdAusEingabe, KreditorFeldKonflikt } from '../../services/kreditorFelder.js';
 import { meldeIbanAenderung } from '../../services/ibanAenderung.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
@@ -50,6 +51,14 @@ export function createKreditorenRouter({ db, config = null, mailer = null, csrfP
   // Liest die Zahlungsart aus dem Formular.
   function zahlungsartAusEingabe(body) {
     return body.zahlungsart || 'ueberweisung';
+  }
+
+  // Liest ein Formularfeld als einzelnen Text. Ein mehrfach gesendetes Feld (Liste statt Einzelwert) ergibt einen
+  // Eingabefehler in `errors` statt eines Absturzes weiter unten.
+  function feldText(wert, feld, errors, max = MAX_LAENGE.einzeilig) {
+    const gelesen = leseText(wert, { max, feld });
+    if (gelesen.fehler) errors.push(gelesen.fehler);
+    return gelesen.wert;
   }
 
   // Kreditor zur kreditorId aus dem Formular – nie blind übernehmen: nur ganze Zahlen, und der Kreditor muss existieren.
@@ -132,11 +141,15 @@ export function createKreditorenRouter({ db, config = null, mailer = null, csrfP
   // POST /admin/kreditoren – legt einen Kreditor an (mit erster IBAN und, falls ein Absender angegeben ist, erster
   // Zuweisungsregel). Erst alles prüfen, dann alles in einer Transaktion anlegen: entweder alles oder nichts.
   router.post('/', csrfProtection, asyncHandler(async (req, res) => {
-    const { name, kontoId, iban } = req.body;
-    const absenderMuster = typeof req.body.absenderMuster === 'string' ? req.body.absenderMuster.trim() : '';
+    const eingabeFehler = [];
+    const name = feldText(req.body.name, 'Name', eingabeFehler);
+    const kontoId = feldText(req.body.kontoId, 'Standard-Konto', eingabeFehler, MAX_LAENGE.kennung);
+    const iban = feldText(req.body.iban, 'IBAN', eingabeFehler, MAX_LAENGE.kennung);
+    const absenderMuster = feldText(req.body.absenderMuster, 'Absender-Muster', eingabeFehler);
     const zahlungsart = zahlungsartAusEingabe(req.body);
     const betragSchwankt = req.body.betragSchwankt === 'on';
-    const { errors, normalizedIban } = pruefeNeuenKreditor(db, { name, zahlungsart, iban, kontoId });
+    const { errors: pruefFehler, normalizedIban } = pruefeNeuenKreditor(db, { name, zahlungsart, iban, kontoId });
+    const errors = [...eingabeFehler, ...pruefFehler];
     if (absenderMuster) errors.push(...pruefeAbsenderMuster(db, absenderMuster));
 
     if (errors.length > 0) {
@@ -154,13 +167,14 @@ export function createKreditorenRouter({ db, config = null, mailer = null, csrfP
   // POST /admin/kreditoren/regeln – legt eine Zuweisungsregel an (Absender-Muster = E-Mail oder Domain, Ziel-Kreditor aus
   // dem versteckten Feld der Kreditor-Seite); doppelte Muster werden abgelehnt. Fehler erscheinen auf der Kreditor-Seite.
   router.post('/regeln', csrfProtection, (req, res) => {
-    const { absenderMuster } = req.body;
+    const eingabeFehler = [];
+    const absenderMuster = feldText(req.body.absenderMuster, 'Absender-Muster', eingabeFehler);
     const kreditor = kreditorAusFormular(kreditorIdAusEingabe(req.body));
     if (!kreditor) return res.status(400).render('error', { message: 'Kreditor nicht gefunden.' });
     const regelValues = { absenderMuster };
     if (!kreditor.aktiv) return renderKreditorSeite(req, res, 400, kreditor, { regelErrors: [KREDITOR_INAKTIV_FEHLER], regelValues });
 
-    const errors = pruefeAbsenderMuster(db, absenderMuster);
+    const errors = eingabeFehler.length > 0 ? eingabeFehler : pruefeAbsenderMuster(db, absenderMuster);
     if (errors.length > 0) {
       return renderKreditorSeite(req, res, 400, kreditor, { regelErrors: errors, regelValues });
     }
@@ -192,9 +206,10 @@ export function createKreditorenRouter({ db, config = null, mailer = null, csrfP
       return res.status(404).render('error', { message: 'Zuweisungsregel nicht gefunden.' });
     }
 
-    const { absenderMuster } = req.body;
+    const eingabeFehler = [];
+    const absenderMuster = feldText(req.body.absenderMuster, 'Absender-Muster', eingabeFehler);
     const kreditorId = kreditorIdAusEingabe(req.body);
-    const errors = pruefeAbsenderMuster(db, absenderMuster, { regelId: id });
+    const errors = eingabeFehler.length > 0 ? eingabeFehler : pruefeAbsenderMuster(db, absenderMuster, { regelId: id });
     const kreditor = kreditorAusFormular(kreditorId);
     if (!kreditorId) errors.push('Kreditor ist ein Pflichtfeld.');
     else if (!kreditor || (!kreditor.aktiv && kreditor.id !== regel.kreditor_id)) errors.push(KREDITOR_UNGUELTIG_FEHLER);
@@ -219,15 +234,17 @@ export function createKreditorenRouter({ db, config = null, mailer = null, csrfP
   // POST /admin/kreditoren/ibans – fügt einem (aktiven) Kreditor eine IBAN hinzu (normalisiert, Prüfziffer/Länge, noch
   // keinem anderen Kreditor zugeordnet). Fehler erscheinen auf der Kreditor-Seite.
   router.post('/ibans', csrfProtection, asyncHandler(async (req, res) => {
-    const { iban } = req.body;
+    const errors = [];
+    const iban = feldText(req.body.iban, 'IBAN', errors, MAX_LAENGE.kennung);
     const kreditor = kreditorAusFormular(kreditorIdAusEingabe(req.body));
     if (!kreditor) return res.status(400).render('error', { message: 'Kreditor nicht gefunden.' });
     const ibanValues = { iban };
     if (!kreditor.aktiv) return renderKreditorSeite(req, res, 400, kreditor, { ibanErrors: [KREDITOR_INAKTIV_FEHLER], ibanValues });
 
     const normalizedIban = normalizeIban(iban);
-    const errors = [];
-    if (!normalizedIban) {
+    if (errors.length > 0) {
+      // Eingabefehler (Liste statt Einzelwert) steht schon in errors.
+    } else if (!normalizedIban) {
       errors.push('IBAN ist ein Pflichtfeld.');
     } else if (!isValidIbanInternational(normalizedIban)) {
       errors.push(IBAN_UNGUELTIG_FEHLER);
@@ -273,13 +290,17 @@ export function createKreditorenRouter({ db, config = null, mailer = null, csrfP
     if (!kreditor) {
       return res.status(404).render('error', { message: 'Kreditor nicht gefunden.' });
     }
-    const { name, kontoId } = req.body;
+    const errors = [];
+    const name = feldText(req.body.name, 'Name', errors);
+    const kontoId = feldText(req.body.kontoId, 'Standard-Konto', errors, MAX_LAENGE.kennung);
     const zahlungsart = req.body.zahlungsart || kreditor.zahlungsart;
     const betragSchwankt = req.body.betragSchwankt === 'on';
-    const errors = [];
     const kontoFehler = pruefeStandardKonto(db, kontoId);
     if (kontoFehler) errors.push(kontoFehler);
-    if (!name || !name.trim()) errors.push('Name ist ein Pflichtfeld.');
+    if (errors.length === 0 && !name) errors.push('Name ist ein Pflichtfeld.');
+    // Nur beim Umbenennen prüfen: ein Lieferant, der aus früherer Zeit einen Namensvetter hat, bleibt bearbeitbar.
+    const namensFehler = gleicherKreditorName(name, kreditor.name) ? null : pruefeKreditorName(db, name, { eigeneId: id });
+    if (namensFehler) errors.push(namensFehler);
     if (!ZAHLUNGSARTEN.includes(zahlungsart)) {
       errors.push('Zahlungsart ist ungültig.');
     } else if (brauchtIban(zahlungsart) && listKreditorIbansByKreditor(db, id).length === 0) {

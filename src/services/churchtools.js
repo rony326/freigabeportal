@@ -78,11 +78,13 @@ export async function fetchPerson(config, accessToken) {
 // nicht "Bearer <token>" — gegen die Authentifizierungs-Doku von ChurchTools bestätigt. Das falsche Schema scheitert mit 401
 // (sofort abgelehnt), nicht mit 403 (authentifiziert, aber abgelehnt) — die beiden Tokenarten sind nicht austauschbar und
 // dürfen sich keinen Header-Helfer teilen, ohne ausdrücklich zu klären, welches Schema gilt.
-export async function fetchPersonById(config, loginToken, personId) {
+// `testmodusKontoinhaber`: nur für die Spielwiese. Das Beispielkonto trägt dann diesen Namen (der Aufrufer gibt
+// den Namen der Person mit), damit der Vergleich Kontoinhaber ↔ Person dort nicht bei jeder Spese anschlägt.
+export async function fetchPersonById(config, loginToken, personId, { testmodusKontoinhaber = 'Beispielperson' } = {}) {
   if (config?.testmodus) {
     const daten = { id: personId };
     if (config.customFieldIban) daten[config.customFieldIban] = TESTMODUS_IBAN;
-    if (config.customFieldKontoinhaber) daten[config.customFieldKontoinhaber] = 'Beispielperson';
+    if (config.customFieldKontoinhaber) daten[config.customFieldKontoinhaber] = testmodusKontoinhaber;
     return daten;
   }
   const url = new URL(`/api/persons/${personId}`, config.baseUrl);

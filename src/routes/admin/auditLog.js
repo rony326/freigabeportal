@@ -83,18 +83,21 @@ export function createAuditLogRouter({ db }) {
 
   // GET /admin/audit-log – beide Sichten mit Filtern und Seitenblätterung.
   router.get('/', (req, res) => {
+    // Nur einzelne Textwerte zählen. Ein mehrfach oder verschachtelt gesendeter Filter (?q=a&q=b, ?q[x]=a) käme
+    // als Liste oder Objekt an und liess die Abfrage abstürzen; er gilt als nicht gesetzt.
+    const query = Object.fromEntries(Object.entries(req.query).filter(([, wert]) => typeof wert === 'string'));
     const filter = {
-      personId: req.query.person || null,
-      kontoId: req.query.konto ? Number(req.query.konto) : null,
-      von: req.query.von || null,
-      bis: bisEndeDesTages(req.query.bis || null),
-      ereignisTyp: req.query.typ || null,
-      suchbegriff: req.query.q || null,
+      personId: query.person || null,
+      kontoId: query.konto ? Number(query.konto) : null,
+      von: query.von || null,
+      bis: bisEndeDesTages(query.bis || null),
+      ereignisTyp: query.typ || null,
+      suchbegriff: query.q || null,
     };
-    const seiteAngefragt = Math.max(1, Number(req.query.seite) || 1);
+    const seiteAngefragt = Math.max(1, Number(query.seite) || 1);
     const { eintraege, gesamtAnzahl, seite, proSeite } = queryGlobalAuditLog(db, filter, { seite: seiteAngefragt });
 
-    const historie = ladeHistorie(db, req.query);
+    const historie = ladeHistorie(db, query);
 
     res.render('admin/audit-log', {
       // Ohne eigenen Historie-Filter bleibt die Historie ausgeblendet, sobald unten gefiltert wird.
@@ -105,7 +108,7 @@ export function createAuditLogRouter({ db }) {
       seite,
       proSeite,
       gesamtSeiten: Math.max(1, Math.ceil(gesamtAnzahl / proSeite)),
-      query: req.query,
+      query,
       personen: listAllPersons(db),
       konten: listKonten(db, { includeInactive: true }),
       ereignisLabels: EREIGNIS_LABEL,

@@ -387,3 +387,21 @@ test('B2: KK-Beleg im Worker-Betrieb – PDF und Vorschaubild werden abgelegt', 
     t.cleanup();
   }
 });
+
+test('Niedrig: Kreditkartenbeleg lehnt ein Kaufdatum ab, das es nicht gibt oder das mehr als zwei Jahre zurückliegt, und einen Betrag von 0', async () => {
+  const t = setup();
+  const senden = (felder) => upload(t.app, '3', { kreditkarteId: String(t.offen), betrag: '12.50', kaufdatum: new Date().toISOString().slice(0, 10), beschreibung: 'Zugticket', ...felder });
+  const unmoeglich = await senden({ kaufdatum: '2026-02-31' });
+  assert.equal(unmoeglich.status, 400);
+  const uralt = await senden({ kaufdatum: '1900-01-01' });
+  assert.equal(uralt.status, 400);
+  assert.match(uralt.text, /Das Kaufdatum liegt mehr als zwei Jahre zurück/);
+  const null0 = await senden({ betrag: '0.00' });
+  assert.equal(null0.status, 400);
+  assert.match(null0.text, /Der Betrag darf nicht 0 sein/);
+  const riesig = await senden({ betrag: '99999999999.99' });
+  assert.equal(riesig.status, 400);
+  assert.match(riesig.text, /Der Betrag ist zu hoch/);
+  assert.equal(listKkBelegeFuerPerson(t.db, '3').length, 0);
+  t.cleanup();
+});

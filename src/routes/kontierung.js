@@ -55,7 +55,7 @@ import { sendNotification, sendeNotificationsImHintergrund, sendNotificationMitV
 import { istAktiveVertretungFuer } from '../services/vertretung.js';
 import { buildAuditLog } from '../services/auditLog.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
-import { ladeKontierbarenJob, ermittleStriktesWeiterleitungsZiel, ladeKontenFuerJob as ladeKontenFuerJobService } from '../services/kontierungZugriff.js';
+import { ladeKontierbarenJob, ermittleStriktesWeiterleitungsZiel, kontoDeaktiviertText, ladeKontenFuerJob as ladeKontenFuerJobService } from '../services/kontierungZugriff.js';
 import { markiereAlsKkAbrechnung } from '../services/kkMarkierung.js';
 import { kkHinweisFuerJob } from '../services/kkStempel.js';
 import { kommentarBereich } from './kommentare.js';
@@ -70,6 +70,7 @@ import {
   bereiteTeilDateienVor,
   erzeugeTeilJobs,
   benachrichtigeNachAufsplitten,
+  siehtPool,
   verteileVersandkosten,
   positionMitVersand,
   alleKindIds,
@@ -78,16 +79,20 @@ import { asyncCallback, asyncHandler } from '../middleware/asyncHandler.js';
 import { meldeIbanAenderung } from '../services/ibanAenderung.js';
 import { begrenzeUploadGroesse, zustaendigkeitVorUpload } from '../middleware/uploadLimit.js';
 import { neueFehler, feldFehlerAttr } from '../utils/feldFehler.js';
-import { leseText, MAX_LAENGE, eingabeGrenzen } from '../utils/eingabe.js';
+import { leseText, MAX_LAENGE, eingabeGrenzen, betragAusserhalb, BETRAG_NULL_FEHLER, BETRAG_ZU_HOCH_FEHLER } from '../utils/eingabe.js';
+import { zahlungszielFehler } from '../utils/datum.js';
 
 const BETRAG_PATTERN = /^\d+([.,]\d{1,2})?$/;
-const ZAHLUNGSZIEL_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const IBAN_ENDUNG_PATTERN = /^[A-Z0-9]{4}$/;
 const IBAN_ENDUNG_FEHLER = 'Bitte gib die letzten 4 Zeichen der IBAN auf der Rechnung ein.';
 const PRUEF_BEMERKUNG_MAX = 500;
 const MAX_BELEG_SIZE = 20 * 1024 * 1024;
 // Das Aufsplitten sendet über uploadBeleg.any() je Teil-Zeile eine optionale Belegdatei (teilBeleg_<i>), und .any() hat keine Feldnamen-Positivliste — ohne eine Obergrenze für Dateien könnte eine Anfrage mit vielen gefälschten Teilen je fileSize in den Speicher zwingen. Kein echtes Formular hat annähernd so viele Teile.
 const MAX_BELEG_FILES = 25;
+// Obergrenze beim Aufsplitten: Jeder Teil wird ein eigener Beleg mit eigener PDF-Kopie und eigener Mail.
+// Ohne Grenze liess sich mit einer einzigen Anfrage der Speicher füllen (300 Teile × 20 MB = 6 GB).
+const MAX_SPLIT_TEILE = 25;
+const TEILBETRAG_NULL_FEHLER = 'Jeder Teilbetrag muss grösser als 0 sein. Bitte Zeilen ohne Betrag entfernen.';
 
 const uploadBeleg = multer({
   storage: multer.memoryStorage(),
@@ -145,9 +150,11 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
   }
 
   // Nur bei aktivem Modul bietet das Formular «Nur zur Kenntnis (Rapport)» an.
-  function rapportAnsicht(job) {
+  // Die Person, die weitergibt, steht nicht in der Auswahl (niemand bestätigt den eigenen Rapport).
+  function rapportAnsicht(req) {
     const aktiv = istRapportModulAktiv(db);
-    return { rapportModulAktiv: aktiv, rapportEmpfaengerKandidaten: aktiv ? listRapportEmpfaengerKandidaten(db) : [] };
+    const selbst = req.currentPerson?.churchtools_person_id;
+    return { rapportModulAktiv: aktiv, rapportEmpfaengerKandidaten: aktiv ? listRapportEmpfaengerKandidaten(db).filter((p) => p.churchtools_person_id !== selbst) : [] };
   }
 
   // Eine aufgesplittete Rechnung hat genau einen Typ für alle Teile — eine Mischung aus Rechnung
@@ -176,8 +183,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       typ,
       errors: abweichend.errors || [],
       kiHinweise: abweichend.kiHinweise || [],
-      // KI-Werte aus dem n8n-Upload (services/kiBestaetigung.js): Rechnungsnummer und Zahlungsziel gehen an alle Teile, deshalb
-      // stehen sie im Assistenten zur Bestätigung; ohne KI-Werte erscheinen sie nicht (Teile übernehmen den Stand des Belegs).
+      // Rechnungsnummer und Zahlungsziel gehen an alle Teile und stehen deshalb immer im Assistenten (Pflicht wie in der
+      // Kontierung); KI-Werte aus dem n8n-Upload (services/kiBestaetigung.js) sind dort zusätzlich zu bestätigen.
       rechnungsangaben: abweichend.rechnungsangaben || { rechnungsnummer: job.rechnungsnummer || '', zahlungsziel: job.zahlungsziel || '', bestaetigt: {} },
       values: { kreditorId, ibanEndung: abweichend.ibanEndung || '', pruefBemerkung: abweichend.pruefBemerkung || '' },
       lieferantFehler: Boolean(abweichend.lieferantFehler),
@@ -200,7 +207,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       kreditoren: listKreditorenWaehlbar(db),
       ...lieferantAnsicht(req),
       kkKarten: getConfigValue(db, 'modul_kreditkarten_aktiv') === '1' ? listKreditkarten(db) : [],
-      ...rapportAnsicht(job),
+      ...rapportAnsicht(req),
       previewUrl: buildSignedDownloadUrl(config, job.id, PDF_PREVIEW_TTL_SECONDS),
       kkHinweis: kkHinweisFuerJob(db, job),
       auffaelligkeitenBestaetigt: auffaelligkeitenKasten(db, job.id),
@@ -303,7 +310,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
           previewUrl: buildSignedDownloadUrl(config, job.id, PDF_PREVIEW_TTL_SECONDS),
           kkHinweis: kkHinweisFuerJob(db, job),
           kkKarten: getConfigValue(db, 'modul_kreditkarten_aktiv') === '1' ? listKreditkarten(db) : [],
-          ...rapportAnsicht(job),
+          ...rapportAnsicht(req),
           values: { kontoId: '', typ: 'rapport', interessenskonflikt: '', begruendung: '', absender: job.absender || '', betrag: '', zahlungsziel: '', rechnungsnummer: '', kreditorId: '', rapportEmpfaengerIds: empfaengerIds, rapportBemerkung: bemerkung },
           qrInfo,
           errors: [ergebnis.fehler],
@@ -363,7 +370,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
           values,
           qrInfo,
           kkKarten: getConfigValue(db, 'modul_kreditkarten_aktiv') === '1' ? listKreditkarten(db) : [],
-          ...rapportAnsicht(job),
+          ...rapportAnsicht(req),
           errors: uebrige,
           kiHinweise,
           feldFehler: fehler.proFeld,
@@ -500,7 +507,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
 
       const konto = konten.find((k) => String(k.id) === kontoId);
       if (!konto) {
-        errors.add('kontoId', 'Bitte ein gültiges Konto aus der Liste auswählen.');
+        const deaktiviert = res.locals.kontoDeaktiviert && String(res.locals.kontoDeaktiviert.id) === kontoId;
+        errors.add('kontoId', deaktiviert ? kontoDeaktiviertText(res.locals.kontoDeaktiviert) : 'Bitte ein gültiges Konto aus der Liste auswählen.');
       } else if (!kontoErlaubtFuerTyp(konto, jobTyp)) {
         errors.add('kontoId', `Dieses Konto kann nicht für ${jobTyp === 'gutschrift' ? 'Gutschriften' : 'Rechnungen'} verwendet werden.`);
       }
@@ -515,6 +523,24 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
         errors.add('kreditorId', 'Bitte einen gültigen Lieferanten aus der Liste auswählen.');
       } else if (!istKreditorVollstaendig(db, kreditor)) {
         errors.add('kreditorId', 'Dieser Lieferant hat noch keine IBAN. Bitte melde dich bei der Administration.');
+      }
+      // Teilbeleg einer aufgesplitteten Rechnung (Prüfbericht 2026-12-05, H2): Der Lieferant gilt für die ganze Rechnung,
+      // der Typ je Teil wurde beim Aufsplitten festgelegt. Ein einzelner Teil darf davon nicht abweichen, sonst ginge die
+      // Gruppe mit widersprüchlichen Positionen in den Export. Ist der Lieferant der Rechnung inzwischen deaktiviert oder
+      // unvollständig, gilt die Sperre nicht (kein toter Punkt); die Abweichung hält dann den Gruppenexport an
+      // (gruppenAbweichung in services/exportSnapshot.js). Ein geänderter Betrag wird ebenfalls erst dort geprüft, weil
+      // eine Korrektur der Aufteilung immer mehrere Teile betrifft.
+      const ursprung = job.aufgesplittet_von ? getJobById(db, job.aufgesplittet_von) : null;
+      if (ursprung) {
+        const ursprungKreditor = ursprung.kreditor_id != null ? getKreditorById(db, ursprung.kreditor_id) : null;
+        if (kreditor && ursprungKreditor && ursprungKreditor.aktiv && istKreditorVollstaendig(db, ursprungKreditor) && kreditor.id !== ursprungKreditor.id) {
+          errors.add('kreditorId', `Dieser Beleg ist Teil einer aufgesplitteten Rechnung. Der Lieferant (${ursprungKreditor.name}) gilt für die ganze Rechnung und kann hier nicht geändert werden.`);
+        }
+        // Der Typ je Teil steht seit dem Aufsplitten fest (bei einer Kreditkartenabrechnung je Zeile: Rückvergütung = Gutschrift).
+        const teilTyp = job.typ === 'gutschrift' ? 'gutschrift' : 'rechnung';
+        if (jobTyp !== teilTyp) {
+          errors.add('typ', `Dieser Beleg ist Teil einer aufgesplitteten Rechnung. Der Typ (${teilTyp === 'gutschrift' ? 'Gutschrift' : 'Rechnung'}) wurde beim Aufsplitten festgelegt und kann hier nicht geändert werden.`);
+        }
       }
       // Ohne QR-Code kann die IBAN nicht automatisch geprüft werden: die kontierende Person liest die
       // letzten 4 Zeichen von der Rechnung ab. Die hinterlegte IBAN wird nie angezeigt.
@@ -536,7 +562,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       if (!betrag) {
         errors.add('betrag', 'Bitte einen Betrag angeben.');
       } else if (!BETRAG_PATTERN.test(betrag)) {
-        errors.add('betrag', 'Betrag muss eine gültige Zahl sein (z.B. 123.45).');
+        errors.add('betrag', 'Betrag muss eine gültige Zahl sein (z.B. 123.45).');      } else if (betragAusserhalb(betrag)) {
+        errors.add('betrag', betragAusserhalb(betrag) === 'null' ? BETRAG_NULL_FEHLER : BETRAG_ZU_HOCH_FEHLER);
       }
       // Eine Gutschrift hat kein Fälligkeitsdatum im eigentlichen Sinn — nur bei einer Rechnung
       // ist das Zahlungsziel Pflicht; ein trotzdem mitgegebener Wert wird aber weiterhin geprüft.
@@ -544,8 +571,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
         if (jobTyp === 'rechnung') {
           errors.add('zahlungsziel', 'Bitte ein Zahlungsziel angeben.');
         }
-      } else if (!ZAHLUNGSZIEL_PATTERN.test(zahlungsziel) || Number.isNaN(new Date(zahlungsziel).getTime())) {
-        errors.add('zahlungsziel', 'Zahlungsziel ist kein gültiges Datum.');
+      } else if (zahlungszielFehler(zahlungsziel)) {
+        errors.add('zahlungsziel', zahlungszielFehler(zahlungsziel));
       }
 
       if (errors.liste.length > 0) {
@@ -914,7 +941,9 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
 
       if (gueltigerHinweis) {
         const freigeber1 = getPersonById(db, gueltigerHinweis.freigeber1_id);
-        if (freigeber1) {
+        // Nur wer den Pool sehen kann (Buchhaltung), bekommt den Link dorthin; sonst führte die Mail ins Leere
+        // (Prüfbericht 2026-12-05, M1). Der Hinweis bleibt am Beleg und ist im Pool für die Buchhaltung sichtbar.
+        if (freigeber1 && siehtPool(config, freigeber1)) {
           await sendNotification(db, mailer, {
             to: freigeber1.email,
             typ: 'zuweisung',
@@ -1104,12 +1133,16 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       const kreditorIdEingabe = text(req.body.kreditorId, 'Lieferant', MAX_LAENGE.kennung, 1);
       const ibanEndung = normalizeIban(typeof req.body.ibanEndung === 'string' ? req.body.ibanEndung : '');
       const pruefBemerkung = (typeof req.body.pruefBemerkung === 'string' ? req.body.pruefBemerkung.trim() : '').slice(0, PRUEF_BEMERKUNG_MAX);
-      // Nur bei KI-Werten stehen Rechnungsnummer/Zahlungsziel im Formular; sonst bleibt der Stand des Belegs unberührt.
+      // Rechnungsnummer und Zahlungsziel stehen immer im Assistenten und sind Pflicht wie in der Kontierung (Prüfbericht
+      // 2026-12-05, H3: früher nur bei KI-Werten abgefragt, die Teile gingen dann ohne Rechnungsnummer in den Export und an der
+      // Doppelprüfung vorbei). Fehlt ein Feld in der Anfrage ganz, gilt der schon am Beleg gespeicherte Wert.
       const ki = kiFelder(job);
-      const mitRechnungsangaben = Boolean(ki.rechnungsnummer || ki.zahlungsziel);
-      const rechnungsangaben = mitRechnungsangaben
-        ? { rechnungsnummer: text(req.body.rechnungsnummer, 'Rechnungsnummer', MAX_LAENGE.rechnungsnummer, 1), zahlungsziel: text(req.body.zahlungsziel, 'Zahlungsziel', MAX_LAENGE.kennung, 1), bestaetigt: hakenAusBody(req.body) }
-        : { rechnungsnummer: job.rechnungsnummer || '', zahlungsziel: job.zahlungsziel || '', bestaetigt: hakenAusBody(req.body) };
+      const angabe = (wert, gespeichert, feld, max) => (wert === undefined ? gespeichert || '' : text(wert, feld, max, 1));
+      const rechnungsangaben = {
+        rechnungsnummer: angabe(req.body.rechnungsnummer, job.rechnungsnummer, 'Rechnungsnummer', MAX_LAENGE.rechnungsnummer),
+        zahlungsziel: angabe(req.body.zahlungsziel, job.zahlungsziel, 'Zahlungsziel', MAX_LAENGE.kennung),
+        bestaetigt: hakenAusBody(req.body),
+      };
       const teileEingabe = kontoIds.map((kontoId, i) => ({
         kontoId,
         betrag: betraege[i] || '',
@@ -1124,6 +1157,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       }
       if (!gesamtbetrag || !BETRAG_PATTERN.test(gesamtbetrag)) {
         fehlerInSchritt1('Bitte einen gültigen Gesamtbetrag erfassen (z.B. 200.00).');
+      } else if (betragAusserhalb(gesamtbetrag)) {
+        fehlerInSchritt1(betragAusserhalb(gesamtbetrag) === 'null' ? 'Der Gesamtbetrag muss grösser als 0 sein.' : 'Der Gesamtbetrag ist zu hoch (höchstens 9 999 999.99).');
       }
       // Beträge in ganzen Rappen (keine Gleitkomma-Abweichungen). Leere Versandkosten gelten als 0.
       const inRappen = (betrag) => Math.round(Number(betrag.replace(',', '.')) * 100);
@@ -1141,8 +1176,17 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       if (teileEingabe.filter((t) => t.kontoId || t.betrag).length < 2) {
         errors.push('Mindestens zwei Teilbeträge sind nötig, um aufzusplitten.');
       }
-      if (mitRechnungsangaben && rechnungsangaben.zahlungsziel && !ZAHLUNGSZIEL_PATTERN.test(rechnungsangaben.zahlungsziel)) {
-        fehlerInSchritt1('Zahlungsziel ist kein gültiges Datum.');
+      if (teileEingabe.length > MAX_SPLIT_TEILE) {
+        errors.push(`Eine Rechnung lässt sich in höchstens ${MAX_SPLIT_TEILE} Teile aufsplitten. Bitte fasse Positionen mit demselben Konto zusammen.`);
+      }
+      if (!rechnungsangaben.rechnungsnummer) {
+        fehlerInSchritt1('Bitte eine Rechnungsnummer angeben.');
+      }
+      // Wie in der Kontierung: Eine Gutschrift hat kein Fälligkeitsdatum, nur bei einer Rechnung ist das Zahlungsziel Pflicht.
+      if (!rechnungsangaben.zahlungsziel) {
+        if (typ === 'rechnung') fehlerInSchritt1('Bitte ein Zahlungsziel angeben.');
+      } else if (zahlungszielFehler(rechnungsangaben.zahlungsziel)) {
+        fehlerInSchritt1(zahlungszielFehler(rechnungsangaben.zahlungsziel));
       }
       // KI-Werte nicht unbesehen an die Teile weitergeben: unverändert nur mit Haken (wie in der Kontierung).
       for (const feld of fehlendeBestaetigungen(ki, { ...rechnungsangaben, betrag: gesamtbetrag }, req.body)) {
@@ -1181,6 +1225,10 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
         }
         if (!teil.betrag || !BETRAG_PATTERN.test(teil.betrag)) {
           errors.push('Jede Zeile braucht einen gültigen Betrag (z.B. 123.45).');
+          return;
+        }
+        if (betragAusserhalb(teil.betrag) === 'null') {
+          if (!errors.includes(TEILBETRAG_NULL_FEHLER)) errors.push(TEILBETRAG_NULL_FEHLER);
           return;
         }
         if (teil.position && !POSITION_PATTERN.test(teil.position)) {
@@ -1240,7 +1288,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       // Prüf-Popup wie bei der Kontierung (Spec B6), aber einmal für die ganze Rechnung: gegen den
       // gewählten Lieferanten, verglichen wird der Gesamtbetrag (auch gegen den QR-Betrag). Ein
       // Hash; ohne passende Bestätigung wird nichts angelegt und keine Mail verschickt.
-      const befunde = ermittleBefunde(db, { job, kreditor: jobKreditor, betrag: gesamtbetrag, typ, ibanEndung: ibanManuellNoetig ? ibanEndung : null });
+      const befunde = ermittleBefunde(db, { job, kreditor: jobKreditor, betrag: gesamtbetrag, typ, ibanEndung: ibanManuellNoetig ? ibanEndung : null, rechnungsnummer: rechnungsangaben.rechnungsnummer });
       const hash = befunde.length > 0 ? befundeHash(befunde) : null;
       if (hash && req.body.auffaelligkeitenHash !== hash) {
         protokolliereAngezeigteAuffaelligkeiten(job.id, req.currentPerson, befunde);
@@ -1293,12 +1341,10 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
         setJobBetrag(db, job.id, job.betrag);
         setJobTyp(db, job.id, typ);
         // Vor erzeugeTeilJobs: createSplitJob übernimmt rechnungsnummer/zahlungsziel vom Elternjob-Objekt – hier die
-        // bestätigten bzw. korrigierten Werte aus dem Formular (nur bei KI-Werten, sonst bleibt der Stand des Belegs).
-        if (mitRechnungsangaben) {
-          setJobRechnungsangaben(db, job.id, rechnungsangaben);
-          job.rechnungsnummer = rechnungsangaben.rechnungsnummer || null;
-          job.zahlungsziel = rechnungsangaben.zahlungsziel || null;
-        }
+        // geprüften Werte aus dem Assistenten.
+        setJobRechnungsangaben(db, job.id, rechnungsangaben);
+        job.rechnungsnummer = rechnungsangaben.rechnungsnummer || null;
+        job.zahlungsziel = rechnungsangaben.zahlungsziel || null;
         // Vor erzeugeTeilJobs: createSplitJob übernimmt kreditor_id und lieferant vom Elternjob-Objekt.
         setJobKreditor(db, job.id, { kreditorId: jobKreditor.id, lieferant: jobKreditor.name });
         job.kreditor_id = jobKreditor.id;

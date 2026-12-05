@@ -142,7 +142,7 @@ test('every Zuweisungs-Mail trigger across the full workflow logs a mail_log att
     .set('X-API-Key', 'n8n-key')
     .field('quelle', 'scanner')
     .field('dateiname', 'altfall.pdf')
-    .field('eingang_am', '2020-01-01T00:00:00.000Z')
+    .field('eingang_am', new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString())
     .attach('pdf', stalePdf, { filename: 'altfall.pdf', contentType: 'application/pdf' });
   assert.equal(staleJobRes.status, 201);
 

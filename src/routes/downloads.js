@@ -62,6 +62,18 @@ export function createDownloadsRouter({ db, config, sessionLimiter = NOOP_LIMITE
     if (!authorized || !job.thumbnail_pfad || !existsSync(job.thumbnail_pfad)) {
       return res.status(404).json({ error: 'Kein Thumbnail vorhanden.' });
     }
+    // Browser-Cache (Prüfbericht 2026-12-05, H4): fünf Minuten wie die signierten PDF-Adressen, nur im Browser der Person
+    // («private»). Danach fragt der Browser mit dem ETag nach und bekommt bei unveränderter Datei ein leeres 304.
+    let etag;
+    try {
+      const stat = statSync(job.thumbnail_pfad);
+      etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+    } catch {
+      return res.status(404).json({ error: 'Kein Thumbnail vorhanden.' });
+    }
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('ETag', etag);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
     const stream = createReadStream(job.thumbnail_pfad);
     stream.on('error', () => {
       if (res.headersSent) {

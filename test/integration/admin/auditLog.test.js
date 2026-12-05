@@ -215,3 +215,14 @@ test('Änderungshistorie: "Ältere Änderungen" behält die Filter', async () =>
   assert.match(link[1].replace(/&amp;/g, '&'), /h_lauf=audit-export/);
   db.close();
 });
+
+test('Niedrig: mehrfach oder verschachtelt gesendete Filter am Audit-Log ergeben die ungefilterte Seite (200) statt Fehler 500', async () => {
+  const db = openDatabase(':memory:');
+  seedAdmin(db);
+  const app = buildTestApp(db);
+  for (const abfrage of ['q=a&q=b', 'q[x]=a', 'person=1&person=2', 'typ[]=freigeber1', 'von=2026-01-01&von=2026-02-01', 'bis[a]=2026-01-01', 'konto=1&konto=2', 'seite=1&seite=2', 'h_objekt=a&h_objekt=b', 'vor[]=3']) {
+    const res = await request(app).get(`/admin/audit-log?${abfrage}`).set('x-test-person-id', '99');
+    assert.equal(res.status, 200, abfrage);
+  }
+  db.close();
+});

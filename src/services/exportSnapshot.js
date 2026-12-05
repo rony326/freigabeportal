@@ -208,15 +208,44 @@ function erwarteteGruppenZahlung(parent) {
   return daten ? { art, daten, hinweise: [] } : { art: 'ohne_zahlungsdaten', daten: null, hinweise: ['qr_ungueltig'] };
 }
 
+// Passen die freigegebenen Teilbelege noch zur Gesamtrechnung? (Prüfbericht 2026-12-05, H2.) Die Summe wird beim
+// Aufsplitten geprüft, ein Teil kann danach aber neu kontiert (anderer Betrag) oder nach einer Ablehnung gelöscht werden.
+// Verglichen wird die vorzeichenbehaftete Summe in ganzen Rappen: Eine Kreditkartenabrechnung darf Rückvergütungen
+// (Gutschrift-Zeilen) enthalten, ein nachträglich zur Gutschrift gemachter Teil kippt dagegen die Summe. Der Lieferant
+// gilt immer für die ganze Rechnung. Ohne Gesamtbetrag am Ursprungsbeleg (Daten von vor dem Feld «Gesamtbetrag»)
+// entfällt die Summenprüfung.
+// @returns {string|null} Grund für die Nachprüfung oder null, wenn alles stimmt
+function gruppenAbweichung(parent, teile) {
+  for (const { kind, job } of teile) {
+    if (parent.kreditor_id != null && job.kreditor_id != null && job.kreditor_id !== parent.kreditor_id) {
+      return `Teilbeleg ${kind.id} hat einen anderen Lieferanten als die Gesamtrechnung.`;
+    }
+  }
+  const rappen = (betrag, typ) => {
+    const signiert = betragSigniert(betrag, typ || 'rechnung');
+    return signiert === null ? null : Math.round(Number(signiert) * 100);
+  };
+  const erwartet = rappen(parent.betrag, parent.typ);
+  if (erwartet === null) return null;
+  const summe = teile.reduce((sum, { job }) => sum + (rappen(job.betrag, job.typ) ?? 0), 0);
+  if (summe !== erwartet) {
+    return `Die Teilbelege ergeben zusammen ${(summe / 100).toFixed(2)}, die Gesamtrechnung lautet auf ${(erwartet / 100).toFixed(2)}. ` +
+      'Ein Teil wurde nach dem Aufsplitten geändert oder gelöscht.';
+  }
+  return null;
+}
+
 // Stellt den Gruppen-Snapshot vor der Finalisierung zusammen. Jede Position muss einen
 // Freigabe-Snapshot tragen; alle Teilbelege muessen dieselbe Gesamtzahlung ausdruecklich
-// bestaetigt haben. Sonst entscheidet nur eine protokollierte Altfall-Entscheidung.
+// bestaetigt haben, und die Teile muessen noch zur Gesamtrechnung passen (gruppenAbweichung).
+// Sonst entscheidet nur eine protokollierte Altfall-Entscheidung.
 // @returns {{snapshot: object}|{nachpruefung: string}} den fertigen Gruppen-Snapshot oder den Grund, warum eine Nachprüfung (Altfall) nötig ist
 export function bereiteGruppenSnapshotVor(db, parent, kinder, erstelltAm = new Date().toISOString()) {
   const metadaten = { ...belegMetadaten(parent, null), konto_id: null, position: null, anzahl_positionen: kinder.length };
   const erwartet = erwarteteGruppenZahlung(parent);
   let grund = null;
   const positionen = [];
+  const teile = [];
   const bestaetigungen = [];
   let abgleich = null;
   const hinweise = new Set(erwartet.hinweise);
@@ -234,7 +263,9 @@ export function bereiteGruppenSnapshotVor(db, parent, kinder, erstelltAm = new D
     abgleich = abgleich ?? zahlung.abgleich;
     if (zahlung.bestaetigung) bestaetigungen.push({ job_id: kind.id, ...zahlung.bestaetigung });
     positionen.push(kindPosition(kind, snapshot));
+    teile.push({ kind, job: snapshot.job });
   }
+  if (!grund) grund = gruppenAbweichung(parent, teile);
   if (!grund) {
     const letzte = bestaetigungen.reduce((a, b) => (!a || b.zeitpunkt > a.zeitpunkt ? b : a), null);
     return {

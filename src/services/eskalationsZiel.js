@@ -16,7 +16,7 @@ export function ausschlussGrundFuerEskalationsziel(db, job, { stufe, zielId, mel
   if (ziel && !ziel.aktiv) return 'ist nicht mehr aktiv';
   // Aus freigaben gelesen, nicht nur aus *_eskaliert_von: Umhängen und Pool-Rückgabe setzen diese
   // Spalten zurück, der erklärte Konflikt gehört aber weiterhin zur Rechnung.
-  if (listKonfliktmelder(db, job.id, stufe).has(zielId)) return 'hat bereits einen Interessenskonflikt erklärt';
+  if (listKonfliktmelder(db, job.id).has(zielId)) return 'hat bereits einen Interessenskonflikt erklärt';
   if (stufe === 2) {
     const freigabe1 = listFreigabenByJob(db, job.id).findLast((f) => f.rolle === 'freigeber1');
     if (freigabe1 && freigabe1.person_id === zielId) return 'hat bereits Freigabe 1 erteilt';

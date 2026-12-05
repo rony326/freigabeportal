@@ -391,6 +391,9 @@ anmahnt. Beide Zweige nutzen dieselbe Mail-Vorlage `kk-beleg-erinnerung`.
 
 ### 6b. Automatische Kartenerkennung
 
+Haben mehrere Karten denselben Absender, zählt die Karte, auf die **Absender und Endziffern**
+passen; die Kartenverwaltung verlangt in diesem Fall je Karte eigene Endziffern.
+
 Beim n8n-Eingang einer neuen Abrechnung (`POST /api/n8n/jobs`) prüft
 `erkenneKarte` (`src/services/kkErkennung.js`), ob **genau eine** aktive
 Karte per Absender-Muster (`kreditkarten.absender_muster`, „exakt“ oder

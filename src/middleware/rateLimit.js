@@ -58,12 +58,34 @@ export function createPublicRateLimiter(overrides = {}) {
   });
 }
 
-// Angemeldete Seiten: 300 Anfragen je 15 Min., gezählt je Person (ohne Anmeldung je IP).
+// Vorschaubild eines Belegs (GET …/thumbnail unter /downloads und /kreditkarte/belege)? Eine Liste lädt je Zeile eines.
+export function istVorschaubildAnfrage(req) {
+  return req.method === 'GET' && /\/thumbnail$/.test((req.originalUrl || req.url || '').split('?')[0]);
+}
+
+// Angemeldete Seiten: 300 Anfragen je 15 Min., gezählt je Person (ohne Anmeldung je IP). Vorschaubilder zählen hier nicht
+// mit, sie haben einen eigenen Begrenzer (createThumbnailRateLimiter): Prüfbericht 2026-12-05, H4 -- mit 40 Belegen im Pool
+// war eine Person nach acht Seitenaufrufen für eine Viertelstunde aus dem ganzen Portal ausgesperrt.
 export function createSessionRateLimiter(overrides = {}) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 300,
     keyGenerator: (req) => (req.currentPerson ? String(req.currentPerson.churchtools_person_id) : ipKeyGenerator(req.ip)),
+    skip: istVorschaubildAnfrage,
+    ...COMMON_OPTIONS,
+    ...overrides,
+  });
+}
+
+// Vorschaubilder: 3000 Anfragen je 15 Min. je Person (ohne Anmeldung je IP), global vor den Routen eingehängt (app.js) und
+// nur für Vorschaubild-Anfragen zuständig. Grosszügig, weil das Ausliefern billig ist (kleine Datei, Berechtigung je Vorgang,
+// Browser-Cache), aber nicht unbegrenzt.
+export function createThumbnailRateLimiter(overrides = {}) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 3000,
+    keyGenerator: (req) => (req.currentPerson ? `bild:${req.currentPerson.churchtools_person_id}` : ipKeyGenerator(req.ip)),
+    skip: (req) => !istVorschaubildAnfrage(req),
     ...COMMON_OPTIONS,
     ...overrides,
   });

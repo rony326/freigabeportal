@@ -108,10 +108,10 @@ test('seedDefaults sets kontierung_strikte_freigeber1_pruefung default (off out 
 test('seedDefaults sets the 8 mail template defaults (betreff + text each)', () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
-  assert.equal(getConfigValue(db, 'mail_vorlage_zuweisung_betreff'), 'Freigabeportal: Neue Rechnung zur Bearbeitung');
+  assert.equal(getConfigValue(db, 'mail_vorlage_zuweisung_betreff'), 'Freigabeportal: Neue %belegArt% zur Bearbeitung');
   assert.equal(getConfigValue(db, 'mail_vorlage_reminder_betreff'), 'Freigabeportal: Rechnung wartet im Pool');
   assert.equal(getConfigValue(db, 'mail_vorlage_eskalation_betreff'), 'Freigabeportal: Eskalation – Rechnung seit langem unbeansprucht');
-  assert.equal(getConfigValue(db, 'mail_vorlage_ablehnung_betreff'), 'Freigabeportal: Rechnung abgelehnt');
+  assert.equal(getConfigValue(db, 'mail_vorlage_ablehnung_betreff'), 'Freigabeportal: %belegArt% abgelehnt');
   assert.equal(getConfigValue(db, 'mail_vorlage_sync_fehler_betreff'), 'Freigabeportal: ChurchTools-Sync fehlgeschlagen');
   assert.equal(getConfigValue(db, 'mail_vorlage_auffaelligkeiten_warnung_betreff'), 'Freigabeportal: Auffälligkeiten bei Rechnung %jobDateiname%');
   assert.equal(getConfigValue(db, 'mail_vorlage_iban_warnung_betreff'), null);

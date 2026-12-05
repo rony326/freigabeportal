@@ -12,7 +12,7 @@
       <div class="alert alert-success"><%= rapportHinweis %></div>
     <% } %>
     <% if (errors.length) { %>
-      <div class="alert alert-danger"><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
+      <div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% errors.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
     <% } %>
 
     <dl class="row">
@@ -22,7 +22,7 @@
       <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= vorgang.kontoLabel %></dd>
       <dt class="col-sm-3">Eingang / seit</dt><dd class="col-sm-9"><%= vorgang.eingangAm %> / <%= vorgang.seit %></dd>
       <dt class="col-sm-3">Aktuell zuständig</dt>
-      <dd class="col-sm-9"><%= vorgang.zustaendig.name %><% if (vorgang.zustaendig.vertretungName) { %> (vertreten durch <%= vorgang.zustaendig.vertretungName %>)<% } %><% if (vorgang.haengt) { %> <span class="badge text-bg-danger">hängt</span><% } %></dd>
+      <dd class="col-sm-9"><%= vorgang.zustaendig.name %><% if (vorgang.zustaendig.vertretungName) { %> (vertreten durch <%= vorgang.zustaendig.vertretungName %>)<% } %><% if (vorgang.haengt) { %> <span class="badge text-bg-danger">hängt</span><% if (vorgang.haengtGrund) { %><div class="text-danger small mt-1"><%= vorgang.haengtGrund %><% if (vorgang.status !== 'kenntnisnahme') { %> Mit «Umhängen» geht der Vorgang an eine Person, die ihn bearbeiten darf.<% } %></div><% } %><% } %></dd>
       <% if (vorgang.prognoseF2) { %>
         <dt class="col-sm-3">Voraussichtlich Freigabe 2</dt>
         <dd class="col-sm-9"><%= vorgang.prognoseF2.offen ? 'noch offen' : vorgang.prognoseF2.name %><% if (vorgang.prognoseF2.prognose && !vorgang.prognoseF2.offen) { %> <span class="badge text-bg-light">Prognose</span><% } %></dd>

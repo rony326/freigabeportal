@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.19] – 2026-12-21
+
+Release Notes: [docs/releases/v1.4.19.md](docs/releases/v1.4.19.md). Keine Migration.
+
+- Behoben: Verwaiste Datenspeicher-Sperre nach hartem Abbruch blockierte jeden Neustart; der Server übernimmt sie nun automatisch (Heartbeat + PID-Prüfung). Restore-Sperren bleiben bewusst manuell.
+
 ## [1.4.18] – 2026-12-05
 
 Konten-Import und Behebung der Befunde aus dem Prüfbericht vom 5. Dezember

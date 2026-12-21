@@ -54,9 +54,10 @@ flowchart LR
   `laufend` und ist im Verlauf als abgebrochener Lauf erkennbar.
 - **Prozesssperre des Datenspeichers.** Der Server hält beim Start die
   exklusive Sperre `<DB_PATH>.process-lock`. Nach SIGTERM/SIGINT wird sie
-  freigegeben; nach SIGKILL oder Stromausfall bleibt sie absichtlich bestehen
-  und der Server startet **nicht** („Datenspeicher ist gesperrt“), bis sie
-  nach Prüfung manuell entfernt wurde. Vorgehen und Nachweispflicht:
+  freigegeben; nach SIGKILL oder Stromausfall übernimmt der nächste Start eine verwaiste
+  Server-Sperre automatisch (PID tot oder Heartbeat älter als 45 s). Nur
+  Restore-/Rollback-Sperren bleiben bestehen („Datenspeicher ist gesperrt“),
+  bis sie nach Prüfung manuell entfernt wurden. Vorgehen und Nachweispflicht:
   [offline-restore.md](offline-restore.md#abbruch-und-sperren). Solange der
   Server deshalb nicht läuft, laufen auch keine Jobs — siehe erster Punkt.
 

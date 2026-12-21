@@ -260,7 +260,8 @@ Ausfall prüfen, ob Sicherung, Sync oder Bereinigung fehlen, und sie manuell
 auslösen; das Alter der neuesten Sicherung zusätzlich extern überwachen.
 Eingereihte Mails gehen dagegen nicht verloren (`mail-zustellung`). Nach
 SIGKILL/Stromausfall bleibt die Prozesssperre `<DB_PATH>.process-lock`
-bestehen und der Server startet erst nach geprüfter manueller Entfernung —
+liegen; der nächste Start übernimmt sie automatisch, sobald ihr Halter weg ist
+(PID tot oder Heartbeat älter als 45 s). Nur Restore-Sperren brauchen manuelle Prüfung —
 siehe [Offline-Wiederherstellung](docs/offline-restore.md#abbruch-und-sperren).
 
 **Mailzustellung:** Mails werden vor dem Versand in `mail_log` eingereiht

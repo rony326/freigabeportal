@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync, utimesSync } from 'node:fs';
+import { tmpdir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -284,4 +284,43 @@ test('real server starts on the restored generation and releases its lock after 
   try { assert.ok(getJobById(db, s.jobId).fetched_by_n8n_at); } finally { db.close(); }
   const original = openDatabase(s.target.dbPath);
   try { assert.equal(original.prepare('SELECT count(*) AS n FROM jobs').get().n, 0); } finally { original.close(); }
+});
+
+test('verwaiste Server-Sperre (hart beendeter Prozess) wird automatisch übernommen', (t) => {
+  const s = setup(t);
+  const { lockPath } = storagePaths(s.target);
+  mkdirSync(lockPath);
+  // PID eines beendeten Prozesses auf demselben Host
+  const tot = spawnSync(process.execPath, ['-e', '']).pid;
+  writeFileSync(join(lockPath, 'owner.json'), JSON.stringify({ token: 'alt', pid: tot, host: hostname(), purpose: 'server', startedAt: new Date().toISOString() }));
+  const lock = acquireStorageLock(s.target);
+  lock.release();
+  assert.equal(existsSync(lockPath), false);
+});
+
+test('Sperre eines fremden Hosts: erst nach abgelaufenem Heartbeat verwaist', (t) => {
+  const s = setup(t);
+  const { lockPath } = storagePaths(s.target);
+  mkdirSync(lockPath);
+  const owner = join(lockPath, 'owner.json');
+  writeFileSync(owner, JSON.stringify({ token: 'alt', pid: 1, host: 'anderer-container', purpose: 'server', startedAt: new Date().toISOString() }));
+  assert.throws(() => acquireStorageLock(s.target), /gesperrt/);
+  const alt = new Date(Date.now() - 120000);
+  utimesSync(owner, alt, alt);
+  acquireStorageLock(s.target).release();
+});
+
+test('Wartungssperre (restore) wird nie automatisch übernommen', (t) => {
+  const s = setup(t);
+  const { lockPath } = storagePaths(s.target);
+  mkdirSync(lockPath);
+  const tot = spawnSync(process.execPath, ['-e', '']).pid;
+  writeFileSync(join(lockPath, 'owner.json'), JSON.stringify({ token: 'alt', pid: tot, host: hostname(), purpose: 'restore' }));
+  assert.throws(() => acquireStorageLock(s.target), /gesperrt/);
+});
+
+test('lebender Server mit frischem Heartbeat bleibt geschützt (auch im selben Prozess)', (t) => {
+  const s = setup(t);
+  const lock = acquireStorageLock(s.target);
+  try { assert.throws(() => acquireStorageLock(s.target), /gesperrt/); } finally { lock.release(); }
 });

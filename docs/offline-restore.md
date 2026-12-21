@@ -116,8 +116,12 @@ jeweils ein Rueckwechsel auf den unmittelbar vorherigen Stand, keine beliebige H
   nicht pauschal erneut importieren und keine Generation manuell loeschen.
 - SIGTERM/SIGINT: der Server beendet HTTP-Verbindungen, schliesst die DB und gibt
   die Sperre frei. Nach maximal 30 Sekunden wird die Beendigung erzwungen.
-- SIGKILL/Stromausfall: die Sperre bleibt absichtlich bestehen und laeuft nicht ab.
-  Das verhindert einen Restore, waehrend ein alter Prozess moeglicherweise weiter schreibt.
+- SIGKILL/Stromausfall/Container-Neustart: die Sperre eines **Servers** wird beim naechsten
+  Start automatisch uebernommen, wenn ihr Halter nachweislich weg ist (gleicher Host und PID
+  existiert nicht mehr oder ist der neue Prozess selbst) oder ihr Heartbeat (`owner.json`,
+  alle 10 s erneuert) aelter als 45 s ist. Im Log steht "Verwaiste Datenspeicher-Sperre entfernt".
+- Sperren von **Restore/Rollback** laufen dagegen absichtlich nie ab: Ein abgebrochener
+  Wartungslauf verlangt manuelle Pruefung des Datenstands.
 
 Eine verwaiste Sperre darf nur nach Nachweis entfernt werden, dass auf dem angegebenen
 Host keine zugehoerigen Prozesse oder offenen DB-Schreiber mehr existieren und kein

@@ -1,0 +1,83 @@
+<%- include('../_seite_anfang', { titel: p.vorname + ' ' + p.nachname }) %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel"><%= p.vorname %> <%= p.nachname %></h1>
+      <div class="seitenkopf-aktionen">
+        <a href="/admin/personen" class="btn btn-outline-secondary btn-sm">← Personen</a>
+        <span class="badge text-bg-info"><%= p.rolle %></span>
+        <span class="badge <%= p.aktiv ? 'text-bg-success' : 'text-bg-secondary' %>"><%= p.aktiv ? 'Aktiv' : 'Inaktiv' %></span>
+      </div>
+    </div>
+    <div class="text-muted small mb-1"><%= p.email %></div>
+    <div class="mb-2"><%- include('_person_hinweise', { p }) %></div>
+    <% if (gespeichert) { %>
+      <div class="alert alert-success alert-dismissible alert-kompakt fade show" role="alert">
+        Einzelrechte gespeichert.
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Schliessen"></button>
+      </div>
+    <% } %>
+    <div class="row g-4 align-items-start">
+      <div class="col-12 col-xl-5">
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">Verantwortung heute</div>
+          <ul class="list-group list-group-flush" data-verantwortung>
+            <% const rollenKonto = [['f1', 'Freigeber 1', 'v-f1'], ['f2', 'Freigeber 2', 'v-f2']]; %>
+            <% rollenKonto.forEach(([schluessel, label, klasse]) => { p.verantwortung[schluessel].forEach((k) => { %>
+              <li class="list-group-item d-flex justify-content-between gap-2"><span><%= k.kontonummer %> <%= k.bezeichnung %></span><span class="badge verantwortung-chip <%= klasse %>"><%= label %></span></li>
+            <% }) }) %>
+            <% p.verantwortung.sv.forEach((k) => { %>
+              <li class="list-group-item d-flex justify-content-between gap-2"><span><%= k.kontonummer %> <%= k.bezeichnung %></span><span class="badge verantwortung-chip v-sv">Stellvertretung <%= k.fuer %></span></li>
+            <% }) %>
+            <% p.verantwortung.karten.forEach((k) => { %>
+              <li class="list-group-item d-flex justify-content-between gap-2"><span><%= k.bezeichnung %><%= k.endziffern ? ' •••• ' + k.endziffern : '' %></span><span class="badge verantwortung-chip v-kk">Kartenverantwortlich</span></li>
+            <% }) %>
+            <% p.verantwortung.vertritt.forEach((x) => { %>
+              <li class="list-group-item d-flex justify-content-between gap-2"><span>Vertritt <%= x.name %> bis <%= x.bis %></span><span class="badge verantwortung-chip v-sv">Ferienvertretung</span></li>
+            <% }) %>
+            <% if (!p.verantwortung.hatVerantwortung) { %><li class="list-group-item text-muted">Keine Verantwortung auf Konten, Karten oder als Vertretung.</li><% } %>
+          </ul>
+        </div>
+        <% if (p.verantwortung.ferien) { %>
+        <div class="card">
+          <div class="card-header fw-semibold">Ferienmodus</div>
+          <div class="card-body">
+            <span class="badge verantwortung-chip v-ferien"><%= p.verantwortung.ferien.von %> – <%= p.verantwortung.ferien.bis %></span>
+            <% if (p.verantwortung.ferien.vertreterName) { %><div class="text-muted small mt-2">Stellvertretung: <%= p.verantwortung.ferien.vertreterName %></div><% } %>
+          </div>
+        </div>
+        <% } %>
+      </div>
+      <div class="col-12 col-xl-7">
+        <%# Rechte nach Bereichen. Gruppenrechte: angehakt und grau (disabled) mit Gruppe. Ein zusätzlich direkt vergebenes Recht geht
+            als verstecktes Feld mit, weil disabled-Felder nicht gesendet werden – sonst ginge es beim Speichern verloren. Feste
+            Rechte (ohne Checkbox) stehen als Textzeile. %>
+        <% const formularAttr = bearbeitbar ? `method="post" action="/admin/personen/${p.churchtools_person_id}/berechtigungen"` : ''; %>
+        <% const festeRechte = p.rechteHerkunft.filter((r) => r.fest); %>
+        <form <%- formularAttr %> class="card personen-rechte">
+          <div class="card-header d-flex justify-content-between fw-semibold"><span>Rechte</span><span class="text-muted small fw-normal"><%= anzahlDirekt %> direkt · <%= anzahlGruppe %> über Gruppe</span></div>
+          <div class="card-body">
+            <% if (bearbeitbar) { %><input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>"><% } %>
+            <% bereiche.forEach((bereich, i) => { %>
+              <div class="small text-uppercase text-muted fw-bold <%= i === 0 ? '' : 'mt-3 ' %>mb-1"><%= bereich.titel %></div>
+              <% bereich.rechte.forEach(({ recht, label, gruppenText, direkt }) => { %>
+                <div class="form-check" data-recht="<%= p.churchtools_person_id %>-<%= recht %>">
+                  <input class="form-check-input" type="checkbox" name="berechtigungen" value="<%= recht %>" id="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"
+                    <%= gruppenText || direkt ? 'checked' : '' %>
+                    <% if (gruppenText) { %>disabled title="<%= gruppenText %>"<% } else if (!bearbeitbar) { %>disabled<% } %>>
+                  <label class="form-check-label" for="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"><%= label %></label><% if (gruppenText) { %><span class="text-muted small ms-1"><%= gruppenText %><% if (direkt) { %> (auch direkt)<% } %></span><% if (direkt && bearbeitbar) { %><input type="hidden" name="berechtigungen" value="<%= recht %>"><% } %><% } %>
+                </div>
+              <% }) %>
+            <% }) %>
+            <% festeRechte.forEach((r) => { %>
+              <div class="small text-muted mt-3" data-festes-recht="<%= p.churchtools_person_id %>-<%= r.recht %>"><%= r.label %> – <%= r.quellen.join(', ') %></div>
+            <% }) %>
+          </div>
+          <% if (bearbeitbar) { %>
+          <div class="card-footer d-flex justify-content-end gap-2">
+            <a href="/admin/personen" class="btn btn-outline-secondary btn-sm">Zurück</a>
+            <button type="submit" class="btn btn-primary btn-sm">Speichern</button>
+          </div>
+          <% } %>
+        </form>
+      </div>
+    </div>
+<%- include('../_seite_ende') %>

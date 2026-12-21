@@ -158,12 +158,12 @@ Die Rechte für den Admin-Bereich kommen aus **zwei additiven Quellen**
 
 1. **Gruppenrechte** (`gruppen_berechtigungen`): pro Gruppe (`superadmin`, `manager`, `buchhaltung`)
    stellt ein Superadmin unter **Admin → Einstellungen → Gruppenrechte** ein, welche Rechte die Gruppe hat.
-2. **Einzelrechte** (`person_berechtigungen`): pro Person unter **Admin → Stammdaten → Personen**
-   (`POST /admin/personen/:id/berechtigungen`, Recht `gruppenrechte_verwalten`).
+2. **Einzelrechte** (`person_berechtigungen`): pro Person auf der Detailseite **Admin → Stammdaten → Personen → Person**
+   (`GET /admin/personen/:id`, `POST /admin/personen/:id/berechtigungen`, Recht `gruppenrechte_verwalten`).
 
 Das effektive Recht einer Person ist die **Vereinigung** aus den Rechten aller ihrer Gruppen und ihren
 Einzelrechten. Es gibt kein Verbotsrecht: Ein Recht entfällt erst, wenn keine Quelle es mehr liefert. Wer
-z. B. in `superadmin` und `buchhaltung` ist, bekommt die Summe beider Gruppen. Unter **Personen** zeigt
+z. B. in `superadmin` und `buchhaltung` ist, bekommt die Summe beider Gruppen. Auf der Personenseite zeigt
 die Checkbox jedes Rechts die Herkunft (`ermittleRechteMitHerkunft` liefert sie): Liefert eine Gruppe das
 Recht, ist die Checkbox angehakt und grau (nicht bedienbar), daneben steht «über Gruppe X» (mehrere Gruppen
 mit Komma). Hat die Person das Recht zusätzlich direkt, steht «(auch direkt)», und das Formular sendet das

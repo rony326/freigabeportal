@@ -61,6 +61,7 @@ async function ergaenzeDaten(db, config) {
   // Lange Werte: Dateinamen ohne Leerzeichen, langer Kreditor, IBAN, lange Kommentarzeile.
   db.prepare('UPDATE jobs SET dateiname = ? WHERE id IN (?, ?)').run(LANG.dateiname, ids.pool, ids.anna);
   ids.konto = konto;
+  ids.person = 'test-1'; // Detailseite Admin → Personen: Person mit Konten-Verantwortung
   // Überfällig (Admin → Laufende Vorgänge: gelb hinterlegte Zeile, Prüfung kontrast): Pool-Beleg seit 10 Tagen.
   db.prepare('UPDATE jobs SET eingang_am = ? WHERE id = ?').run(new Date(Date.now() - 10 * 24 * 3600 * 1000).toISOString(), ids.pool);
   // Dora darf eingreifen: "Umhängen"-Knöpfe in der Vorgangsliste (auch in der überfälligen Zeile).

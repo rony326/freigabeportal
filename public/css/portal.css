@@ -697,7 +697,7 @@ h1 .beleg-nr {
    .stapel-tabelle (Admin Personen, Betrieb Status): unter 1200 px wird jede Zeile eine Karte.
    .stapel-titel ist die Kartenüberschrift, andere Zellen zeigen ihre Spaltenbeschriftung
    (data-label) davor, .stapel-block darüber; .stapel-leer (nichts anzuzeigen) entfällt.
-   Ab 1200 px unveränderte Tabelle (auf Tablets wären Zeilen mit 13 Häkchen ~1000 px hoch). */
+   Ab 1200 px unveränderte Tabelle. */
 @media (max-width: 1199.98px) {
   .stapel-tabelle thead {
     display: none;
@@ -738,26 +738,6 @@ h1 .beleg-nr {
   }
   .stapel-tabelle td.stapel-leer {
     display: none;
-  }
-  /* Einzelrechte: zwei (ab 768 px drei) Häkchen je Zeile statt einer langen Spalte. */
-  .personen-rechte {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: .75rem !important;
-    row-gap: 0 !important;
-  }
-  .personen-rechte .form-check-inline {
-    margin-right: 0;
-  }
-  .personen-rechte > .btn {
-    grid-column: 1 / -1;
-    justify-self: start;
-    margin-top: .25rem;
-  }
-}
-@media (min-width: 768px) and (max-width: 1199.98px) {
-  .personen-rechte {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1216,3 +1196,15 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
   height: 1.5em;
   border: 2px solid var(--bs-warning-text-emphasis);
 }
+
+/* ---------- Admin → Personen: Verantwortungs-Chips ----------
+   Freigeber 1 blau, Freigeber 2 türkis, Stellvertretung/Ferien gelb, Kreditkarte violett; die Bedeutung steht immer auch im Text. */
+.verantwortung-chip {
+  font-weight: 600;
+  white-space: normal;
+  text-align: left;
+}
+.v-f1 { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+.v-f2 { background: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+.v-sv, .v-ferien { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.v-kk { background: var(--bs-secondary-bg-subtle); color: var(--bs-secondary-text-emphasis); }

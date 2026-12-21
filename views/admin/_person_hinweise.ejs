@@ -1,0 +1,4 @@
+<%# Hinweise zum Zugang einer Person (Parameter: p). Gemeinsam für Liste und Detailseite. %>
+<% if (p.ct_person_unresolved) { %><span class="text-warning d-block small">⚠️ Person in ChurchTools nicht auflösbar</span><% } %>
+<% if (p.aktiv && p.gruppen.length === 0) { %><span class="text-muted small d-block">Keine Verwaltungsgruppe – Portalzugang über ChurchTools-Login (Rechte nur über Konten, Karten, Vertretungen oder Einzelrechte)</span><% } %>
+<% if (!p.aktiv && p.deaktivierungsgrund) { %><span class="text-muted small d-block">Zugang entzogen<%= p.deaktivierungsgrund === 'churchtools_geloescht' ? ': Person in ChurchTools gelöscht' : p.deaktivierungsgrund === 'churchtools_archiviert' ? ': Person in ChurchTools archiviert' : '' %><%= p.deaktiviert_am ? ` (${p.deaktiviert_am.slice(0, 10)})` : '' %></span><% } %>

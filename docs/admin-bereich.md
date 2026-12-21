@@ -90,7 +90,7 @@ Welche Gruppe welches Recht hat, stellt ein Superadmin unter [Gruppenrechte](#gr
 | Benachrichtigungen | `/admin/benachrichtigungen` (+ `/:id`, `/:id/zuruecksetzen`, `/:id/test-mail`, `/zusammenfassung/jetzt-ausfuehren`) | `benachrichtigungen_verwalten`; ersetzt Eskalationszeiten und Mail-Einstellungen (alte URLs leiten per GET weiter) |
 | Erscheinungsbild | `/admin/erscheinungsbild` | `erscheinungsbild_verwalten` |
 | Zeitstempel | `/admin/zeitstempel` | `zeitstempel_verwalten` |
-| Personen | `/admin/personen` | `personen_einsehen`; Einzelrechte setzen: `gruppenrechte_verwalten` |
+| Personen | `/admin/personen` (+ `/:id`) | `personen_einsehen`; Einzelrechte setzen: `gruppenrechte_verwalten` |
 | Gruppenrechte | `/admin/gruppenrechte` | `gruppenrechte_verwalten` (fest für `superadmin`) |
 | Mail-Protokoll | `/admin/mails` | Einzelrecht `mails_einsehen` |
 | Personen-Sync | `/admin/sync` | `sync_einsehen`; Konfiguration zusätzlich `sync_verwalten`, Force-Aktionen zusätzlich `workflow_eingreifen` |
@@ -396,9 +396,19 @@ vor dem Speichern eine Zwischenseite nach («Wirklich so viele Rechte entziehen?
 
 ## Personen (`/admin/personen`)
 
-Liste aller aus ChurchTools synchronisierten Personen mit
-abgeleiteter Rolle (Superadmin/Manager/Benutzer) und den effektiven Rechten: Rechte aus einer Gruppe als
-angehakte, graue Checkbox mit «über Gruppe X», feste Rechte als Textzeile. Aktive Personen ohne
+**Liste:** alle aus ChurchTools synchronisierten Personen, eine Zeile je Person mit abgeleiteter Rolle
+(Superadmin/Manager/Benutzer), farbigen Chips für die **Verantwortung heute** (Freigeber 1 blau, Freigeber 2
+türkis, Stellvertretung und Ferienvertretung gelb, Kreditkarte violett — jeweils mit Anzahl; die Farbe ist nie die
+einzige Information), der Anzahl Rechte und dem Link «Rechte bearbeiten» (ohne `gruppenrechte_verwalten`:
+«Rechte ansehen»). Verantwortung = aktive Konten (Freigeber 1/2, Stellvertretung), aktive Kreditkarten
+(verantwortliche Person) und eine laufende Ferienvertretung; der eigene Ferienmodus steht als Chip, zählt aber nicht
+als Verantwortung. Filter per GET (`?filter=alle|verantwortung|ohne|sonderrechte|inaktiv`, mit Zählern) und
+Namens-/E-Mail-Suche (`?q=`); die Berechnung steht in `services/personenVerantwortung.js`, nichts davon wird gespeichert.
+
+**Detailseite** `GET /admin/personen/:id`: links «Verantwortung heute» (Konten mit Rolle, Karten, Ferienvertretung,
+Ferienmodus), rechts die Rechte nach Bereichen wie bei den Gruppenrechten (Vorgänge, Stammdaten, Einstellungen,
+Betrieb): Rechte aus einer Gruppe als angehakte, graue Checkbox mit «über Gruppe X», feste Rechte als Textzeile.
+Nach dem Speichern führt die Seite zur Detailseite zurück («Einzelrechte gespeichert»). Aktive Personen ohne
 Verwaltungsgruppe werden neutral als „Portalzugang über ChurchTools-Login“
 gekennzeichnet (kein Fehlerzustand); bei deaktivierten Personen steht der
 Grund (in ChurchTools gelöscht bzw. archiviert) samt Datum — siehe

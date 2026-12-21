@@ -93,28 +93,39 @@ test('GET /admin/personen labels portal users without an administrative group ne
   db.close();
 });
 
-test('GET /admin/personen shows a role badge per person and rights checkboxes, disabled for a Manager viewer', async () => {
+test('Liste zeigt je Person die Rolle; die Detailseite hat Formular für Superadmin, gesperrte Checkboxen für Manager', async () => {
   const db = openDatabase(':memory:');
   upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
   upsertPerson(db, { id: '55', vorname: 'Mana', nachname: 'Ger', email: 'manager@example.org', gruppen: ['30'], loggedInNow: false });
   const app = buildTestApp(db);
 
-  const asSuperadmin = await request(app).get('/admin/personen').set('x-test-person-id', '99');
-  assert.match(asSuperadmin.text, /Superadmin/);
-  assert.match(asSuperadmin.text, /Manager/);
-  // Note: the assertion is scoped to <tbody> (not the whole page) because the shared
-  // _brand_styles.ejs partial legitimately contains the substring "disabled" in unrelated
-  // Bootstrap CSS custom-property names (e.g. --bs-btn-disabled-bg) on every page.
-  // Rechte aus einer Gruppe sind auch für den Superadmin grau; frei vergebbare Rechte bleiben bedienbar.
-  const superadminTbody = asSuperadmin.text.slice(asSuperadmin.text.indexOf('<tbody>'), asSuperadmin.text.indexOf('</tbody>'));
-  assert.match(superadminTbody, /<form[^>]*berechtigungen/, 'superadmin gets an editable form');
-  const freiesRecht = superadminTbody.match(/<input[^>]*id="berechtigung-55-sync_verwalten"[^>]*>/)[0];
-  assert.doesNotMatch(freiesRecht, /disabled/, 'superadmin must be able to edit rights no group grants');
+  const liste = await request(app).get('/admin/personen').set('x-test-person-id', '99');
+  assert.match(liste.text, /Superadmin/);
+  assert.match(liste.text, /Manager/);
+  assert.doesNotMatch(liste.text, /name="berechtigungen"/, 'die Liste enthält keine Rechte-Checkboxen mehr');
+  assert.match(liste.text, /href="\/admin\/personen\/55"[^>]*>Mana Ger/);
+  assert.match(liste.text, /Rechte bearbeiten/);
 
-  const asManager = await request(app).get('/admin/personen').set('x-test-person-id', '55');
+  // Rechte aus einer Gruppe sind auch für den Superadmin grau; frei vergebbare Rechte bleiben bedienbar.
+  // (Der Test sucht gezielt die Checkbox: das Wort "disabled" steht in _brand_styles.ejs auf jeder Seite.)
+  const asSuperadmin = await request(app).get('/admin/personen/55').set('x-test-person-id', '99');
+  assert.equal(asSuperadmin.status, 200);
+  assert.match(asSuperadmin.text, /<form[^>]*berechtigungen/, 'superadmin gets an editable form');
+  assert.doesNotMatch(asSuperadmin.text.match(/<input[^>]*id="berechtigung-55-sync_verwalten"[^>]*>/)[0], /disabled/, 'superadmin must be able to edit rights no group grants');
+
+  const asManager = await request(app).get('/admin/personen/55').set('x-test-person-id', '55');
   assert.equal(asManager.status, 200);
-  const managerTbody = asManager.text.slice(asManager.text.indexOf('<tbody>'), asManager.text.indexOf('</tbody>'));
-  assert.match(managerTbody.match(/<input[^>]*id="berechtigung-55-sync_verwalten"[^>]*>/)[0], /disabled/, 'manager must see read-only checkboxes');
+  assert.match(asManager.text.match(/<input[^>]*id="berechtigung-55-sync_verwalten"[^>]*>/)[0], /disabled/, 'manager must see read-only checkboxes');
+  const managerListe = await request(app).get('/admin/personen').set('x-test-person-id', '55');
+  assert.match(managerListe.text, /Rechte ansehen/);
+  db.close();
+});
+
+test('GET /admin/personen/:id gibt 404 für eine unbekannte Person', async () => {
+  const db = openDatabase(':memory:');
+  upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
+  const res = await request(buildTestApp(db)).get('/admin/personen/12345').set('x-test-person-id', '99');
+  assert.equal(res.status, 404);
   db.close();
 });
 
@@ -184,13 +195,19 @@ test('GET /admin/personen shows the Ferienmodus period and Stellvertreter name f
   upsertPerson(db, { id: '1', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
   upsertPerson(db, { id: '2', vorname: 'Bo', nachname: 'Muster', email: 'bo@example.org', gruppen: ['10'], loggedInNow: false });
   upsertPerson(db, { id: '3', vorname: 'Cé', nachname: 'Muster', email: 'ce@example.org', gruppen: ['10'], loggedInNow: false });
-  setFerienmodus(db, '2', { von: '2026-09-10', bis: '2026-09-24', stellvertreterId: '3' });
+  // Relativ zu heute, weil die Liste nur laufende oder geplante Ferien zeigt.
+  const tag = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  setFerienmodus(db, '2', { von: tag(-1), bis: tag(10), stellvertreterId: '3' });
 
   const app = buildTestApp(db);
   const res = await request(app).get('/admin/personen').set('x-test-person-id', '1');
   assert.equal(res.status, 200);
-  assert.match(res.text, /2026-09-10/);
-  assert.match(res.text, /Cé Muster/);
+  assert.match(res.text, new RegExp(`Ferien bis ${tag(10)} → Cé Muster`));
+  // Die Ferienvertretung steht bei der vertretenden Person.
+  assert.match(res.text, /Vertritt Bo Muster bis/);
+  const detail = await request(app).get('/admin/personen/2').set('x-test-person-id', '1');
+  assert.match(detail.text, new RegExp(`${tag(-1)} – ${tag(10)}`));
+  assert.match(detail.text, /Stellvertretung: Cé Muster/);
   db.close();
 });
 
@@ -212,7 +229,7 @@ test('Recht aus einer Gruppe: Checkbox angehakt, grau (disabled) und mit «über
   const db = openDatabase(':memory:');
   upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
   upsertPerson(db, { id: '55', vorname: 'Mana', nachname: 'Ger', email: 'manager@example.org', gruppen: ['30'], loggedInNow: true });
-  const res = await request(buildTestApp(db)).get('/admin/personen').set('x-test-person-id', '99');
+  const res = await request(buildTestApp(db)).get('/admin/personen/55').set('x-test-person-id', '99');
   const box = checkbox(res.text, '55', 'konten_verwalten');
   assert.match(box, /\bchecked\b/);
   assert.match(box, /\bdisabled\b/);
@@ -228,7 +245,7 @@ test('Recht aus mehreren Gruppen: Hinweis nennt alle Gruppen mit Komma', async (
   const db = openDatabase(':memory:');
   upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20', '10'], loggedInNow: true });
   db.prepare("INSERT INTO gruppen_berechtigungen (gruppe, berechtigung) VALUES ('buchhaltung', 'kreditoren_verwalten')").run();
-  const res = await request(buildTestApp(db)).get('/admin/personen').set('x-test-person-id', '99');
+  const res = await request(buildTestApp(db)).get('/admin/personen/99').set('x-test-person-id', '99');
   assert.match(rechtZelle(res.text, '99', 'kreditoren_verwalten'), /über Gruppe Superadmin, Buchhaltung/);
   db.close();
 });
@@ -238,7 +255,7 @@ test('Reines Direktrecht bleibt bedienbar und angehakt', async () => {
   upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
   upsertPerson(db, { id: '1', vorname: 'Ziel', nachname: 'Person', email: 'z@example.org', gruppen: [], loggedInNow: false });
   db.prepare("INSERT INTO person_berechtigungen (person_id, berechtigung) VALUES ('1', 'mails_einsehen')").run();
-  const res = await request(buildTestApp(db)).get('/admin/personen').set('x-test-person-id', '99');
+  const res = await request(buildTestApp(db)).get('/admin/personen/1').set('x-test-person-id', '99');
   const box = checkbox(res.text, '1', 'mails_einsehen');
   assert.match(box, /\bchecked\b/);
   assert.doesNotMatch(box, /disabled/);
@@ -255,7 +272,7 @@ test('Direktes Recht plus Gruppenrecht: verstecktes Feld hält das direkte Recht
   db.prepare("INSERT INTO person_berechtigungen (person_id, berechtigung) VALUES ('55', 'konten_verwalten')").run();
   db.prepare("INSERT INTO person_berechtigungen (person_id, berechtigung) VALUES ('55', 'workflow_eingreifen')").run();
   const app = buildTestApp(db);
-  const res = await request(app).get('/admin/personen').set('x-test-person-id', '99');
+  const res = await request(app).get('/admin/personen/55').set('x-test-person-id', '99');
   const zelle = rechtZelle(res.text, '55', 'konten_verwalten');
   assert.match(checkbox(res.text, '55', 'konten_verwalten'), /\bdisabled\b/);
   assert.match(zelle, /<input type="hidden" name="berechtigungen" value="konten_verwalten">/);
@@ -280,7 +297,7 @@ test('Festes Recht ohne Checkbox erscheint als Textzeile mit Herkunft', async ()
   const db = openDatabase(':memory:');
   upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
   upsertPerson(db, { id: '55', vorname: 'Mana', nachname: 'Ger', email: 'manager@example.org', gruppen: ['30'], loggedInNow: true });
-  const res = await request(buildTestApp(db)).get('/admin/personen').set('x-test-person-id', '99');
+  const res = await request(buildTestApp(db)).get('/admin/personen/99').set('x-test-person-id', '99');
   assert.match(res.text, /data-festes-recht="99-gruppenrechte_verwalten"[^>]*>\s*Gruppenrechte verwalten – über Gruppe Superadmin/);
   assert.doesNotMatch(res.text, /data-festes-recht="55-/);
   assert.doesNotMatch(res.text, /id="berechtigung-99-gruppenrechte_verwalten"/);
@@ -291,11 +308,12 @@ test('Nur-Lese-Ansicht (Manager): Gruppenrecht mit Hinweis, festes Recht als Tex
   const db = openDatabase(':memory:');
   upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
   upsertPerson(db, { id: '55', vorname: 'Mana', nachname: 'Ger', email: 'manager@example.org', gruppen: ['30'], loggedInNow: true });
-  const res = await request(buildTestApp(db)).get('/admin/personen').set('x-test-person-id', '55');
+  const res = await request(buildTestApp(db)).get('/admin/personen/55').set('x-test-person-id', '55');
   assert.equal(res.status, 200);
   assert.doesNotMatch(res.text, /action="\/admin\/personen\/\d+\/berechtigungen"/);
   assert.match(rechtZelle(res.text, '55', 'konten_verwalten'), /über Gruppe Manager/);
-  assert.match(res.text, /Gruppenrechte verwalten – über Gruppe Superadmin/);
+  const superadmin = await request(buildTestApp(db)).get('/admin/personen/99').set('x-test-person-id', '55');
+  assert.match(superadmin.text, /Gruppenrechte verwalten – über Gruppe Superadmin/);
   db.close();
 });
 
@@ -308,5 +326,58 @@ test('Speichern der Einzelrechte ist im Audit-Log nachvollziehbar (Trigger auf p
   const z = db.prepare("SELECT nachher FROM audit_ereignisse WHERE objekt = 'person_berechtigungen'").all();
   assert.equal(z.length, 1);
   assert.match(z[0].nachher, /workflow_eingreifen/);
+  db.close();
+});
+
+test('Liste: Chips für Verantwortung heute, Filter und Suche', async () => {
+  const db = openDatabase(':memory:');
+  const person = (id, vorname, gruppen = []) => upsertPerson(db, { id, vorname, nachname: 'Test', email: `${vorname.toLowerCase()}@example.org`, gruppen, loggedInNow: false });
+  person('99', 'Admina', ['20']);
+  person('1', 'Frieda'); person('2', 'Gustav'); person('3', 'Sonja'); person('4', 'Karla'); person('5', 'Ohne'); person('6', 'Weg');
+  db.prepare('INSERT INTO konten (kontonummer, bezeichnung, freigeber1_id, stellvertreter1_id, freigeber2_id, stellvertreter2_id) VALUES (?,?,?,?,?,?)').run('4100', 'Jugend', '1', '3', '2', '3');
+  db.prepare('INSERT INTO konten (kontonummer, bezeichnung, freigeber1_id, stellvertreter1_id, freigeber2_id, stellvertreter2_id, aktiv) VALUES (?,?,?,?,?,?,0)').run('9999', 'Alt', '5', '5', '5', '5');
+  db.prepare("INSERT INTO kreditkarten (bezeichnung, verantwortlich_id, erstellt_am) VALUES ('Visa', '4', '2026-01-01')").run();
+  db.prepare("INSERT INTO person_berechtigungen (person_id, berechtigung) VALUES ('6', 'mails_einsehen')").run();
+  deactivatePerson(db, '6', 'churchtools_geloescht');
+  const app = buildTestApp(db);
+  const hole = (query = '') => request(app).get(`/admin/personen${query}`).set('x-test-person-id', '99');
+
+  const alle = await hole();
+  assert.match(alle.text, /Freigeber 1 · 1 Konto/);
+  assert.match(alle.text, /Freigeber 2 · 1 Konto/);
+  assert.match(alle.text, /Stellvertretung · 1 Konto/, 'zwei Stellvertretungen auf demselben Konto zählen einmal');
+  assert.match(alle.text, /Kartenverantwortlich · 1/);
+  assert.match(alle.text, /Keine Verantwortung/);
+
+  const mit = await hole('?filter=verantwortung');
+  for (const name of ['Frieda', 'Gustav', 'Sonja', 'Karla']) assert.match(mit.text, new RegExp(name));
+  assert.doesNotMatch(mit.text, />Ohne Test</, 'inaktives Konto zählt nicht');
+  const ohne = await hole('?filter=ohne');
+  assert.match(ohne.text, />Ohne Test</);
+  assert.doesNotMatch(ohne.text, />Frieda Test</);
+  const sonder = await hole('?filter=sonderrechte');
+  assert.match(sonder.text, />Weg Test</);
+  assert.doesNotMatch(sonder.text, />Frieda Test</);
+  const inaktiv = await hole('?filter=inaktiv');
+  assert.match(inaktiv.text, />Weg Test</);
+  const suche = await hole('?q=gust');
+  assert.match(suche.text, />Gustav Test</);
+  assert.doesNotMatch(suche.text, />Frieda Test</);
+  const unbekannt = await hole('?filter=__proto__');
+  assert.equal(unbekannt.status, 200);
+
+  const detail = await request(app).get('/admin/personen/3').set('x-test-person-id', '99');
+  assert.match(detail.text, /4100 Jugend/);
+  assert.match(detail.text, /Stellvertretung Freigeber 1 und 2/);
+  db.close();
+});
+
+test('Speichern leitet auf die Detailseite der Person zurück', async () => {
+  const db = openDatabase(':memory:');
+  upsertPerson(db, { id: '99', vorname: 'Admina', nachname: 'Portal', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });
+  upsertPerson(db, { id: '1', vorname: 'Ziel', nachname: 'Person', email: 'z@example.org', gruppen: [], loggedInNow: false });
+  const res = await request(buildTestApp(db)).post('/admin/personen/1/berechtigungen').set('x-test-person-id', '99').type('form').send({ berechtigungen: ['mails_einsehen'] });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.location, '/admin/personen/1?gespeichert=1');
   db.close();
 });

@@ -1,85 +1,48 @@
 <%- include('../_seite_anfang', { titel: 'Personen' }) %>
     <div class="seitenkopf">
       <h1 class="seitenkopf-titel">Personen</h1>
+      <div class="seitenkopf-aktionen text-muted small"><%= gesamt %> Personen · <%= mitVerantwortung %> mit Verantwortung</div>
     </div>
+    <%# Filter und Suche per GET (kein JavaScript nötig). Chips = heutige Verantwortung, Details auf der Personenseite. %>
+    <form method="get" action="/admin/personen" class="filterzeile">
+      <div class="d-flex flex-wrap gap-2 flex-grow-1" role="group" aria-label="Filter">
+        <% Object.keys(filterLabels).forEach((schluessel) => { %>
+          <a class="btn btn-sm <%= filter === schluessel ? 'btn-dark' : 'btn-outline-secondary' %>" href="/admin/personen?filter=<%= schluessel %><%= suche ? '&q=' + encodeURIComponent(suche) : '' %>"<%= filter === schluessel ? ' aria-current=true' : '' %>><%= filterLabels[schluessel] %> <span class="opacity-75"><%= zaehler[schluessel] %></span></a>
+        <% }) %>
+      </div>
+      <input type="hidden" name="filter" value="<%= filter %>">
+      <div>
+        <label for="personen-suche" class="form-label small mb-0">Name oder E-Mail</label>
+        <input type="search" id="personen-suche" name="q" value="<%= suche %>" class="form-control form-control-sm" maxlength="100">
+      </div>
+      <button type="submit" class="btn btn-sm btn-outline-primary">Suchen</button>
+    </form>
+    <p class="small text-muted mb-2">Farben: <span class="badge verantwortung-chip v-f1">Freigeber 1</span> <span class="badge verantwortung-chip v-f2">Freigeber 2</span> <span class="badge verantwortung-chip v-sv">Stellvertretung / Ferien</span> <span class="badge verantwortung-chip v-kk">Kreditkarte</span></p>
+    <% if (personen.length === 0) { %>
+      <p class="text-muted">Keine Person gefunden.</p>
+    <% } else { %>
     <%# Unter 1200 px stapelt portal.css (.stapel-tabelle) jede Zeile als Karte; Beschriftung aus data-label. %>
     <div class="table-responsive">
       <table class="table align-middle stapel-tabelle personen-tabelle">
-        <thead><tr><th>Name</th><th>E-Mail</th><th>Status</th><th>Rolle</th><th>Einzelrechte</th><th>Hinweis</th><th>Ferienmodus</th></tr></thead>
+        <thead><tr><th>Name</th><th>Verantwortung</th><th>Rolle</th><th>Rechte</th><th></th></tr></thead>
         <tbody>
           <% personen.forEach((p) => { %>
-            <% const hatHinweis = p.ct_person_unresolved || (p.aktiv && p.gruppen.length === 0) || (!p.aktiv && p.deaktivierungsgrund); %>
-            <tr>
-              <td class="stapel-titel"><%= p.vorname %> <%= p.nachname %></td>
-              <td data-label="E-Mail"><%= p.email %></td>
-              <td data-label="Status"><span class="badge <%= p.aktiv ? 'text-bg-success' : 'text-bg-secondary' %>"><%= p.aktiv ? 'Aktiv' : 'Inaktiv' %></span></td>
+            <% const anzahlRechte = p.rechteHerkunft.length; %>
+            <tr class="<%= p.aktiv ? '' : 'text-muted' %>">
+              <td class="stapel-titel">
+                <a href="/admin/personen/<%= p.churchtools_person_id %>" class="text-decoration-none"><%= p.vorname %> <%= p.nachname %></a>
+                <% if (!p.aktiv) { %><span class="badge text-bg-secondary ms-1">Inaktiv</span><% } %>
+                <div class="small text-muted fw-normal"><%= p.email %></div>
+                <%- include('_person_hinweise', { p }) %>
+              </td>
+              <td data-label="Verantwortung" class="stapel-block"><%- include('_verantwortung_chips', { v: p.verantwortung }) %></td>
               <td data-label="Rolle"><span class="badge text-bg-info"><%= p.rolle %></span></td>
-              <td data-label="Einzelrechte" class="stapel-block">
-                <%# Rechte aus Gruppen: angehakt und grau (disabled), daneben die Gruppe(n). Ein zusätzlich direkt vergebenes
-                    Recht geht als verstecktes Feld mit, weil disabled-Felder nicht gesendet werden – sonst ginge es beim
-                    Speichern verloren. Feste Rechte (ohne Checkbox) stehen als Textzeile darunter. %>
-                <% const checkboxen = () => grantableBerechtigungen.map((berechtigung) => {
-                     const herkunft = p.rechteHerkunft.find((r) => r.recht === berechtigung);
-                     const gruppenText = herkunft && herkunft.gruppen.length ? `über Gruppe ${herkunft.gruppen.join(', ')}` : null;
-                     return { berechtigung, gruppenText, direkt: p.berechtigungen.includes(berechtigung) };
-                   }); %>
-                <% if (bearbeitbar) { %>
-                <form method="post" action="/admin/personen/<%= p.churchtools_person_id %>/berechtigungen" class="personen-rechte d-flex flex-wrap gap-2 mt-1">
-                  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                  <% checkboxen().forEach(({ berechtigung, gruppenText, direkt }) => { %>
-                    <div class="form-check form-check-inline" data-recht="<%= p.churchtools_person_id %>-<%= berechtigung %>">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        name="berechtigungen"
-                        value="<%= berechtigung %>"
-                        id="berechtigung-<%= p.churchtools_person_id %>-<%= berechtigung %>"
-                        <%= gruppenText || direkt ? 'checked' : '' %>
-                        <% if (gruppenText) { %>disabled title="<%= gruppenText %>"<% } %>
-                      >
-                      <label class="form-check-label small" for="berechtigung-<%= p.churchtools_person_id %>-<%= berechtigung %>"><%= berechtigungLabels[berechtigung] %></label><% if (gruppenText) { %><span class="text-muted small ms-1"><%= gruppenText %><% if (direkt) { %> (auch direkt)<% } %></span><% if (direkt) { %><input type="hidden" name="berechtigungen" value="<%= berechtigung %>"><% } %><% } %>
-                    </div>
-                  <% }) %>
-                  <button type="submit" class="btn btn-sm btn-outline-primary">Speichern</button>
-                </form>
-                <% } else { %>
-                <div class="personen-rechte d-flex flex-wrap gap-2 mt-1">
-                  <% checkboxen().forEach(({ berechtigung, gruppenText, direkt }) => { %>
-                    <div class="form-check form-check-inline" data-recht="<%= p.churchtools_person_id %>-<%= berechtigung %>">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        name="berechtigungen"
-                        value="<%= berechtigung %>"
-                        id="berechtigung-<%= p.churchtools_person_id %>-<%= berechtigung %>"
-                        <%= gruppenText || direkt ? 'checked' : '' %>
-                        disabled<% if (gruppenText) { %> title="<%= gruppenText %>"<% } %>
-                      >
-                      <label class="form-check-label small" for="berechtigung-<%= p.churchtools_person_id %>-<%= berechtigung %>"><%= berechtigungLabels[berechtigung] %></label><% if (gruppenText) { %><span class="text-muted small ms-1"><%= gruppenText %><% if (direkt) { %> (auch direkt)<% } %></span><% } %>
-                    </div>
-                  <% }) %>
-                </div>
-                <% } %>
-                <% p.rechteHerkunft.filter((r) => r.fest).forEach((r) => { %>
-                  <div class="small text-muted mt-1" data-festes-recht="<%= p.churchtools_person_id %>-<%= r.recht %>"><%= r.label %> – <%= r.quellen.join(', ') %></div>
-                <% }) %>
-              </td>
-              <td data-label="Hinweis" class="stapel-block<%= hatHinweis ? '' : ' stapel-leer' %>">
-                <% if (p.ct_person_unresolved) { %><span class="text-warning d-block">⚠️ Person in ChurchTools nicht auflösbar (nicht auflösbar)</span><% } %>
-                <% if (p.aktiv && p.gruppen.length === 0) { %><span class="text-muted small d-block">Keine Verwaltungsgruppe – Portalzugang über ChurchTools-Login (Rechte nur über Konten, Karten, Vertretungen oder Einzelrechte)</span><% } %>
-                <% if (!p.aktiv && p.deaktivierungsgrund) { %><span class="text-muted small d-block">Zugang entzogen<%= p.deaktivierungsgrund === 'churchtools_geloescht' ? ': Person in ChurchTools gelöscht' : p.deaktivierungsgrund === 'churchtools_archiviert' ? ': Person in ChurchTools archiviert' : '' %><%= p.deaktiviert_am ? ` (${p.deaktiviert_am.slice(0, 10)})` : '' %></span><% } %>
-              </td>
-              <td data-label="Ferienmodus">
-                <% if (p.ferienmodus_von) { %>
-                  <span class="badge text-bg-info d-block"><%= p.ferienmodus_von %> – <%= p.ferienmodus_bis %></span>
-                  <span class="text-muted small">Stellvertreter: <%= p.ferienmodusStellvertreterName %></span>
-                <% } else { %>
-                  <span class="text-muted small">—</span>
-                <% } %>
-              </td>
+              <td data-label="Rechte" class="text-nowrap"><%= anzahlRechte === 0 ? '–' : anzahlRechte === 1 ? '1 Recht' : anzahlRechte + ' Rechte' %><% if (p.berechtigungen.length) { %> <span class="text-muted small">(<%= p.berechtigungen.length %> direkt)</span><% } %></td>
+              <td class="text-end"><a href="/admin/personen/<%= p.churchtools_person_id %>" class="btn btn-sm btn-outline-primary"><%= bearbeitbar ? 'Rechte bearbeiten' : 'Rechte ansehen' %></a></td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
+    <% } %>
 <%- include('../_seite_ende') %>

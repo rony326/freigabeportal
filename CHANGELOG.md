@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.20] – 2026-12-21
+
+Release Notes: [docs/releases/v1.4.20.md](docs/releases/v1.4.20.md). Keine Migration.
+
+- Geändert: Admin → Personen ist übersichtlich. Die Liste zeigt je Person Rolle, farbige Chips für die heutige Verantwortung (Freigeber 1/2, Stellvertretung, Kreditkarte, Ferienvertretung), Anzahl Rechte und «Rechte bearbeiten»; Filter und Suche. Die Rechte stehen auf einer eigenen Detailseite `/admin/personen/:id` nach Bereichen gruppiert.
+
 ## [1.4.19] – 2026-12-21
 
 Release Notes: [docs/releases/v1.4.19.md](docs/releases/v1.4.19.md). Keine Migration.

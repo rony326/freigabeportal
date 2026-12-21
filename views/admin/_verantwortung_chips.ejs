@@ -1,0 +1,10 @@
+<%# Chips für die heutige Verantwortung einer Person (Parameter: v = services/personenVerantwortung.js). Farben: Freigeber 1 blau, Freigeber 2 türkis,
+    Stellvertretung/Ferien gelb, Kreditkarte violett; alles auch als Text lesbar (Farbe ist nie die einzige Information). %>
+<% const anz = (n, s, pl) => `${n} ${n === 1 ? s : pl}`; %>
+<% if (v.f1.length) { %><span class="badge verantwortung-chip v-f1"><%= 'Freigeber 1 · ' + anz(v.f1.length, 'Konto', 'Konten') %></span> <% } %>
+<% if (v.f2.length) { %><span class="badge verantwortung-chip v-f2"><%= 'Freigeber 2 · ' + anz(v.f2.length, 'Konto', 'Konten') %></span> <% } %>
+<% if (v.sv.length) { %><span class="badge verantwortung-chip v-sv"><%= 'Stellvertretung · ' + anz(v.sv.length, 'Konto', 'Konten') %></span> <% } %>
+<% if (v.karten.length) { %><span class="badge verantwortung-chip v-kk"><%= 'Kartenverantwortlich · ' + v.karten.length %></span> <% } %>
+<% v.vertritt.forEach((x) => { %><span class="badge verantwortung-chip v-sv">Vertritt <%= x.name %> bis <%= x.bis %></span> <% }) %>
+<% if (v.ferien) { %><span class="badge verantwortung-chip v-ferien"><%= v.ferien.laeuft ? 'Ferien bis ' : 'Ferien ab ' + v.ferien.von + ' bis ' %><%= v.ferien.bis %><% if (v.ferien.vertreterName) { %> → <%= v.ferien.vertreterName %><% } %></span> <% } %>
+<% if (!v.hatVerantwortung && !v.ferien) { %><span class="text-muted small">Keine Verantwortung</span><% } %>

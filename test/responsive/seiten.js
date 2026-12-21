@@ -89,6 +89,7 @@ export const SEITEN = [
   { name: 'Admin Kreditkarte neu', view: 'admin/kreditkarten-form', pfad: '/admin/kreditkarten/neu' },
   { name: 'Admin Kreditkarte bearbeiten', view: 'admin/kreditkarten-form', pfad: '/admin/kreditkarten/{karte}/bearbeiten' },
   { name: 'Admin Personen', view: 'admin/personen-liste', pfad: '/admin/personen' },
+  { name: 'Admin Person Detail', view: 'admin/person-detail', pfad: '/admin/personen/{person}' },
   { name: 'Admin Benachrichtigungen', view: 'admin/benachrichtigungen', pfad: '/admin/benachrichtigungen/reminder' },
   { name: 'Admin Erscheinungsbild', view: 'admin/erscheinungsbild-form', pfad: '/admin/erscheinungsbild' },
   { name: 'Admin Ersteinrichtung', view: 'admin/ersteinrichtung', pfad: '/admin/ersteinrichtung' },

@@ -9,6 +9,9 @@ import { loadCurrentPerson, requireLogin } from '../../src/middleware/roles.js';
 import { createMeineBenachrichtigungenRouter } from '../../src/routes/meineBenachrichtigungen.js';
 import { registriereChatTransport } from '../../src/services/chatZustellung.js';
 import { createMemoryTransport } from '../../src/services/chatTransport.js';
+import { reiheBenachrichtigungEin } from '../../src/services/notify.js';
+import { taktFuer } from '../../src/services/kanalwahl.js';
+import { benachrichtigungFuer } from '../../src/services/benachrichtigung.js';
 import { getChatRaum, speichereChatRaum, listKanalWahl, getKanalTakt } from '../../src/db/chatRepo.js';
 
 const GUID = '11111111-2222-3333-4444-555555555555';
@@ -28,10 +31,10 @@ function app({ mitMatrix = true, csrf } = {}) {
   a.use(express.urlencoded({ extended: false }));
   a.use((req, res, next) => { req.session = { personId: req.headers['x-test-person-id'] }; next(); });
   a.use(loadCurrentPerson(db));
-  const mailer = { async sendMail() {} };
+  const mailer = { sent: [], async sendMail(m) { this.sent.push(m); } };
   const config = { publicBaseUrl: 'http://portal.example.org', ...(mitMatrix ? { matrix: MATRIX } : {}) };
   a.use('/meine-benachrichtigungen', requireLogin(), createMeineBenachrichtigungenRouter({ db, config, mailer, ...(csrf ? { csrfProtection: csrf } : {}) }));
-  return { a, db };
+  return { a, db, mailer };
 }
 
 const transport = (verhalten) => { const t = createMemoryTransport({ verhalten }); registriereChatTransport(t); return t; };
@@ -127,27 +130,23 @@ test('Testnachricht: aktiv sendet, nicht aktiv 409', async () => {
 test('Kanäle speichern persistiert Mail, Taktung, Ruhezeit; Chat-Haken nur bei aktiv', async () => {
   transport();
   const { a, db } = app();
-  const body = { mail_bereich: ['Rechnungen'], chat_bereich: ['Rechnungen'], mail_taktung: 'taeglich', mail_uhrzeit: '08:15', chat_taktung: 'woechentlich', chat_uhrzeit: '09:30', chat_wochentag: '3', ruhe_von: '22:00', ruhe_bis: '06:30' };
+  const body = { mail_bereich: ['Rechnungen'], chat_bereich: ['Rechnungen'], mail_uhrzeit: '08:15', chat_taktung: 'woechentlich', chat_uhrzeit: '09:30', chat_wochentag: '3', ruhe_von: '22:00', ruhe_bis: '06:30' };
   const r = await post(a, '/kanaele', body);
   assert.equal(r.status, 302);
   let wahl = listKanalWahl(db, '1');
   assert.ok(wahl.some((w) => w.kanal === 'mail' && w.bereich === 'Rechnungen' && w.aktiv === 1));
   assert.ok(wahl.some((w) => w.kanal === 'mail' && w.bereich === 'Spesen' && w.aktiv === 0));
   assert.ok(!wahl.some((w) => w.kanal === 'chat'), 'Chat inaktiv: nichts gespeichert');
-  assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'taeglich');
   assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, '08:15');
-  assert.equal(db.prepare('SELECT benachrichtigung FROM personen WHERE churchtools_person_id = ?').get('1').benachrichtigung, 'taeglich');
   assert.equal(getKanalTakt(db, '1', 'chat').wochentag, 3);
   const p = db.prepare('SELECT chat_ruhezeit_von v, chat_ruhezeit_bis b FROM personen WHERE churchtools_person_id = ?').get('1');
   assert.deepEqual({ ...p }, { v: '22:00', b: '06:30' });
   speichereChatRaum(db, '1', { status: 'aktiv', raum_id: '!r:x' });
-  await post(a, '/kanaele', { ...body, mail_taktung: 'standard' });
+  await post(a, '/kanaele', body);
   wahl = listKanalWahl(db, '1');
   assert.ok(wahl.some((w) => w.kanal === 'chat' && w.bereich === 'Rechnungen' && w.aktiv === 1));
   assert.ok(wahl.some((w) => w.kanal === 'chat' && w.bereich === 'Rapporte' && w.aktiv === 0));
   assert.ok(!wahl.some((w) => w.kanal === 'chat' && w.bereich === 'Spesen'), 'kein Chat-Bereich ohne chatfähiges Ereignis');
-  assert.equal(db.prepare('SELECT benachrichtigung FROM personen WHERE churchtools_person_id = ?').get('1').benachrichtigung, null);
-  assert.equal(getKanalTakt(db, '1', 'mail').taktung, null);
   db.close();
 });
 
@@ -195,5 +194,72 @@ test('Hinweis: Mail gilt trotzdem, wenn alle Mail-Haken weg und Chat inaktiv', a
   const { a, db } = app();
   await post(a, '/kanaele', {});
   assert.match((await get(a)).text, /Mail gilt trotzdem|Mail trotzdem/);
+  db.close();
+});
+
+const alt = (a, wert) => request(a).post('/meine-benachrichtigungen').set('x-test-person-id', '1').type('form').send({ benachrichtigung: wert });
+const benFuer = (db) => db.prepare('SELECT benachrichtigung FROM personen WHERE churchtools_person_id = ?').get('1').benachrichtigung;
+
+test('R14: altes Formular täglich, Chat-Speichern ändert die Mail-Taktung nicht; beide Speicher einig', async () => {
+  transport();
+  const { a, db } = app();
+  await alt(a, 'taeglich');
+  assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'taeglich');
+  const seite = await get(a);
+  assert.doesNotMatch(seite.text, /name="mail_taktung"/);
+  await post(a, '/kanaele', { mail_bereich: ['Rechnungen'], mail_uhrzeit: '08:15', chat_taktung: 'sofort', mail_taktung: 'standard' });
+  assert.equal(benFuer(db), 'taeglich');
+  assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'taeglich');
+  assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, '08:15');
+  assert.equal(taktFuer(db, '1', 'mail').taktung, benachrichtigungFuer(db, 'anna@example.org'));
+  db.close();
+});
+
+test('R14: altes Formular nach vorhandener kanal_takt-Zeile: beide einig, Uhrzeit bleibt', async () => {
+  transport();
+  const { a, db } = app();
+  await post(a, '/kanaele', { mail_uhrzeit: '09:45', mail_wochentag: '4' });
+  await alt(a, 'woechentlich');
+  assert.equal(taktFuer(db, '1', 'mail').taktung, 'woechentlich');
+  assert.equal(benachrichtigungFuer(db, 'anna@example.org'), 'woechentlich');
+  assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, '09:45');
+  assert.equal(getKanalTakt(db, '1', 'mail').wochentag, 4);
+  await alt(a, 'standard');
+  assert.equal(getKanalTakt(db, '1', 'mail').taktung, null);
+  assert.equal(benFuer(db), null);
+  db.close();
+});
+
+test('R13: Wechsel auf sofort über das alte Formular stellt Wartendes zu', async () => {
+  transport();
+  const { a, db, mailer } = app();
+  await alt(a, 'taeglich');
+  reiheBenachrichtigungEin(db, { to: 'anna@example.org', typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'X', jobDateiname: 'a.pdf', grund: 'G', link: 'L' } });
+  assert.equal(mailer.sent.length, 0);
+  await alt(a, 'sofort');
+  assert.ok(mailer.sent.length >= 1);
+  db.close();
+});
+
+test('422 behält die Eingaben', async () => {
+  transport();
+  const { a, db } = app();
+  const r = await post(a, '/kanaele', { mail_bereich: ['Spesen'], chat_taktung: 'taeglich', chat_uhrzeit: '08:07', ruhe_von: '21:00', ruhe_bis: '06:00' });
+  assert.equal(r.status, 422);
+  assert.match(r.text, /name="chat_uhrzeit"[^>]*value="08:07"/);
+  assert.match(r.text, /value="21:00"/);
+  assert.match(r.text, /<option value="taeglich" selected/);
+  assert.match(r.text, /name="mail_bereich" value="Spesen"[^>]*checked/);
+  assert.doesNotMatch(r.text, /name="mail_bereich" value="Rechnungen"[^>]*checked/);
+  db.close();
+});
+
+test('Aktivieren mit Fehler zeigt keine Erfolgsmeldung', async () => {
+  transport({ legeDirektraumAn: () => new Error('kaputt') });
+  const { a, db } = app();
+  const r = await post(a, '/chat/aktivieren', {});
+  assert.equal(r.status, 302);
+  assert.doesNotMatch(r.headers.location, /ok=aktiviert/);
+  assert.equal(getChatRaum(db, '1').status, 'fehler');
   db.close();
 });

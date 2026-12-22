@@ -53,8 +53,8 @@ function zweistellig(wert) {
 export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfProtection = (req, res, next) => next() }) {
   const router = Router();
 
-  function render(res, person, { status = 200, zugestellt = 0, flushFehler = false, fehler = null, meldung = null } = {}) {
-    const extra = { meldung };
+  function render(res, person, { status = 200, zugestellt = 0, flushFehler = false, fehler = null, meldung = null, eingabe = null } = {}) {
+    const extra = { meldung, eingabe };
     const zeit = `${zweistellig(getConfigValue(db, 'mail_batching_stunde'))}:${zweistellig(getConfigValue(db, 'mail_batching_minute'))}`;
     const standard = standardBenachrichtigung(db);
     const wochentag = WOCHENTAG_NAMEN[digestWochentag(db) - 1];
@@ -88,12 +88,22 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     const status = STATUS_TEXT[raum?.status] ? raum.status : 'nicht_eingeladen';
     const wahl = listKanalWahl(db, id);
     const standardChat = chatStandardBereiche(db);
-    const mailAktiv = (b) => wahl.find((w) => w.bereich === b && w.kanal === 'mail')?.aktiv !== 0;
+    const ein = extra.eingabe;
+    // Nach einem Validierungsfehler gilt die Eingabe der Person, sonst der gespeicherte Stand.
+    const mailAktiv = (b) => (ein ? liste(ein.mail_bereich).includes(b) : wahl.find((w) => w.bereich === b && w.kanal === 'mail')?.aktiv !== 0);
     const chatAktiv = (b) => {
+      if (ein && status === 'aktiv') return liste(ein.chat_bereich).includes(b);
       const z = wahl.find((w) => w.bereich === b && w.kanal === 'chat');
       return z ? z.aktiv === 1 : standardChat.has(b);
     };
-    const takt = (kanal) => ({ zeile: getKanalTakt(db, id, kanal)?.taktung ?? 'standard', ...taktFuer(db, id, kanal) });
+    const takt = (kanal) => {
+      const t = { zeile: getKanalTakt(db, id, kanal)?.taktung ?? 'standard', ...taktFuer(db, id, kanal) };
+      if (!ein) return t;
+      if (kanal === 'chat' && TAKTUNGEN.includes(ein.chat_taktung)) t.zeile = ein.chat_taktung;
+      if (ein[`${kanal}_uhrzeit`] != null) t.uhrzeit = String(ein[`${kanal}_uhrzeit`]);
+      if (/^[1-7]$/.test(String(ein[`${kanal}_wochentag`] ?? ''))) t.wochentag = Number(ein[`${kanal}_wochentag`]);
+      return t;
+    };
     return {
       status,
       statusText: STATUS_TEXT[status],
@@ -103,8 +113,8 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       keinMail: BEREICHE.every((b) => !mailAktiv(b)),
       mailTakt: takt('mail'),
       chatTakt: takt('chat'),
-      ruheVon: person.chat_ruhezeit_von ?? '',
-      ruheBis: person.chat_ruhezeit_bis ?? '',
+      ruheVon: ein ? String(ein.ruhe_von ?? '') : person.chat_ruhezeit_von ?? '',
+      ruheBis: ein ? String(ein.ruhe_bis ?? '') : person.chat_ruhezeit_bis ?? '',
       meldung: extra.meldung ?? null,
     };
   }
@@ -140,12 +150,13 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     if (getChatRaum(db, id)?.status === 'aktiv') return res.redirect('/meine-benachrichtigungen');
     if (aktivierungenLaufend.has(id)) return render(res, person);
     aktivierungenLaufend.add(id);
+    let ergebnis;
     try {
-      await aktiviereChat(db, config, transport, id);
+      ergebnis = await aktiviereChat(db, config, transport, id);
     } finally {
       aktivierungenLaufend.delete(id);
     }
-    res.redirect('/meine-benachrichtigungen?ok=aktiviert');
+    res.redirect(`/meine-benachrichtigungen${ergebnis?.status === 'eingeladen' ? '?ok=aktiviert' : ''}`);
   }));
 
   router.post('/chat/test', csrfProtection, asyncHandler(async (req, res) => {
@@ -162,29 +173,25 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     if (!chatVerfuegbar(db, config)) return render(res, person, { status: 409, fehler: 'Der Chat ist nicht verfügbar.' });
     const id = person.churchtools_person_id;
     const b = req.body;
-    const fail = (text) => render(res, person, { status: 422, fehler: text });
+    const fail = (text) => render(res, person, { status: 422, fehler: text, eingabe: b });
 
     const mailBereiche = liste(b.mail_bereich);
     const chatBereiche = liste(b.chat_bereich);
     if ([...mailBereiche, ...chatBereiche].some((x) => !BEREICHE.includes(x))) return fail('Unbekannter Bereich.');
 
-    // Taktung je Kanal: Mail nur, wenn mitgeschickt (die Mail-Bündelung hat zusätzlich das Formular oben).
+    // Uhrzeit/Wochentag je Kanal; die Taktung selbst steuert für Mail nur das Formular oben (POST /).
     const takt = {};
     for (const kanal of ['mail', 'chat']) {
-      const wert = String(b[`${kanal}_taktung`] ?? '');
-      if (wert === '') { if (kanal === 'mail') continue; takt[kanal] = null; continue; }
-      if (!TAKTUNGEN.includes(wert)) return fail('Bitte eine der angebotenen Taktungen wählen.');
       const uhrzeit = String(b[`${kanal}_uhrzeit`] ?? '');
       const wochentag = String(b[`${kanal}_wochentag`] ?? '');
-      if (wert === 'taeglich' || wert === 'woechentlich') {
-        if (uhrzeit !== '' && !UHRZEIT.test(uhrzeit)) return fail('Die Uhrzeit muss im Viertelstundenraster liegen (z. B. 08:15).');
-        if (wert === 'woechentlich' && wochentag !== '' && !/^[1-7]$/.test(wochentag)) return fail('Der Wochentag muss zwischen Montag und Sonntag liegen.');
+      if (uhrzeit !== '' && !UHRZEIT.test(uhrzeit)) return fail('Die Uhrzeit muss im Viertelstundenraster liegen (z. B. 08:15).');
+      if (wochentag !== '' && !/^[1-7]$/.test(wochentag)) return fail('Der Wochentag muss zwischen Montag und Sonntag liegen.');
+      const wert = String(b[`${kanal}_taktung`] ?? '');
+      if (kanal === 'chat') {
+        if (wert !== '' && !TAKTUNGEN.includes(wert)) return fail('Bitte eine der angebotenen Taktungen wählen.');
+        takt.chat = wert === '' ? null : { taktung: wert === 'standard' ? null : wert };
       }
-      takt[kanal] = {
-        taktung: wert === 'standard' ? null : wert,
-        uhrzeit: (wert === 'taeglich' || wert === 'woechentlich') && uhrzeit !== '' ? uhrzeit : null,
-        wochentag: wert === 'woechentlich' && wochentag !== '' ? Number(wochentag) : null,
-      };
+      takt[`${kanal}Zeit`] = { uhrzeit: uhrzeit || null, wochentag: wochentag ? Number(wochentag) : null };
     }
     const von = String(b.ruhe_von ?? '');
     const bis = String(b.ruhe_bis ?? '');
@@ -192,21 +199,18 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     if (von !== '' && (!UHRZEIT.test(von) || !UHRZEIT.test(bis))) return fail('Die Ruhezeit muss im Viertelstundenraster liegen (z. B. 22:00).');
 
     // Alles gültig: speichern. Chat-Haken zählen nur bei aktivem Chat (serverseitig erzwungen).
-    const vorher = hatAdresse(person) ? benachrichtigungFuer(db, person.email) : null;
     for (const bereich of BEREICHE) setzeKanalWahl(db, id, bereich, 'mail', mailBereiche.includes(bereich));
     if (getChatRaum(db, id)?.status === 'aktiv') {
       for (const bereich of CHAT_BEREICHE) setzeKanalWahl(db, id, bereich, 'chat', chatBereiche.includes(bereich));
     }
-    if (takt.mail !== undefined) {
-      setzeKanalTakt(db, id, 'mail', takt.mail ?? { taktung: null });
-      setzeBenachrichtigung(db, id, takt.mail?.taktung ?? null);
+    // Uhrzeit/Wochentag speichern, ohne die bereits gespeicherte Taktung anzutasten.
+    for (const kanal of ['mail', 'chat']) {
+      const z = takt[`${kanal}Zeit`];
+      const bisher = getKanalTakt(db, id, kanal);
+      const taktung = kanal === 'chat' && takt.chat ? takt.chat.taktung : bisher?.taktung ?? null;
+      setzeKanalTakt(db, id, kanal, { taktung, uhrzeit: z.uhrzeit, wochentag: z.wochentag });
     }
-    if (takt.chat) setzeKanalTakt(db, id, 'chat', takt.chat);
     setzeRuhezeit(db, id, von || null, bis || null);
-
-    if (takt.mail !== undefined && hatAdresse(person) && benachrichtigungFuer(db, person.email) === 'sofort') {
-      try { await stelleWartendeSofortZu(db, config, mailer, person.email, { vorher }); } catch { /* wird beim nächsten Lauf zugestellt */ }
-    }
     res.redirect('/meine-benachrichtigungen?ok=gespeichert');
   }));
 
@@ -218,7 +222,11 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
         return render(res, person, { status: 422, fehler: 'Bitte eine der angebotenen Möglichkeiten wählen.' });
       }
       const vorher = benachrichtigungFuer(db, person.email);
-      setzeBenachrichtigung(db, person.churchtools_person_id, eingabe === 'standard' ? null : eingabe);
+      const neu = eingabe === 'standard' ? null : eingabe;
+      setzeBenachrichtigung(db, person.churchtools_person_id, neu);
+      // Zweiter Speicher gleich halten (Taktung Mail im Kanal-Modell); Uhrzeit/Wochentag/Digest-Stand bleiben.
+      const zeile = getKanalTakt(db, person.churchtools_person_id, 'mail');
+      setzeKanalTakt(db, person.churchtools_person_id, 'mail', { taktung: neu, uhrzeit: zeile?.uhrzeit ?? null, wochentag: zeile?.wochentag ?? null });
 
       // Wer auf "sofort" wechselt, soll Wartendes nicht erst am nächsten Digest-Lauf bekommen.
       let zugestellt = 0;

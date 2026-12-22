@@ -1,6 +1,6 @@
 // Nächtlicher Personen-/Gruppenabgleich mit ChurchTools (docs/personen-sync.md): Zugangsmodell und Schutzmechanismen direkt unterhalb.
 import { fetchGroupMemberIds, fetchPersonById } from './churchtools.js';
-import { upsertPerson, listActivePersonsMitGruppen, deactivatePerson, markUnresolved, personExists, setPersonGruppen } from '../db/personenRepo.js';
+import { upsertPerson, listActivePersonsMitGruppen, deactivatePerson, markUnresolved, personExists, setPersonGruppen, setzeCtGuid } from '../db/personenRepo.js';
 import { listKontoReferencedPersonIds } from '../db/kontenRepo.js';
 import { startSyncLog, finishSyncLog } from '../db/syncLogRepo.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
@@ -149,6 +149,8 @@ export async function runPersonenSync(db, config, accessToken) {
           gruppen,
           loggedInNow: false,
         });
+        // Fehlt die GUID in der Antwort, bleibt eine gespeicherte GUID unverändert.
+        if (profile.guid) setzeCtGuid(db, personId, profile.guid);
         upserted += 1;
       }
       const vorherGruppen = new Map(aktiveVorher.map((p) => [p.id, p.gruppen]));

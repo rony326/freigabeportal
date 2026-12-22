@@ -129,3 +129,14 @@ export function clearFerienmodus(db, personId) {
     'UPDATE personen SET ferienmodus_von = NULL, ferienmodus_bis = NULL, ferienmodus_stellvertreter_id = NULL WHERE churchtools_person_id = ?'
   ).run(personId);
 }
+
+const UUID_MUSTER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Speichert die ChurchTools-GUID einer Person (Kleinbuchstaben). Leere oder ungültige Werte
+ * (kein UUID-Muster) setzen die Spalte auf NULL.
+ */
+export function setzeCtGuid(db, personId, guid) {
+  const wert = guid == null ? '' : String(guid).trim().toLowerCase();
+  db.prepare('UPDATE personen SET ct_guid = ? WHERE churchtools_person_id = ?').run(UUID_MUSTER.test(wert) ? wert : null, String(personId));
+}

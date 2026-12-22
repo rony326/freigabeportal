@@ -42,7 +42,14 @@ export function createMatrixTransport(matrixConfig, { fetchFn = fetch, timeoutMs
       const zeitlimit = e?.name === 'TimeoutError' || e?.name === 'AbortError';
       throw new ChatTransportFehler(zeitlimit ? 'Matrix: Zeitüberschreitung' : 'Matrix: Verbindung fehlgeschlagen', { code: zeitlimit ? 'ZEITLIMIT' : 'NETZ' });
     }
-    if (antwort.ok) return antwort.json();
+    if (antwort.ok) {
+      try {
+        return (await antwort.json()) ?? {};
+      } catch {
+        // Leerer/kein JSON-Body oder Abbruch beim Lesen (z. B. Proxy-Seite): wiederholbar.
+        throw new ChatTransportFehler('Matrix: ungültige Antwort', { code: 'M_BAD_RESPONSE' });
+      }
+    }
     if (notFoundOk && antwort.status === 404) return null;
     let daten = {};
     try { daten = (await antwort.json()) ?? {}; } catch { /* kein JSON */ }
@@ -59,11 +66,13 @@ export function createMatrixTransport(matrixConfig, { fetchFn = fetch, timeoutMs
       const d = await aufruf('POST', '/_matrix/client/v3/createRoom', {
         is_direct: true, preset: 'trusted_private_chat', invite: [matrixId],
       });
+      if (typeof d.room_id !== 'string' || !d.room_id) throw new ChatTransportFehler('Matrix: ungültige Antwort', { code: 'M_BAD_RESPONSE' });
       return { raumId: d.room_id };
     },
     async sendeText(raumId, text, txnId) {
       const pfad = `/_matrix/client/v3/rooms/${encodeURIComponent(raumId)}/send/m.room.message/${encodeURIComponent(txnId)}`;
       const d = await aufruf('PUT', pfad, { msgtype: 'm.text', body: text });
+      if (typeof d.event_id !== 'string' || !d.event_id) throw new ChatTransportFehler('Matrix: ungültige Antwort', { code: 'M_BAD_RESPONSE' });
       return { eventId: d.event_id };
     },
     async beitrittsStatus(raumId, matrixId) {

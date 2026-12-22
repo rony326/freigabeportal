@@ -43,7 +43,7 @@ test('(c) sendeText nutzt dieselbe txnId im Pfad', async () => {
   assert.deepEqual(r1, { eventId: '$e' });
   assert.equal(urls[0].url, urls[1].url);
   assert.equal(urls[0].opt.method, 'PUT');
-  assert.ok(urls[0].url.endsWith('/rooms/!r%3Achat.church.tools/send/m.room.message/txn-1') || urls[0].url.includes('/send/m.room.message/txn-1'));
+  assert.equal(urls[0].url, 'https://chat.church.tools/_matrix/client/v3/rooms/!r%3Achat.church.tools/send/m.room.message/txn-1');
   assert.deepEqual(JSON.parse(urls[0].opt.body), { msgtype: 'm.text', body: 'Hallo' });
 });
 
@@ -95,4 +95,27 @@ test('Memory-Transport: deterministische raumIds und Fehlerinjektion', async () 
   assert.equal((await t.legeDirektraumAn('@b:x')).raumId, '!raum2:memory');
   await assert.rejects(t.sendeText('!raum1:memory', 'x', 't'), (e) => e.dauerhaft === true);
   assert.equal(t.gesendet.length, 0);
+});
+
+function badResponse(e) {
+  return e instanceof ChatTransportFehler && e.code === 'M_BAD_RESPONSE' && e.dauerhaft === false && !e.message.includes('GEHEIMER-TOKEN');
+}
+
+test('2xx mit HTML-/leerem Body ergibt M_BAD_RESPONSE', async () => {
+  for (const json of [async () => { throw new SyntaxError('Unexpected token <'); }, async () => { throw new SyntaxError('Unexpected end of JSON input'); }]) {
+    const t = createMatrixTransport(cfg, { fetchFn: async () => ({ ok: true, status: 200, json }) });
+    await assert.rejects(t.sendeText('!r:x', 'a', 't'), badResponse);
+    await assert.rejects(t.legeDirektraumAn('@u:x'), badResponse);
+  }
+});
+
+test('2xx ohne room_id bzw. event_id ergibt M_BAD_RESPONSE', async () => {
+  const t = createMatrixTransport(cfg, { fetchFn: async () => antwort(200, {}) });
+  await assert.rejects(t.legeDirektraumAn('@u:x'), badResponse);
+  await assert.rejects(t.sendeText('!r:x', 'a', 't'), badResponse);
+});
+
+test('Abbruch beim Lesen des Bodys ist nicht dauerhaft', async () => {
+  const t = createMatrixTransport(cfg, { fetchFn: async () => ({ ok: true, status: 200, json: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); } }) });
+  await assert.rejects(t.sendeText('!r:x', 'a', 't'), (e) => e instanceof ChatTransportFehler && e.dauerhaft === false && !e.message.includes('GEHEIMER-TOKEN'));
 });

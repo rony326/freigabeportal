@@ -11,6 +11,7 @@ import { createKonto } from '../../src/db/kontenRepo.js';
 import { createJob, claimJob, setKontierung, getJobById } from '../../src/db/jobsRepo.js';
 import { setBerechtigungenForPerson } from '../../src/db/personBerechtigungenRepo.js';
 import { getVorlage } from '../../src/services/mailTemplates.js';
+import { canViewJobPdf, istHinzugezogen } from '../../src/services/jobAuthorization.js';
 import {
   KOMMENTAR_GESCHLOSSEN_STATUS,
   darfKommentareSehen,
@@ -170,12 +171,14 @@ test('findeErwaehnungen', () => {
   assert.deepEqual(findeErwaehnungen('@Anna Beispielhaft', kandidaten), { ids: [], unbekannt: ['Anna Beispielhaft'] });
 });
 
-test('erwaehnbarePersonen: nur Berechtigte, nach Name sortiert', () => {
+test('erwaehnbarePersonen: alle aktiven Personen, `extern` = sieht den Vorgang noch nicht, nach Name sortiert', () => {
   const { db, job } = setup();
   const liste = erwaehnbarePersonen(db, CONFIG, job());
   const ids = liste.map((x) => x.id);
-  assert.ok(ids.includes('1') && ids.includes('3') && ids.includes('6') && ids.includes('7'));
-  assert.ok(!ids.includes('5') && !ids.includes('9'));
+  assert.equal(ids.length, PERSONEN.length);
+  const extern = (id) => liste.find((x) => x.id === id).extern;
+  for (const id of ['1', '3', '6', '7']) assert.equal(extern(id), false, `Person ${id} sieht den Vorgang`);
+  for (const id of ['5', '9']) assert.equal(extern(id), true, `Person ${id} ist extern`);
   const namen = liste.map((x) => x.name);
   assert.deepEqual(namen, [...namen].sort((a, b) => a.localeCompare(b, 'de')));
   db.close();
@@ -249,9 +252,6 @@ test('erfasseKommentar: Fehlerfälle', async () => {
   const unbekannt = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('1'), text: '@Hans Unbekannt hallo' });
   assert.equal(unbekannt.ok, false);
   assert.match(unbekannt.fehler.join(' '), /Hans Unbekannt/);
-  const fremd = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('1'), text: '@Emil Fremd schau mal' });
-  assert.equal(fremd.ok, false);
-  assert.match(fremd.fehler.join(' '), /Emil Fremd/);
   const ohneRecht = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('5'), text: 'Hallo' });
   assert.equal(ohneRecht.ok, false);
   setStatus(db, jobId, 'abgeschlossen');
@@ -365,7 +365,7 @@ test('Manager ohne ausdrückliches vorgaenge_einsehen sieht und kommentiert', as
   db.close();
 });
 
-test('Gleichnamige Kandidaten: sichtbare Person gilt als gemeint, längerer unsichtbarer Name wird gemeldet', async () => {
+test('Gleichnamige Kandidaten: sichtbare Person gilt als gemeint, ein längerer Name zieht die Person hinzu', async () => {
   const { db, job, p } = setup();
   weitere(db, [['12', 'Anna', 'Beispiel', []], ['13', 'Hans Peter', 'Muster', []], ['14', 'Hans', 'Peter', []]]);
   setBerechtigungenForPerson(db, '14', ['vorgaenge_einsehen']);
@@ -375,8 +375,11 @@ test('Gleichnamige Kandidaten: sichtbare Person gilt als gemeint, längerer unsi
   assert.deepEqual(JSON.parse(db.prepare('SELECT erwaehnt FROM kommentare WHERE id = ?').get(r.id).erwaehnt), ['1']);
   assert.equal(mailAn(mailer, '12').length, 0);
   const kollision = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('3'), text: '@Hans Peter Muster bitte prüfen' });
-  assert.equal(kollision.ok, false);
-  assert.match(kollision.fehler.join(' '), /Hans Peter Muster darf diesen Vorgang nicht sehen/);
+  assert.equal(kollision.ok, true);
+  await kollision.zustellung;
+  assert.deepEqual(JSON.parse(db.prepare('SELECT erwaehnt FROM kommentare WHERE id = ?').get(kollision.id).erwaehnt), ['13']);
+  assert.equal(istHinzugezogen(db, '13', job().id), true, 'der längere Name zieht Hans Peter Muster hinzu');
+  assert.equal(istHinzugezogen(db, '14', job().id), false, 'Hans Peter (sieht den Vorgang ohnehin) wird nicht hinzugezogen');
   const kurz = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('3'), text: '@Hans Peter bitte prüfen' });
   assert.equal(kurz.ok, true);
   await kurz.zustellung;
@@ -512,7 +515,7 @@ test('Sichtbarkeits-Prädikat (vorgeladen) = darfKommentareSehen je Person, übe
   for (const v of varianten) {
     const j = { ...job(), ...v };
     const erwartet = ids.filter((id) => darfKommentareSehen(db, CONFIG, p(id), j)).sort();
-    const ist = erwaehnbarePersonen(db, CONFIG, j).map((e) => e.id).sort();
+    const ist = erwaehnbarePersonen(db, CONFIG, j).filter((e) => !e.extern).map((e) => e.id).sort();
     assert.deepEqual(ist, erwartet, JSON.stringify(v));
   }
   db.close();
@@ -592,5 +595,77 @@ test('Abschlussprüfung 10: nur "@Wort Wort" ohne passende Person gilt als Erwä
   const r = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('1'), text: '@Hans Unbekannt bitte' });
   assert.equal(r.ok, false);
   assert.match(r.fehler.join(' '), /Unbekannte Person: @Hans Unbekannt/);
+  db.close();
+});
+
+test('Hinzuziehung: @Erwähnung gibt einer sonst unberechtigten Person Lesezugriff auf genau diesen Vorgang', async () => {
+  const { db, jobId, job, p } = setup();
+  const anderer = createJob(db, { eingangAm: '2026-10-20T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'x.pdf', pdfPfad: '/tmp/x.pdf' });
+  const emil = p('5');
+  assert.equal(darfKommentareSehen(db, CONFIG, emil, job()), false);
+  assert.equal(canViewJobPdf(db, CONFIG, emil, job()), false);
+  const mailer = stubMailer();
+  const r = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: p('1'), text: 'Kannst du das prüfen, @Emil Fremd?' });
+  assert.equal(r.ok, true);
+  await r.zustellung;
+  const zeile = db.prepare('SELECT * FROM vorgang_hinzuziehungen WHERE job_id = ?').get(jobId);
+  assert.equal(zeile.person_id, '5');
+  assert.equal(zeile.hinzugezogen_von, '1');
+  assert.equal(zeile.kommentar_id, r.id);
+  assert.equal(istHinzugezogen(db, '5', jobId), true);
+  assert.equal(darfKommentareSehen(db, CONFIG, emil, job()), true);
+  assert.equal(canViewJobPdf(db, CONFIG, emil, job()), true);
+  assert.equal(darfKommentieren(db, CONFIG, emil, job()), true, 'kann antworten');
+  assert.equal(canViewJobPdf(db, CONFIG, emil, job(), { ohneHinzuziehung: true }), false);
+  assert.equal(darfKommentareSehen(db, CONFIG, emil, getJobById(db, anderer)), false, 'nur dieser eine Vorgang');
+  assert.equal(erwaehnbarePersonen(db, CONFIG, job()).find((x) => x.id === '5').extern, false, 'danach nicht mehr extern');
+  // Mail an Emil: Link auf die schreibgeschützte Vorgangsansicht.
+  const mail = mailAn(mailer, '5');
+  assert.equal(mail.length, 1);
+  assert.match(mail[0].text, new RegExp(`https://portal.example.org/vorgang/${jobId}#kommentare`));
+  // Er antwortet; die Antwort geht an die Beteiligten, nicht doppelt hinzugezogen.
+  const antwort = await erfasseKommentar(db, CONFIG, mailer, { job: job(), person: emil, text: 'Sieht gut aus.' });
+  assert.equal(antwort.ok, true);
+  await antwort.zustellung;
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vorgang_hinzuziehungen').get().n, 1);
+  assert.ok(mailAn(mailer, '1').length >= 1);
+  db.close();
+});
+
+test('Hinzuziehung: gilt auch im Pool, bleibt nach Abschluss lesbar (aber nicht mehr kommentierbar), Sichtbarkeits-Prädikat stimmt', async () => {
+  const { db, jobId, job, p } = setup();
+  const r = await erfasseKommentar(db, CONFIG, stubMailer(), { job: job(), person: p('1'), text: '@Emil Fremd bitte' });
+  await r.zustellung;
+  setStatus(db, jobId, 'unzugewiesen');
+  assert.equal(darfKommentareSehen(db, CONFIG, p('5'), job()), true, 'auch im Pool, wo sonst nur die Buchhaltung sieht');
+  setStatus(db, jobId, 'abgeschlossen');
+  assert.equal(darfKommentareSehen(db, CONFIG, p('5'), job()), true);
+  assert.equal(darfKommentieren(db, CONFIG, p('5'), job()), false);
+  for (const status of ['unzugewiesen', 'zugewiesen', 'abgeschlossen']) {
+    const j = { ...job(), status };
+    const erwartet = PERSONEN.map(([id]) => id).filter((id) => darfKommentareSehen(db, CONFIG, p(id), j)).sort();
+    const ist = erwaehnbarePersonen(db, CONFIG, j).filter((e) => !e.extern).map((e) => e.id).sort();
+    assert.deepEqual(ist, erwartet, status);
+  }
+  db.close();
+});
+
+test('Hinzuziehung: mehrere Gleichnamige, die den Vorgang alle nicht sehen → mehrdeutig, nichts gespeichert', async () => {
+  const { db, jobId, job, p } = setup();
+  weitere(db, [['12', 'Willi', 'Doppel', []], ['13', 'Willi', 'Doppel', []]]);
+  const r = await erfasseKommentar(db, CONFIG, stubMailer(), { job: job(), person: p('1'), text: '@Willi Doppel bitte' });
+  assert.equal(r.ok, false);
+  assert.match(r.fehler.join(' '), /Mehrere Personen heissen Willi Doppel/);
+  assert.equal(listeKommentare(db, jobId).length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vorgang_hinzuziehungen').get().n, 0);
+  db.close();
+});
+
+test('Hinzuziehung: Tabelle ist unveränderlich', async () => {
+  const { db, job, p } = setup();
+  const r = await erfasseKommentar(db, CONFIG, stubMailer(), { job: job(), person: p('1'), text: '@Emil Fremd bitte' });
+  await r.zustellung;
+  assert.throws(() => db.prepare("UPDATE vorgang_hinzuziehungen SET person_id = '9'").run(), /unveraenderlich/);
+  assert.throws(() => db.prepare('DELETE FROM vorgang_hinzuziehungen').run(), /unveraenderlich/);
   db.close();
 });

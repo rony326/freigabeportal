@@ -1,11 +1,12 @@
 // Kommentare an Rechnungen/Spesenpositionen (docs/superpowers/specs/2026-10-25-kommentare-design.md).
 // Sichtbarkeit = canViewJobPdf ODER das Recht, das /admin/vorgaenge schützt (vorgaenge_einsehen,
-// inkl. Superadmin-/Manager-Bundle über personHasPermission). Niemand sonst, auch nicht über @Name.
+// inkl. Superadmin-/Manager-Bundle über personHasPermission). Niemand sonst — ausser, wer in einem Kommentar per @Name
+// hinzugezogen wurde: das gibt Lesezugriff (und Kommentarrecht) auf genau diesen Vorgang (canViewJobPdf, Tabelle vorgang_hinzuziehungen).
 import { getKontoById } from '../db/kontenRepo.js';
 import { getEffectiveFreigeber2Id, getJobById } from '../db/jobsRepo.js';
 import { getPersonById, listActivePersonsInGroup } from '../db/personenRepo.js';
 import { personHasPermission } from '../middleware/permissions.js';
-import { canViewJobPdf, darfRapportSehen } from './jobAuthorization.js';
+import { canViewJobPdf, darfRapportSehen, istHinzugezogen } from './jobAuthorization.js';
 import { ermittleZustaendigkeit, LAUFENDE_STATUS } from './vorgangZustaendigkeit.js';
 import { getAktivenVertreter } from './vertretung.js';
 import { reiheBenachrichtigungEin, renderBenachrichtigung } from './notify.js';
@@ -75,6 +76,8 @@ function sichtbarkeitFuer(db, config, job) {
       for (const r of db.prepare('SELECT DISTINCT person_id FROM kenntnisnahmen WHERE job_id = ?').all(job.id)) ueberRolle.add(r.person_id);
     }
   }
+  // Hinzugezogene sehen den Vorgang in jedem Status (auch im Pool), wie in canViewJobPdf.
+  const hinzugezogen = new Set(db.prepare('SELECT person_id FROM vorgang_hinzuziehungen WHERE job_id = ?').all(job.id).map((r) => r.person_id));
   const mitRecht = new Set(
     db.prepare("SELECT person_id FROM person_berechtigungen WHERE berechtigung = 'vorgaenge_einsehen'").all().map((r) => r.person_id)
   );
@@ -82,17 +85,20 @@ function sichtbarkeitFuer(db, config, job) {
     if (!p || p.aktiv === false) return false;
     if (inGruppe(p, admin) || inGruppe(p, manager)) return true;
     if (mitRecht.has(p.churchtools_person_id)) return true;
+    if (hinzugezogen.has(p.churchtools_person_id)) return true;
     if (job.status === 'unzugewiesen') return inGruppe(p, buchhaltung);
     return ueberRolle.has(p.churchtools_person_id);
   };
 }
 
-// Aktive Personen, die den Vorgang sehen dürfen und damit per @Name erwähnt werden können (Vorschlagsliste im Formular).
+// Alle aktiven Personen, die per @Name erwähnt werden können (Vorschlagsliste im Formular). `extern` = sieht den Vorgang
+// bisher nicht und wird durch die Erwähnung hinzugezogen (Lesezugriff auf diesen Vorgang).
 export function erwaehnbarePersonen(db, config, job) {
   const sieht = sichtbarkeitFuer(db, config, job);
+  // Personen, die in ChurchTools nicht aufgelöst sind (kein Konto, nicht erreichbar), kann man nicht hinzuziehen.
   return aktivePersonen(db)
-    .filter(sieht)
-    .map((p) => ({ id: p.churchtools_person_id, name: name(p) }))
+    .filter((p) => !p.ct_person_unresolved || sieht(p))
+    .map((p) => ({ id: p.churchtools_person_id, name: name(p), extern: !sieht(p) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
@@ -243,7 +249,7 @@ function workflowLink(config, job, personId) {
 function siehtUeberRolle(db, config, person, job) {
   const adminGruppe = config.churchtools?.groupIdAdmin ? String(config.churchtools.groupIdAdmin) : null;
   const ohneAdmin = adminGruppe ? { ...person, gruppen: (person.gruppen || []).filter((g) => String(g) !== adminGruppe) } : person;
-  return canViewJobPdf(db, config, ohneAdmin, job);
+  return canViewJobPdf(db, config, ohneAdmin, job, { ohneHinzuziehung: true });
 }
 
 // Hinweis in der Mail, wenn es für die Person keine Seite zum direkten Verlinken gibt.
@@ -264,6 +270,8 @@ function linkFuer(db, config, person, job, verantwortlich) {
   const arbeit = verantwortlich.has(id) ? workflowLink(config, job, id) : null;
   if (arbeit) return `${arbeit}#kommentare`;
   if (siehtUeberRolle(db, config, person, job)) return pruefseite;
+  // Nur per @Name hinzugezogen: die schreibgeschützte Vorgangsansicht (Details, PDF, Verlauf, Kommentare).
+  if (istHinzugezogen(db, id, job.id)) return `${basis}/vorgang/${job.id}#kommentare`;
   if (LAUFENDE_STATUS.includes(job.status) && personHasPermission(db, config, person, 'vorgaenge_einsehen')) {
     return `${basis}/admin/vorgaenge/${job.id}#kommentare`;
   }
@@ -339,16 +347,22 @@ export async function erfasseKommentar(db, config, mailer, { job, person, text, 
   if (sauber.length < 1) fehler.push('Bitte einen Kommentar eingeben.');
   if (sauber.length > KOMMENTAR_MAX_LAENGE) fehler.push(`Der Kommentar ist zu lang (höchstens ${KOMMENTAR_MAX_LAENGE} Zeichen).`);
 
-  // Ein Durchgang gegen alle aktiven Personen (längster Name gewinnt), danach Einordnung: von einer
-  // gleichnamigen Gruppe gelten die sichtbaren als gemeint; ist keine sichtbar → Fehler mit Namen.
-  const alle = aktivePersonen(db);
-  const sichtbar = new Set(alle.filter(sichtbarkeitFuer(db, config, job)).map((p) => p.churchtools_person_id));
+  // Ein Durchgang gegen alle aktiven Personen (längster Name gewinnt). Bei gleichnamigen Personen gelten
+  // die als gemeint, die den Vorgang schon sehen; sieht keine davon ihn, ist die Erwähnung mehrdeutig (Fehler).
+  // Wer den Vorgang noch nicht sieht, wird unten hinzugezogen (Lesezugriff auf diesen Vorgang).
+  const sieht = sichtbarkeitFuer(db, config, job);
+  const alle = aktivePersonen(db).filter((p) => !p.ct_person_unresolved || sieht(p));
+  const sichtbar = new Set(alle.filter(sieht).map((p) => p.churchtools_person_id));
   const { treffer, unbekannt } = parseErwaehnungen(sauber, alle.map((p) => ({ id: p.churchtools_person_id, name: name(p) })));
   const ids = [];
   for (const t of treffer) {
-    const erlaubt = t.ids.filter((id) => sichtbar.has(id));
-    if (!erlaubt.length) fehler.push(`${t.name} darf diesen Vorgang nicht sehen und kann nicht erwähnt werden.`);
-    for (const id of erlaubt) if (!ids.includes(id)) ids.push(id);
+    const bekannte = t.ids.filter((id) => sichtbar.has(id));
+    // Gleichnamige, die den Vorgang alle noch nicht sehen: nicht raten, wen man hinzuzieht.
+    if (!bekannte.length && t.ids.length > 1) {
+      fehler.push(`Mehrere Personen heissen ${t.name}. Bitte eine andere Schreibweise wählen oder die Person per Mail informieren.`);
+      continue;
+    }
+    for (const id of bekannte.length ? bekannte : t.ids) if (!ids.includes(id)) ids.push(id);
   }
   for (const u of unbekannt) fehler.push(`Unbekannte Person: @${u}`);
   if (fehler.length) return { ok: false, fehler };
@@ -362,6 +376,13 @@ export async function erfasseKommentar(db, config, mailer, { job, person, text, 
         .prepare('INSERT INTO kommentare (job_id, person_id, text, erwaehnt, erstellt_am) VALUES (?, ?, ?, ?, ?)')
         .run(job.id, person.churchtools_person_id, sauber, JSON.stringify(ids), jetzt.toISOString()).lastInsertRowid
     );
+    // Hinzuziehen: wer erwähnt wird und den Vorgang bisher nicht sieht, bekommt Lesezugriff. Vor den Empfängern,
+    // damit die Mail an die Hinzugezogenen den richtigen Link trägt.
+    for (const pid of ids) {
+      if (sichtbar.has(pid) || pid === person.churchtools_person_id) continue;
+      db.prepare('INSERT OR IGNORE INTO vorgang_hinzuziehungen (job_id, person_id, hinzugezogen_von, kommentar_id, erstellt_am) VALUES (?, ?, ?, ?, ?)')
+        .run(job.id, pid, person.churchtools_person_id, id, jetzt.toISOString());
+    }
     const verfasserName = name(person);
     const vorlage = kommentarVorlage(db);
     for (const { person: empfaenger, link } of ermittleEmpfaenger(db, config, job, { schreiberId: person.churchtools_person_id, erwaehntIds: ids })) {

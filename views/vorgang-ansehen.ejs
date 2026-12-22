@@ -1,0 +1,40 @@
+<%- include('_seite_anfang', { titel: `Vorgang ${vorgang.dateiname}` }) %>
+    <%# Schreibgeschützte Vorgangsansicht (src/routes/vorgangAnsehen.js): Details, PDF-Link, Verlauf, Kommentare. Keine Aktionen. %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel"><%= vorgang.gegenueber %> <small class="text-body-secondary"><%= vorgang.dateiname %></small> <%- include('_beleg_nr', { jobId: vorgang.id }) %></h1>
+    </div>
+    <p><a href="/">← Zurück zur Übersicht</a></p>
+
+    <div class="alert alert-info" role="note">
+      <% if (hinzugezogenVon) { %><%= hinzugezogenVon %> hat dich zu diesem Vorgang hinzugezogen. <% } %>Du kannst ihn ansehen und kommentieren, aber nicht bearbeiten oder freigeben.
+    </div>
+
+    <dl class="row">
+      <dt class="col-sm-3">Status</dt><dd class="col-sm-9"><%= vorgang.statusLabel %><% vorgang.kennzeichen.forEach((k) => { %> <span class="badge text-bg-secondary"><%= k %></span><% }) %></dd>
+      <dt class="col-sm-3">Art</dt><dd class="col-sm-9"><%= vorgang.artLabel %></dd>
+      <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9"><%- include('_vorab_wert', { angabe: vorgang.betragAngabe }) %></dd>
+      <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= vorgang.kontoLabel %></dd>
+      <dt class="col-sm-3">Eingang / seit</dt><dd class="col-sm-9"><%= vorgang.eingangAm %> / <%= vorgang.seit %></dd>
+      <dt class="col-sm-3">Aktuell zuständig</dt><dd class="col-sm-9"><%= vorgang.zustaendig.name %><% if (vorgang.zustaendig.vertretungName) { %> (vertreten durch <%= vorgang.zustaendig.vertretungName %>)<% } %></dd>
+      <% if (pdfUrl) { %>
+        <dt class="col-sm-3">Beleg</dt><dd class="col-sm-9"><a href="<%= pdfUrl %>" target="_blank" rel="noopener">PDF öffnen</a></dd>
+      <% } %>
+    </dl>
+
+    <h2 class="h5">Verlauf</h2>
+    <% if (auditLog.length === 0) { %>
+      <p class="text-body-secondary">Noch keine Einträge.</p>
+    <% } else { %>
+      <div class="table-responsive">
+        <table class="table table-sm">
+          <thead><tr><th>Zeitpunkt</th><th>Ereignis</th><th>Person</th><th>Kommentar</th></tr></thead>
+          <tbody>
+            <% auditLog.forEach((e) => { %>
+              <tr><td><%= e.zeitpunkt %></td><td><%= e.ereignis %></td><td><%= e.person %><% if (e.vertretungFuerPerson) { %> (für <%= e.vertretungFuerPerson %>)<% } %></td><td><%= e.kommentar || '' %></td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+    <% if (locals.kommentarBereich) { %><%- include('_kommentare', kommentarBereich) %><% } %>
+<%- include('_seite_ende') %>

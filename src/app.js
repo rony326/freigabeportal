@@ -91,6 +91,7 @@ import { createFreigabe2Router } from './routes/freigabe2.js';
 import { createAblehnungRouter } from './routes/ablehnung.js';
 import { createZeitstempelPruefenRouter } from './routes/zeitstempelPruefen.js';
 import { createKommentareRouter } from './routes/kommentare.js';
+import { createVorgangAnsehenRouter } from './routes/vorgangAnsehen.js';
 import { createRapporteRouter } from './routes/rapporte.js';
 import { createAuditPruefenRouter } from './routes/auditPruefen.js';
 import { createKreditkarteRouter } from './routes/kreditkarte.js';
@@ -428,6 +429,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   app.use('/freigabe2', sessionLimiter, requireLogin(), createFreigabe2Router({ db, config, mailer, csrfProtection }));
   app.use('/abgelehnt', sessionLimiter, requireLogin(), createAblehnungRouter({ db, config, csrfProtection }));
   app.use('/zeitstempel-pruefen', sessionLimiter, requireLogin(), createZeitstempelPruefenRouter({ db, config, csrfProtection }));
+  app.use('/vorgang', sessionLimiter, requireLogin(), createVorgangAnsehenRouter({ db, config }));
   app.use('/kommentare', sessionLimiter, requireLogin(), createKommentareRouter({ db, config, mailer, csrfProtection }));
   app.use('/rapporte', sessionLimiter, requireLogin(), createRapporteRouter({ db, config, mailer, csrfProtection }));
 

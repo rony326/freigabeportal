@@ -24,18 +24,15 @@
         <input type="hidden" name="zurueck" value="<%= zurueck %>">
         <div class="mb-2">
           <label class="form-label" for="kommentar-text-<%= jobId %>">Neuer Kommentar</label>
-          <textarea class="form-control" id="kommentar-text-<%= jobId %>" name="text" rows="3" maxlength="<%= maxLaenge %>" required></textarea>
-          <div class="form-text">Mit „@Vorname Nachname“ holst du gezielt eine Person dazu. Kommentare können nicht geändert werden — Korrekturen bitte als Nachtrag.</div>
-        </div>
-        <% if (erwaehnbar.length > 0) { %>
-          <div class="kommentar-erwaehnen mb-2">
-            <label class="form-label mb-0" for="kommentar-erwaehnen-<%= jobId %>">Person erwähnen</label>
-            <select class="form-select form-select-sm" id="kommentar-erwaehnen-<%= jobId %>" data-kommentar-ziel="kommentar-text-<%= jobId %>">
-              <option value="">— auswählen —</option>
-              <% erwaehnbar.forEach((p) => { %><option value="<%= p.name %>"><%= p.name %></option><% }) %>
-            </select>
+          <div class="position-relative">
+            <textarea class="form-control" id="kommentar-text-<%= jobId %>" name="text" rows="3" maxlength="<%= maxLaenge %>" required
+              <% if (erwaehnbar.length > 0) { %>data-erwaehnbar="<%= JSON.stringify(erwaehnbar.map((p) => ({ name: p.name, extern: p.extern }))) %>" data-erwaehnen-liste="erwaehnen-liste-<%= jobId %>" data-erwaehnen-status="erwaehnen-status-<%= jobId %>" data-erwaehnen-hinweis="erwaehnen-hinweis-<%= jobId %>"<% } %>></textarea>
+            <ul class="erwaehnen-liste" id="erwaehnen-liste-<%= jobId %>" role="listbox" aria-label="Personen zum Erwähnen" hidden></ul>
           </div>
-        <% } %>
+          <div class="visually-hidden" id="erwaehnen-status-<%= jobId %>" role="status" aria-live="polite"></div>
+          <div class="form-text">Tippe „@“, um eine Person dazuzuholen, auch aus einem anderen Bereich. Die Person bekommt eine Mail und kann diesen Vorgang ansehen (nicht bearbeiten). Kommentare können nicht geändert werden — Korrekturen bitte als Nachtrag.</div>
+          <div class="form-text text-warning-emphasis" id="erwaehnen-hinweis-<%= jobId %>" role="status" hidden></div>
+        </div>
         <button type="submit" class="btn btn-outline-primary btn-sm">Kommentar senden</button>
       </form>
       <script nonce="<%= locals.cspNonce %>">
@@ -66,19 +63,8 @@
             });
           }
         })();
-        (function () {
-          var auswahl = document.getElementById('kommentar-erwaehnen-<%= jobId %>');
-          if (!auswahl) return;
-          auswahl.addEventListener('change', function () {
-            var feld = document.getElementById(auswahl.dataset.kommentarZiel);
-            if (!feld || !auswahl.value) return;
-            var vorher = feld.value && !/\s$/.test(feld.value) ? ' ' : '';
-            feld.value += vorher + '@' + auswahl.value + ' ';
-            auswahl.value = '';
-            feld.focus();
-          });
-        })();
       </script>
+      <script src="/js/kommentar-erwaehnen.js?v=<%= locals.assetVersion || 0 %>" defer></script>
     <% } else { %>
       <p class="text-body-secondary mb-0">Abgeschlossen — keine neuen Kommentare. Kommentare können nicht geändert werden.</p>
     <% } %>

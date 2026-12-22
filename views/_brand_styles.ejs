@@ -97,7 +97,8 @@
     border-color: var(--akzent);
   }
   /* Leere Kästchen und Schalter: Bootstraps Rand (#dee2e6) hat auf Weiss rund 1.3:1; Bedienelemente brauchen 3:1. */
-  .form-check-input:not(:checked):not(:indeterminate) { border-color: var(--feld-rand); }
+  /* :where() hält die Spezifität bei (0,1,0): .is-invalid (roter Rahmen) und :focus (Markenrahmen) behalten ihre Farbe. */
+  .form-check-input:where(:not(:checked):not(:indeterminate):not(.is-invalid):not(:focus)) { border-color: var(--feld-rand); }
   .form-switch .form-check-input:not(:checked):not(:focus) {
     --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23495057'/%3e%3c/svg%3e");
   }

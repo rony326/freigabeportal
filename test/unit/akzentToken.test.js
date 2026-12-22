@@ -9,8 +9,8 @@ const html = ejs.render(quelle, { branding: { primaryColor: '#2f4858', secondary
 
 test('--akzent ist hell die Markenfarbe und wird im Dunkelmodus aufgehellt', () => {
   assert.match(html, /--akzent:\s*var\(--brand-primary\);/);
-  const hell = (html.match(/--akzent:\s*color-mix\(in srgb, var\(--brand-primary\) 30%, #fff\)/g) || []).length;
-  assert.ok(hell >= 2, 'aufgehellt für prefers-color-scheme: dark und [data-theme="dunkel"]');
+  const aufgehellt = (html.match(/--akzent:\s*color-mix\(in srgb, var\(--brand-primary\) 30%, #fff\)/g) || []).length;
+  assert.ok(aufgehellt >= 2, 'aufgehellt für prefers-color-scheme: dark und [data-theme="dunkel"]');
   assert.match(html, /prefers-color-scheme: dark\)\s*{\s*:root:not\(\[data-theme="hell"\]\)\s*{[^}]*--akzent:/);
   assert.match(html, /:root\[data-theme="dunkel"\]\s*{[^}]*--akzent:/);
 });
@@ -23,7 +23,15 @@ test('Links, angehakte Felder und Auswahl nutzen --akzent', () => {
 });
 
 test('leere Kästchen und ausgeschaltete Schalter haben einen sichtbaren Rand und Knopf', () => {
-  assert.match(html, /\.form-check-input:not\(:checked\)[^{]*{\s*border-color:\s*var\(--feld-rand\)/);
+  assert.match(html, /\.form-check-input:where\(:not\(:checked\)[^{]*{\s*border-color:\s*var\(--feld-rand\)/);
   assert.match(html, /--feld-rand:\s*color-mix\(in srgb, var\(--bs-body-color\) 55%/);
   assert.match(html, /\.form-switch \.form-check-input:not\(:checked\)/);
+});
+
+test('Randregel für leere Kästchen nimmt .is-invalid und :focus aus und bleibt bei Spezifität (0,1,0)', () => {
+  const regel = /\.form-check-input(:where\([^{]*\))\s*{\s*border-color:\s*var\(--feld-rand\)/.exec(html);
+  assert.ok(regel, 'Regel gefunden');
+  assert.match(regel[1], /:not\(\.is-invalid\)/);
+  assert.match(regel[1], /:not\(:focus\)/);
+  assert.doesNotMatch(html, /\.form-check-input:not\(:checked\)[^{]*{\s*border-color:\s*var\(--feld-rand\)/, 'kein :not() ausserhalb von :where()');
 });

@@ -4,7 +4,7 @@
   <% vorgaenge.forEach((v) => { %>
     <div class="col">
       <div class="kachel d-flex flex-column gap-2<%= v.haengt ? ' kachel-haengt' : (v.ueberfaellig ? ' kachel-ueberfaellig' : '') %>" id="vorgang-kachel-<%= v.id %>">
-        <div class="fw-semibold text-break"><a href="/admin/vorgaenge/<%= v.id %>"><%- include('../_vorab_wert', { angabe: v.gegenueberAngabe }) %></a> <%- include('../_kommentar_marke', { jobId: v.id }) %></div>
+        <div class="fw-semibold text-break"><a href="/admin/vorgaenge/<%= v.id %>"><%- include('../_vorab_wert', { angabe: v.gegenueberAngabe, leerText: 'Ohne Lieferant' }) %></a> <%- include('../_kommentar_marke', { jobId: v.id }) %></div>
         <div class="small text-body-secondary"><%- include('../_beleg_nr', { jobId: v.id }) %></div>
         <div class="kachel-betrag"><%- include('../_vorab_wert', { angabe: v.betragAngabe }) %></div>
         <div>

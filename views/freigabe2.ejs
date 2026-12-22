@@ -43,7 +43,7 @@
                 <% if (job.zahlungsziel) { %><dt>Zahlungsziel</dt><dd><%= include('_datum', { wert: job.zahlungsziel }) || job.zahlungsziel %></dd><% } %>
               <% } %>
               <dt>Freigeber 1</dt><dd><%= freigeber1Person.vorname %> <%= freigeber1Person.nachname %></dd>
-              <dt>Interessenskonflikt Freigeber 1</dt><dd><%= freigabe1.interessenskonflikt ? 'Ja' : 'Nein' %></dd>
+              <dt>Befangen (Freigabe 1)</dt><dd><%= freigabe1.interessenskonflikt ? 'Ja' : 'Nein' %></dd>
               <% if (freigabe1.kommentar) { %><dt>Begründung</dt><dd><%= freigabe1.kommentar %></dd><% } %>
             </dl>
 

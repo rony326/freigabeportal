@@ -1,8 +1,11 @@
 <% if (typeof ansichtSchluessel !== 'undefined' && ansichtSchluessel) {
   const basis = (typeof ansichtBasisQuery !== 'undefined' && ansichtBasisQuery) ? ansichtBasisQuery + '&' : '';
   const aktuell = typeof ansicht !== 'undefined' ? ansicht : 'auto'; %>
-<div class="btn-group btn-group-sm ansicht-umschalter" role="group" aria-label="Ansicht wählen">
-  <a class="btn btn-outline-secondary<%= aktuell === 'tabelle' ? ' active' : '' %>" href="?<%= basis %>ansicht=tabelle" aria-pressed="<%= aktuell === 'tabelle' %>"><%- include('_symbol', { name: 'table' }) %> Tabelle</a>
-  <a class="btn btn-outline-secondary<%= aktuell === 'kacheln' ? ' active' : '' %>" href="?<%= basis %>ansicht=kacheln" aria-pressed="<%= aktuell === 'kacheln' %>"><%- include('_symbol', { name: 'grid' }) %> Kacheln</a>
+<% /* Bei 'auto' zeigt die Seite ab lg (992 px) die Tabelle, darunter Kacheln (siehe d-lg-*-Klassen der Listen). aria-pressed bleibt
+     ehrlich (beide false); der sichtbare Zustand kommt über .ansicht-auto und denselben Breakpoint in portal.css. */ %>
+<div class="btn-group btn-group-sm ansicht-umschalter<%= aktuell === 'auto' ? ' ansicht-auto' : '' %>" role="group" aria-label="Ansicht wählen">
+  <a class="btn btn-outline-secondary ansicht-knopf-tabelle<%= aktuell === 'tabelle' ? ' active' : '' %>" href="?<%= basis %>ansicht=tabelle" aria-pressed="<%= aktuell === 'tabelle' %>"><%- include('_symbol', { name: 'table' }) %> Tabelle</a>
+  <a class="btn btn-outline-secondary ansicht-knopf-kacheln<%= aktuell === 'kacheln' ? ' active' : '' %>" href="?<%= basis %>ansicht=kacheln" aria-pressed="<%= aktuell === 'kacheln' %>"><%- include('_symbol', { name: 'grid' }) %> Kacheln</a>
+  <% if (aktuell === 'auto') { %><span class="visually-hidden">Ansicht: automatisch, je nach Bildschirmbreite</span><% } %>
 </div>
 <% } %>

@@ -5,7 +5,8 @@
     <p class="text-muted">Lege fest, welche Bereiche des Admin-Bereichs die ChurchTools-Gruppen nutzen dürfen. Die Rechte einer Person sind die Summe aus ihren Gruppen und ihren Einzelrechten (unter «Personen»). «Gruppenrechte verwalten» ist für Superadmin fest gesetzt, damit sich niemand aussperren kann.</p>
     <form method="post" action="/admin/gruppenrechte">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <div class="table-responsive">
+      <p class="d-md-none small text-muted mb-1">Die Tabelle lässt sich seitlich wischen.</p>
+      <div class="table-responsive tabelle-hinweis">
         <table class="table align-middle gruppenrechte-tabelle">
           <thead>
             <tr>

@@ -74,3 +74,21 @@ test('Umschalter rendert nur mit Schlüssel und markiert gewählte Ansicht', asy
   assert.match(html, /Tabelle</);
   assert.match(html, /Kacheln</);
 });
+
+test('Umschalter bei auto: Container-Klasse ansicht-auto, aria-pressed ehrlich, Hinweis für Screenreader', async () => {
+  const html = await ejs.renderFile('views/_ansicht_umschalter.ejs', { ansichtSchluessel: 'pool', ansicht: 'auto', ansichtBasisQuery: '' });
+  assert.match(html, /class="btn-group[^"]*ansicht-auto"/);
+  assert.equal((html.match(/aria-pressed="false"/g) || []).length, 2);
+  assert.doesNotMatch(html, /aria-pressed="true"/);
+  assert.match(html, /visually-hidden">Ansicht: automatisch/);
+  const fest = await ejs.renderFile('views/_ansicht_umschalter.ejs', { ansichtSchluessel: 'pool', ansicht: 'tabelle', ansichtBasisQuery: '' });
+  assert.doesNotMatch(fest, /ansicht-auto/);
+});
+
+test('Titel ohne Lieferant zeigt «Ohne Lieferant» statt Strich', async () => {
+  const html = await ejs.renderFile('views/_vorab_wert.ejs', { angabe: { wert: null }, leerText: 'Ohne Lieferant' });
+  assert.match(html, /Ohne Lieferant/);
+  assert.doesNotMatch(html, /—/);
+  const strich = await ejs.renderFile('views/_vorab_wert.ejs', { angabe: { wert: null } });
+  assert.match(strich, /—/);
+});

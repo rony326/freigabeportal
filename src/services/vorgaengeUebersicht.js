@@ -190,7 +190,7 @@ export function beschreibeVorgang(db, job, { jetzt = Date.now(), namen = namensA
     betrag: job.betrag,
     betragAngabe: vorab.betrag,
     gegenueber: art === 'spesen' ? anzeigeName(namen(job.eingereicht_von)) : job.lieferant || job.absender || '—',
-    gegenueberAngabe: art !== 'spesen' && vorab.lieferant.wert ? vorab.lieferant : { wert: art === 'spesen' ? anzeigeName(namen(job.eingereicht_von)) : job.absender || '—', ungeprueft: false },
+    gegenueberAngabe: art !== 'spesen' && vorab.lieferant.wert ? vorab.lieferant : { wert: art === 'spesen' ? anzeigeName(namen(job.eingereicht_von)) : job.absender || '', ungeprueft: false },
     kontoLabel: konto ? `${konto.kontonummer} ${konto.bezeichnung}` : '—',
     zustaendig: { art: zust.art, personId: zust.personId, name: zustaendigName, vertretungName: vertreterId ? anzeigeName(namen(vertreterId)) : null },
     fortschritt: rapport ? `${rapport.bestaetigt} von ${rapport.gesamt}` : null,

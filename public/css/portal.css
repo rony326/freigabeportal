@@ -370,6 +370,24 @@
 }
 
 /* ---------- Ansichtswahl Tabelle/Kacheln ---------- */
+/* Eckenradius-Skala: Gruppen, Karten, Kacheln und Zeilen teilen sich einen Radius (Referenz: .einst-gruppe). */
+:root { --radius-gruppe: .75rem; }
+/* Automatik (kein Knopf gewählt): der tatsächlich sichtbare Zustand wird hervorgehoben, mit demselben Breakpoint wie die
+   Listen (d-lg-block / d-lg-none = 992 px). aria-pressed bleibt bei «auto» bewusst false. */
+@media (max-width: 991.98px) {
+  .ansicht-umschalter.ansicht-auto .ansicht-knopf-kacheln {
+    background: var(--brand-primary);
+    border-color: var(--brand-primary);
+    color: #fff;
+  }
+}
+@media (min-width: 992px) {
+  .ansicht-umschalter.ansicht-auto .ansicht-knopf-tabelle {
+    background: var(--brand-primary);
+    border-color: var(--brand-primary);
+    color: #fff;
+  }
+}
 .ansicht-umschalter .btn[aria-pressed="true"] {
   background: var(--brand-primary);
   border-color: var(--brand-primary);
@@ -379,7 +397,7 @@
   height: 100%;
   background: var(--bs-body-bg);
   border: 1px solid var(--bs-border-color);
-  border-radius: var(--bs-border-radius);
+  border-radius: var(--radius-gruppe);
   padding: .75rem;
 }
 .kachel-haengt {
@@ -409,12 +427,23 @@
 }
 .kachel-angaben {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   column-gap: .5rem;
 }
 .kachel-angaben dt {
   font-weight: normal;
   color: var(--bs-secondary-color);
+  max-width: 11rem;
+  overflow-wrap: anywhere;
+}
+.kachel-angaben dd {
+  overflow-wrap: anywhere;
+}
+/* Sehr schmal: Bezeichnung über dem Wert statt zwei zusammengedrückter Spalten. */
+@media (max-width: 399.98px) {
+  .kachel-angaben { grid-template-columns: minmax(0, 1fr); }
+  .kachel-angaben dt { max-width: none; }
+  .kachel-angaben dd { margin-bottom: .25rem; }
 }
 .kachel-angaben dd {
   margin-bottom: 0;
@@ -551,7 +580,7 @@ h1 .beleg-nr {
 .einst-titel-gross { font-size: 1.15rem; text-transform: none; letter-spacing: -.01em; color: var(--bs-body-color); margin-top: 2.5rem; margin-bottom: .25rem; padding-top: 1.5rem; border-top: 1px solid var(--bs-border-color); }
 .einst-fuss { font-size: .85rem; color: var(--bs-secondary-color); margin: .4rem 1rem 0; }
 .einst-fuss-oben { margin-bottom: 1rem; }
-.einst-gruppe { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: .75rem; overflow: hidden; }
+.einst-gruppe { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: var(--radius-gruppe); overflow: hidden; }
 .einst-zeile { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: .5rem 1rem; }
 .einst-zeile + .einst-zeile { border-top: 1px solid var(--bs-border-color); }
 .einst-zeile > label { margin: 0; flex: 1; }
@@ -815,7 +844,7 @@ h1 .beleg-nr {
   margin-top: 0; /* sonst frisst der negative Gutter-Rand von .row g-2 den Abstand darüber */
   padding: .25rem .25rem .75rem;
   border: 1px solid var(--bs-border-color);
-  border-radius: var(--bs-border-radius);
+  border-radius: var(--radius-gruppe);
 }
 
 /* Bedienelemente des Assistenten am Handy/Tablet mindestens 44 px hoch (die allgemeine .btn-sm-Regel weiter unten
@@ -841,15 +870,15 @@ h1 .beleg-nr {
   }
 }
 
-/* Offener Assistent ab 992 px: der Beleg läuft beim Scrollen mit, unter der klebenden Kopfzeile samt Testmodus-Band
+/* Ab 992 px: der Beleg läuft beim Scrollen immer mit (auch ohne Aufsplitten-Assistent), unter der klebenden Kopfzeile samt Testmodus-Band
    (--portal-oben-hoehe, public/js/portal.js), und ist so hoch, dass er auch über dem Seitenfuss ganz passt (!important: die Höhe
    steht als style am iframe, views/_beleg_umschalter.ejs). */
 @media (min-width: 992px) {
-  .beleg-umschalter:has(#aufsplitten-bereich:not(.d-none)) .beleg-umschalter-beleg > .d-lg-block {
+  .beleg-umschalter .beleg-umschalter-beleg > .d-lg-block {
     position: sticky;
     top: calc(var(--portal-oben-hoehe, 0px) + 1rem);
   }
-  .beleg-umschalter:has(#aufsplitten-bereich:not(.d-none)) .pdf-preview {
+  .beleg-umschalter .pdf-preview {
     height: min(85vh, calc(100vh - var(--portal-oben-hoehe, 0px) - 7rem)) !important;
     display: block;
   }
@@ -1110,7 +1139,7 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
   margin-top: 1.5rem;
   padding: 2rem 1.5rem;
   max-width: 40rem;
-  border-radius: calc(var(--bs-border-radius) + 4px);
+  border-radius: var(--radius-gruppe);
   background: var(--bs-tertiary-bg);
 }
 .leerzustand-titel { font-size: 1.35rem; font-weight: 600; margin-bottom: .5rem; }
@@ -1141,7 +1170,7 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
   min-width: 0;
   padding: 1rem;
   border: 1px solid var(--bs-border-color);
-  border-radius: calc(var(--bs-border-radius) + 4px);
+  border-radius: var(--radius-gruppe);
   background: var(--bs-tertiary-bg);
 }
 .konflikt-frage { font-weight: 600; margin-bottom: .25rem; }
@@ -1251,3 +1280,22 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 .v-f2 { background: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
 .v-sv, .v-ferien { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
 .v-kk { background: var(--bs-secondary-bg-subtle); color: var(--bs-secondary-text-emphasis); }
+
+/* ---------- Breite Tabellen am Handy: Rand-Schatten als Scroll-Hinweis, Kreditkarten-Formular im Pool ---------- */
+.tabelle-hinweis {
+  background:
+    linear-gradient(to right, var(--bs-body-bg) 30%, transparent) left center / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--bs-body-bg) 30%, transparent) right center / 2rem 100% no-repeat local,
+    linear-gradient(to right, rgb(0 0 0 / .18), transparent) left center / .75rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(0 0 0 / .18), transparent) right center / .75rem 100% no-repeat scroll;
+}
+.kk-uebergabe {
+  max-width: 48rem;
+  padding: .75rem 1rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--radius-gruppe);
+  background: var(--bs-tertiary-bg);
+}
+.kk-uebergabe .form-select { max-width: 100%; }
+/* Admin Vorgänge: lange Titel ohne Leerzeichen brechen um, damit die Tabelle bei 1280 px nicht breiter als der Inhalt wird. */
+.vorgang-titel-zelle { width: 28ch; max-width: 28ch; overflow-wrap: anywhere; word-break: break-word; }

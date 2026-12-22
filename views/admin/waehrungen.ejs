@@ -6,7 +6,8 @@
     <% if (fehler && fehler.length) { %><div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul></div><% } %>
     <form method="post" action="/admin/waehrungen">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <div class="table-responsive">
+      <p class="d-md-none small text-muted mb-1">Die Tabelle lässt sich seitlich wischen.</p>
+      <div class="table-responsive tabelle-hinweis">
         <table class="table align-middle">
           <thead><tr><th>Währung</th><th style="min-width: 12rem">Kurs (CHF für 1 Einheit)</th><th>Aktiv</th><th>Zuletzt geändert</th></tr></thead>
           <tbody>

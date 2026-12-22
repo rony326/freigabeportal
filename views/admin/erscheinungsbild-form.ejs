@@ -7,75 +7,63 @@
         <ul class="mb-0"><% errors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
       </div>
     <% } %>
-    <% if (hasLogo || (typeof hasLogoDunkel !== 'undefined' && hasLogoDunkel)) { %>
-      <div class="d-flex flex-wrap gap-3 mb-3">
-        <% if (hasLogo) { %>
-          <div class="border rounded p-2 bg-white text-dark">
-            <div class="small mb-1">Logo hell</div>
-            <img src="<%= branding.logoUrl || '/branding/logo' %>" alt="Aktuelles Logo hell" height="48">
-          </div>
-        <% } %>
-        <% if (typeof hasLogoDunkel !== 'undefined' && hasLogoDunkel) { %>
-          <div class="border rounded p-2 bg-dark text-white">
-            <div class="small mb-1">Logo dunkel</div>
-            <img src="<%= branding.logoDunkelUrl || '/branding/logo-dunkel' %>" alt="Aktuelles Logo dunkel" height="48">
-          </div>
-        <% } %>
-      </div>
-    <% } %>
     <form method="post" action="/admin/erscheinungsbild" enctype="multipart/form-data" class="col-12 col-md-8 col-lg-6">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <div class="mb-3">
-        <label class="form-label" for="primaryColor">Primärfarbe</label>
-        <input type="color" class="form-control form-control-color" id="primaryColor" name="primaryColor" value="<%= primaryColor %>" required>
+
+      <h2 class="h5 einst-titel">Farben</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'feld', eingabe: 'color', klasse: 'form-control-color', name: 'primaryColor', id: 'primaryColor', label: 'Primärfarbe', wert: primaryColor, attribute: { required: true } }) %>
+        <%- include('../_einst_zeile', { typ: 'feld', eingabe: 'color', klasse: 'form-control-color', name: 'secondaryColor', id: 'secondaryColor', label: 'Sekundärfarbe', wert: secondaryColor, attribute: { required: true } }) %>
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'themeDefault', id: 'themeDefault', label: 'Standard-Farbmodus', wert: themeDefault, optionen: [
+          { wert: 'system', label: 'Folgt Geräteeinstellung' }, { wert: 'hell', label: 'Hell' }, { wert: 'dunkel', label: 'Dunkel' } ] }) %>
       </div>
-      <div class="mb-3">
-        <label class="form-label" for="secondaryColor">Sekundärfarbe</label>
-        <input type="color" class="form-control form-control-color" id="secondaryColor" name="secondaryColor" value="<%= secondaryColor %>" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="themeDefault">Standard-Farbmodus</label>
-        <select class="form-select" id="themeDefault" name="themeDefault">
-          <option value="system" <%= themeDefault === 'system' ? 'selected' : '' %>>Folgt Geräteeinstellung</option>
-          <option value="hell" <%= themeDefault === 'hell' ? 'selected' : '' %>>Hell</option>
-          <option value="dunkel" <%= themeDefault === 'dunkel' ? 'selected' : '' %>>Dunkel</option>
-        </select>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="logo">Logo hell (PNG oder JPEG, max. 2 MB)</label>
-        <input type="file" class="form-control" id="logo" name="logo" accept="image/png,image/jpeg">
-        <div class="form-text">Wird im hellen Farbmodus und auf der gedruckten Prüfbescheinigung verwendet.</div>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="logoDunkel">Logo dunkel (optional, PNG oder JPEG, max. 2 MB)</label>
-        <input type="file" class="form-control" id="logoDunkel" name="logoDunkel" accept="image/png,image/jpeg">
-        <div class="form-text">Wird im Dunkelmodus angezeigt. Ohne dunkles Logo erscheint auch dort das helle.</div>
-        <% if (typeof hasLogoDunkel !== 'undefined' && hasLogoDunkel) { %>
-          <div class="form-check mt-1">
-            <input class="form-check-input" type="checkbox" id="logoDunkelEntfernen" name="logoDunkelEntfernen" value="1">
-            <label class="form-check-label" for="logoDunkelEntfernen">Dunkles Logo entfernen</label>
+
+      <h2 class="h5 einst-titel">Logo</h2>
+      <div class="einst-gruppe">
+        <% if (hasLogo || (typeof hasLogoDunkel !== 'undefined' && hasLogoDunkel)) { %>
+          <div class="einst-zeile d-flex flex-wrap justify-content-start gap-3">
+            <% if (hasLogo) { %>
+              <div class="border rounded p-2 bg-white text-dark">
+                <div class="small mb-1">Logo hell</div>
+                <img src="<%= branding.logoUrl || '/branding/logo' %>" alt="Aktuelles Logo hell" height="48">
+              </div>
+            <% } %>
+            <% if (typeof hasLogoDunkel !== 'undefined' && hasLogoDunkel) { %>
+              <div class="border rounded p-2 bg-dark text-white">
+                <div class="small mb-1">Logo dunkel</div>
+                <img src="<%= branding.logoDunkelUrl || '/branding/logo-dunkel' %>" alt="Aktuelles Logo dunkel" height="48">
+              </div>
+            <% } %>
           </div>
         <% } %>
+        <div class="einst-zeile einst-zeile-gestapelt">
+          <label for="logo">Logo hell (PNG oder JPEG, max. 2 MB)<span class="einst-zeile-text">Wird im hellen Farbmodus und auf der gedruckten Prüfbescheinigung verwendet.</span></label>
+          <input type="file" class="form-control" id="logo" name="logo" accept="image/png,image/jpeg">
+        </div>
+        <div class="einst-zeile einst-zeile-gestapelt">
+          <label for="logoDunkel">Logo dunkel (optional, PNG oder JPEG, max. 2 MB)<span class="einst-zeile-text">Wird im Dunkelmodus angezeigt. Ohne dunkles Logo erscheint auch dort das helle.</span></label>
+          <input type="file" class="form-control" id="logoDunkel" name="logoDunkel" accept="image/png,image/jpeg">
+        </div>
+        <% if (typeof hasLogoDunkel !== 'undefined' && hasLogoDunkel) { %>
+          <%- include('../_einst_zeile', { typ: 'schalter', name: 'logoDunkelEntfernen', id: 'logoDunkelEntfernen', label: 'Dunkles Logo entfernen' }) %>
+        <% } %>
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'logoAusrichtung', id: 'logoAusrichtung', label: 'Logo-Ausrichtung', wert: logoAusrichtung, optionen: [
+          { wert: 'links', label: 'Linksbündig' }, { wert: 'mitte', label: 'Mittig' }, { wert: 'rechts', label: 'Rechtsbündig' } ] }) %>
       </div>
-      <div class="mb-3">
-        <label class="form-label" for="logoAusrichtung">Logo-Ausrichtung</label>
-        <select class="form-select" id="logoAusrichtung" name="logoAusrichtung">
-          <option value="links" <%= logoAusrichtung === 'links' ? 'selected' : '' %>>Linksbündig</option>
-          <option value="mitte" <%= logoAusrichtung === 'mitte' ? 'selected' : '' %>>Mittig</option>
-          <option value="rechts" <%= logoAusrichtung === 'rechts' ? 'selected' : '' %>>Rechtsbündig</option>
-        </select>
+
+      <h2 class="h5 einst-titel">Texte</h2>
+      <div class="einst-gruppe">
+        <div class="einst-zeile einst-zeile-gestapelt">
+          <label for="seitenTitel">Seitentitel<span class="einst-zeile-text">Erscheint im Browser-Tab-Titel jeder Seite (z.B. «Aufgaben — &lt;Seitentitel&gt;»). Leer lassen für «Freigabeportal».</span></label>
+          <input type="text" class="form-control" id="seitenTitel" name="seitenTitel" value="<%= seitenTitel %>" maxlength="60" placeholder="Freigabeportal">
+        </div>
+        <div class="einst-zeile einst-zeile-gestapelt">
+          <label for="footerText">Fusszeile<span class="einst-zeile-text">Wird in der Fusszeile als «© <%= new Date().getFullYear() %> …» angezeigt. Leer lassen für keinen Text.</span></label>
+          <input type="text" class="form-control" id="footerText" name="footerText" value="<%= footerText %>" maxlength="200" placeholder="z.B. Kirchenname oder Kontakt-Mail">
+        </div>
       </div>
-      <div class="mb-3">
-        <label class="form-label" for="seitenTitel">Seitentitel</label>
-        <input type="text" class="form-control" id="seitenTitel" name="seitenTitel" value="<%= seitenTitel %>" maxlength="60" placeholder="Freigabeportal">
-        <div class="form-text">Erscheint im Browser-Tab-Titel jeder Seite (z.B. «Aufgaben — &lt;Seitentitel&gt;»). Leer lassen für «Freigabeportal».</div>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="footerText">Fusszeile</label>
-        <input type="text" class="form-control" id="footerText" name="footerText" value="<%= footerText %>" maxlength="200" placeholder="z.B. Kirchenname oder Kontakt-Mail">
-        <div class="form-text">Wird in der Fusszeile als «© <%= new Date().getFullYear() %> …» angezeigt. Leer lassen für keinen Text.</div>
-      </div>
-      <button type="submit" class="btn btn-primary">Speichern</button>
+
+      <button type="submit" class="btn btn-primary mt-3">Speichern</button>
       <% if (gespeichert) { %>
         <div class="alert alert-success alert-dismissible alert-kompakt fade show d-inline-flex align-items-center py-1 ps-2 ms-2 mb-0" role="alert">
           Gespeichert.

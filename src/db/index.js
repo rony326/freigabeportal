@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { currentAuditActor, currentAuditRequestId, currentAuditOperation } from '../services/auditContext.js';
 import { migrateAuditRequestSchema } from './auditRequestSchema.js';
 import { migrateSecuritySchema } from './securitySchema.js';
+import { migrateChatSchema } from './chatSchema.js';
 import { migrateBetriebSchema } from './betriebSchema.js';
 import { migrateExportIntegritaetSchema } from './exportIntegritaetSchema.js';
 import { migrateZugriffsAuditSchema } from './zugriffsAuditSchema.js';
@@ -105,6 +106,10 @@ const PERSONEN_TABLE_MIGRATIONS = [
   { column: 'deaktivierungsgrund', ddl: 'ALTER TABLE personen ADD COLUMN deaktivierungsgrund TEXT' },
   // Persönliche Bündelung (services/benachrichtigung.js): 'sofort'|'taeglich'|'woechentlich', NULL = Standard.
   { column: 'benachrichtigung', ddl: 'ALTER TABLE personen ADD COLUMN benachrichtigung TEXT' },
+  // Chat-Benachrichtigungen (db/chatSchema.js): ChurchTools-GUID (Grossbuchstaben) und Ruhezeit HH:MM (Europe/Zurich).
+  { column: 'ct_guid', ddl: 'ALTER TABLE personen ADD COLUMN ct_guid TEXT' },
+  { column: 'chat_ruhezeit_von', ddl: 'ALTER TABLE personen ADD COLUMN chat_ruhezeit_von TEXT' },
+  { column: 'chat_ruhezeit_bis', ddl: 'ALTER TABLE personen ADD COLUMN chat_ruhezeit_bis TEXT' },
 ];
 
 // Ergänzt fehlende `personen`-Spalten (idempotent; gleiches Muster bei den Funktionen darunter).
@@ -1474,6 +1479,7 @@ export function openDatabase(dbPath) {
   migrateKreditkartenChecks(db);
   migrateMailLogSicherheitsalarm(db);
   migrateMailZustellung(db);
+  migrateChatSchema(db);
   migrateAdminUmzuweisung(db);
   migrateDuplikatVerdacht(db);
   migrateAuditPruefnummerMailTyp(db);

@@ -71,6 +71,12 @@ export const DEFAULTS = {
   mail_vorlage_zuweisung_betreff: 'Freigabeportal: Neue %belegArt% zur Bearbeitung',
   // Links in Mails: '1' = anklickbare Adressen wie bisher, '0' = Verweis auf den Ort im Portal (services/mailVerweis.js).
   mail_links_aktiv: '0',
+  // Chat-Benachrichtigungen (Matrix): globaler Schalter, Bereiche mit Chat als Standard (kommagetrennt), Versuche bis Mail-Rückfall,
+  // Links im Chat (eigener Schalter, unabhängig von mail_links_aktiv).
+  chat_aktiv: '0',
+  chat_standard_bereiche: '',
+  chat_max_versuche: '6',
+  chat_links_aktiv: '0',
   mail_vorlage_zuweisung_text: 'Hallo %empfaengerName%,\n\n%grund%\n\nBeleg: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_reminder_betreff: 'Freigabeportal: Rechnung wartet im Pool',
   mail_vorlage_reminder_text: 'Diese Rechnung ist seit mehr als %stunden% Stunden unbeansprucht im Pool: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',

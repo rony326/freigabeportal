@@ -122,6 +122,14 @@ export function loadConfig(env = process.env) {
     tsaCrlAutoUpdate: env.TSA_CRL_AUTO_UPDATE === 'true',
     tsaTrustAnchorsFile: env.TSA_TRUST_ANCHORS_FILE || null,
     tsaTrustAnchorsSha256: env.TSA_TRUST_ANCHORS_SHA256 || null,
+    // Chat-Benachrichtigungen: nur aktiv, wenn alle drei Variablen gesetzt sind; der Token steht nur hier.
+    matrix: env.MATRIX_HOMESERVER_URL && env.MATRIX_SERVER_NAME && env.MATRIX_BOT_ACCESS_TOKEN
+      ? {
+        homeserverUrl: env.MATRIX_HOMESERVER_URL,
+        serverName: env.MATRIX_SERVER_NAME,
+        botAccessToken: requiredSecret(env, 'MATRIX_BOT_ACCESS_TOKEN'),
+      }
+      : null,
     pdfWorker: loadPdfWorkerConfig(env),
     smtp: {
       host: env.SMTP_HOST,

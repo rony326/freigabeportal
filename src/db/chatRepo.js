@@ -58,3 +58,27 @@ export function markiereDigestGesendet(db, personId, kanal, isoZeit) {
      ON CONFLICT(person_id, kanal) DO UPDATE SET digest_zuletzt_am = excluded.digest_zuletzt_am`
   ).run(String(personId), kanal, isoZeit);
 }
+
+// --- Outbox (chat_log); Zustelllogik: services/chatZustellung.js ---
+
+/** Legt eine Chat-Benachrichtigung in chat_log ab. @returns {number} id */
+export function fuegeChatLogEin(db, { personId, typ, jobId = null, text, status, eingereihtAm, naechsterVersuchAm, mail }) {
+  const result = db.prepare(
+    `INSERT INTO chat_log (person_id, typ, job_id, text, status, eingereiht_am, versuche, naechster_versuch_am, mail_betreff, mail_text, mail_empfaenger)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
+  ).run(String(personId), typ, jobId ?? null, text, status, eingereihtAm, naechsterVersuchAm, mail.betreff, mail.text, mail.empfaenger);
+  return Number(result.lastInsertRowid);
+}
+
+/** @returns {object|null} chat_log-Zeile */
+export function getChatLog(db, id) {
+  return db.prepare('SELECT * FROM chat_log WHERE id = ?').get(id) ?? null;
+}
+
+/** Fällige, nicht gesperrte 'eingereiht'-Zeilen (älteste zuerst). @returns {{id: number, person_id: string}[]} */
+export function listFaelligeChats(db, jetztIso, limit) {
+  return db.prepare(
+    `SELECT id, person_id FROM chat_log WHERE status = 'eingereiht' AND naechster_versuch_am <= ? AND (sperre_bis IS NULL OR sperre_bis <= ?)
+     ORDER BY naechster_versuch_am, id LIMIT ?`
+  ).all(jetztIso, jetztIso, limit).map((z) => ({ ...z }));
+}

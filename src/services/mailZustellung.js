@@ -59,7 +59,7 @@ export function wartezeitNachVersuch(versuche) {
 }
 
 // Führt `action` in einer Transaktion aus; läuft schon eine, gehört die Aktion dazu.
-function inTransaktion(db, action) {
+export function inTransaktion(db, action) {
   if (db.isTransaction) return action();
   db.exec('BEGIN IMMEDIATE');
   try {

@@ -1127,6 +1127,26 @@ function migrateKommentareSchema(db) {
   );`);
 }
 
+// Hinzuziehungen (docs/kommentare.md): Wer in einem Kommentar per @Name erwähnt wird und den Vorgang bisher nicht sehen durfte,
+// bekommt Lesezugriff auf genau diesen einen Vorgang (PDF, Details, Verlauf, Kommentare), ohne Aktionen. Eine Zeile je Person und
+// Vorgang, unveränderlich (kein Widerruf); Audit-Trigger: migrateSecuritySchema.
+function migrateHinzuziehungenSchema(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS vorgang_hinzuziehungen (
+    id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    person_id TEXT NOT NULL,
+    hinzugezogen_von TEXT NOT NULL,
+    kommentar_id INTEGER NOT NULL REFERENCES kommentare(id),
+    erstellt_am TEXT NOT NULL,
+    UNIQUE (job_id, person_id)
+  );
+  CREATE INDEX IF NOT EXISTS vorgang_hinzuziehungen_person_idx ON vorgang_hinzuziehungen(person_id);
+  CREATE TRIGGER IF NOT EXISTS vorgang_hinzuziehungen_no_update BEFORE UPDATE ON vorgang_hinzuziehungen
+  BEGIN SELECT RAISE(ABORT, 'vorgang_hinzuziehungen ist unveraenderlich'); END;
+  CREATE TRIGGER IF NOT EXISTS vorgang_hinzuziehungen_no_delete BEFORE DELETE ON vorgang_hinzuziehungen
+  BEGIN SELECT RAISE(ABORT, 'vorgang_hinzuziehungen ist unveraenderlich'); END;`);
+}
+
 // Rapporte (nur zur Kenntnis), docs/superpowers/specs/2026-11-06-rapporte-kenntnisnahme-design.md.
 // Eine Zeile pro zugeteilter Person; bestätigte Zeilen sind unveränderlich, gelöscht wird nie
 // (Entfernen/Ersetzen setzt entfernt_am bzw. ersetzt_durch_id). Audit-Trigger: migrateSecuritySchema.
@@ -1437,6 +1457,7 @@ export function openDatabase(dbPath) {
   migrateTestmailTyp(db);
   migrateKommentarMailTyp(db);
   migrateKommentareSchema(db);
+  migrateHinzuziehungenSchema(db);
   migrateRapporteSchema(db);
   migrateRapportChecks(db);
   migrateBetrugserkennungChecks(db);

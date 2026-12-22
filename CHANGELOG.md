@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.22] – 2026-12-22
+
+Release Notes: [docs/releases/v1.4.22.md](docs/releases/v1.4.22.md). Neue Tabelle `vorgang_hinzuziehungen` (Migration beim Start).
+
+- Neu: Kommentare über Bereichsgrenzen. `@`-Autocomplete im Kommentarfeld; wer erwähnt wird und den Vorgang nicht sehen durfte, wird hinzugezogen und sieht genau diesen Vorgang schreibgeschützt (`/vorgang/:id`: Details, PDF, Verlauf, Kommentare) und kann antworten. Die Hinzuziehung ist unveränderlich und im Audit-Log.
+
 ## [1.4.21] – 2026-12-22
 
 Release Notes: [docs/releases/v1.4.21.md](docs/releases/v1.4.21.md). Keine Migration.

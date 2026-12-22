@@ -169,12 +169,20 @@ test('Kommentar ist auf allen sechs Seiten sichtbar (Rolle mit Zugriff), mit Ank
   await u.aufraeumen();
 });
 
-test('Erwähnungshilfe: Auswahl der sichtbaren Personen, ohne JS bleibt der Freitext', async () => {
+test('Erwähnungshilfe: Autocomplete-Daten mit allen aktiven Personen, ohne JS bleibt der Freitext', async () => {
   const u = umgebung();
   const res = await u.als('1').get(`/kontierung/${u.jobA}`);
-  assert.match(res.text, /Person erwähnen/);
-  assert.match(res.text, /<option value="Clara Zwei">Clara Zwei<\/option>/);
-  assert.doesNotMatch(res.text, /<option value="Emil Fremd">/, 'nicht berechtigte Person fehlt in der Auswahl');
+  assert.match(res.text, /Tippe „@“/);
+  const m = res.text.match(/data-erwaehnbar="([^"]+)"/);
+  assert.ok(m, 'Personenliste für das Autocomplete steckt im Formular');
+  const liste = JSON.parse(m[1].replaceAll('&#34;', '"').replaceAll('&quot;', '"'));
+  const von = (name) => liste.find((x) => x.name === name);
+  assert.equal(von('Clara Zwei').extern, false, 'sieht den Vorgang schon');
+  assert.equal(von('Emil Fremd').extern, true, 'wird hinzugezogen');
+  assert.ok(liste.every((x) => Object.keys(x).sort().join() === 'extern,name'), 'keine IDs in der Seite');
+  assert.ok(!liste.some((x) => x.name === 'Anna Beispiel'), 'die Schreibende selbst fehlt');
+  assert.match(res.text, /src="\/js\/kommentar-erwaehnen\.js/);
+  assert.doesNotMatch(res.text, /<select[^>]*kommentar-erwaehnen/);
   await u.aufraeumen();
 });
 
@@ -194,16 +202,60 @@ test('Review Focus 1: fremde Rechnung → 403, nichts gespeichert, keine Mail', 
   await u.aufraeumen();
 });
 
-test('Review Focus 1: @ nicht berechtigte Person → 422 mit Namen, Text bleibt, nichts gespeichert, keine Mail', async () => {
+test('@ Person ausserhalb des Bereichs → wird hinzugezogen, sieht den Vorgang schreibgeschützt und kann antworten', async () => {
   const u = umgebung();
+  const emil = u.als('5');
+  assert.equal((await emil.get(`/vorgang/${u.jobA}`)).status, 403, 'vorher kein Zugriff');
   const res = await poste(u.als('1'), `/kontierung/${u.jobA}`, u.jobA, { text: 'Bitte @Emil Fremd anschauen', zurueck: `/kontierung/${u.jobA}` });
-  assert.equal(res.status, 422);
-  assert.match(res.text, /Emil Fremd darf diesen Vorgang nicht sehen/);
-  assert.match(res.text, /<textarea[^>]*name="text"[^>]*>Bitte @Emil Fremd anschauen<\/textarea>/);
-  assert.match(res.text, /name="zurueck" value="\/kontierung\/\d+"/);
-  assert.match(res.text, new RegExp(`href="/kontierung/${u.jobA}#kommentare"`), 'Link zurück');
-  assert.equal(kommentare(u.db, u.jobA).length, 0);
-  assert.equal(kommentarMails(u.db).length, 0);
+  assert.equal(res.status, 302);
+  assert.equal(kommentare(u.db, u.jobA).length, 1);
+  const zeile = u.db.prepare('SELECT * FROM vorgang_hinzuziehungen WHERE job_id = ?').get(u.jobA);
+  assert.equal(zeile.person_id, '5');
+  assert.equal(zeile.hinzugezogen_von, '1');
+  // Mail an Emil mit Link auf die Vorgangsansicht.
+  const mail = kommentarMails(u.db).find((m) => m.empfaenger === 'p5@example.org');
+  assert.ok(mail, 'Emil bekommt eine Mail');
+  assert.match(mail.text, new RegExp(`/vorgang/${u.jobA}#kommentare`));
+  // Vorgangsansicht: Details, Verlauf, Kommentar, PDF-Link, Hinweis, Kommentarformular, aber keine Aktionen.
+  const seite = await emil.get(`/vorgang/${u.jobA}`);
+  assert.equal(seite.status, 200);
+  assert.match(seite.text, /Anna Beispiel hat dich zu diesem Vorgang hinzugezogen/);
+  assert.match(seite.text, /Bitte @Emil Fremd anschauen/);
+  assert.match(seite.text, /id="kommentare"/);
+  assert.match(seite.text, /action="\/kommentare\//);
+  assert.match(seite.text, /Beleg/);
+  assert.doesNotMatch(seite.text, /Umhängen|Freigeben|Kontierung speichern/);
+  // Zugriff gilt nur für diesen Vorgang und nur lesend.
+  assert.equal((await emil.get(`/vorgang/${u.fremd}`)).status, 403);
+  assert.equal((await emil.get(`/kontierung/${u.jobA}`)).status, 403, 'keine Arbeitsseite');
+  assert.equal((await emil.get(`/zeitstempel-pruefen?jobId=${u.jobA}`)).status, 200);
+  // Antwort als Hinzugezogener.
+  const antwort = await poste(emil, `/vorgang/${u.jobA}`, u.jobA, { text: 'Betrag stimmt.', zurueck: `/vorgang/${u.jobA}` });
+  assert.equal(antwort.status, 302);
+  assert.equal(antwort.headers.location, `/vorgang/${u.jobA}#kommentare`);
+  assert.equal(kommentare(u.db, u.jobA).length, 2);
+  assert.equal(u.db.prepare('SELECT COUNT(*) AS n FROM vorgang_hinzuziehungen').get().n, 1);
+  await warteBis(() => u.db.prepare("SELECT COUNT(*) AS n FROM mail_log WHERE typ = 'kommentar' AND status = 'eingereiht'").get().n === 0).catch(() => {});
+  await u.aufraeumen();
+});
+
+test('Hinzuziehung wird im Audit-Log festgehalten', async () => {
+  const u = umgebung();
+  await poste(u.als('1'), `/kontierung/${u.jobA}`, u.jobA, { text: 'Hallo @Emil Fremd', zurueck: `/kontierung/${u.jobA}` });
+  const e = u.db.prepare("SELECT * FROM audit_ereignisse WHERE objekt = 'vorgang_hinzuziehungen'").all();
+  assert.equal(e.length, 1);
+  assert.equal(e[0].aktion, 'INSERT');
+  await u.aufraeumen();
+});
+
+test('Vorgangsansicht: 403 ohne Sichtrecht und bei ungültiger Nummer, Rollen mit Sichtrecht sehen sie ebenfalls', async () => {
+  const u = umgebung();
+  assert.equal((await u.als('5').get(`/vorgang/${u.jobA}`)).status, 403);
+  assert.equal((await u.als('5').get('/vorgang/abc')).status, 403);
+  assert.equal((await u.als('5').get('/vorgang/999999')).status, 403);
+  const frei = await u.als('3').get(`/vorgang/${u.jobA}`);
+  assert.equal(frei.status, 200, 'Freigeber 2 darf lesen');
+  assert.doesNotMatch(frei.text, /hat dich zu diesem Vorgang hinzugezogen/);
   await u.aufraeumen();
 });
 

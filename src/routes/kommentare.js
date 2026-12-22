@@ -27,6 +27,7 @@ const ZURUECK_MUSTER = [
   /^\/spesen-freigabe1\/\d+$/,
   /^\/admin\/vorgaenge\/\d+$/,
   /^\/rapporte\/\d+$/,
+  /^\/vorgang\/\d+$/,
   /^\/zeitstempel-pruefen\?jobId=\d+$/,
 ];
 

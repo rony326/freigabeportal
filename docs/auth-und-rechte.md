@@ -232,7 +232,9 @@ Thumbnail und Zeitstempel-Verifikation:
 flowchart TD
     A["Person will Job-PDF sehen"] --> B{"superadmin?"}
     B -- ja --> Z["erlaubt"]
-    B -- nein --> C{"Status = unzugewiesen?"}
+    B -- nein --> H{"per @Name in einem Kommentar<br/>zu diesem Vorgang hinzugezogen?"}
+    H -- ja --> Z
+    H -- nein --> C{"Status = unzugewiesen?"}
     C -- ja --> D{"Rolle buchhaltung?"}
     D -- ja --> Z
     D -- nein --> N["verweigert"]
@@ -242,6 +244,12 @@ flowchart TD
     F -- ja --> Z
     F -- nein --> N
 ```
+
+Zusätzlich zu den Rollen im Diagramm sehen auch Einreicher:innen von Spesen,
+Rapport-Beteiligte und Stellvertretungen den Vorgang. **Hinzugezogene** (per `@Name`
+in einem Kommentar erwähnt, Tabelle `vorgang_hinzuziehungen`) haben Lesezugriff
+auf genau diesen einen Vorgang, in jedem Status, ohne Arbeitsseiten: siehe
+[kommentare.md](kommentare.md#erwähnen-mit-name-und-hinzuziehen).
 
 Die einzelnen Seiten-Routen (`/kontierung/:id`, `/freigabe2/:id`,
 `/abgelehnt/:id`) implementieren eine engere Variante derselben Logik

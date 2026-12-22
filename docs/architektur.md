@@ -359,6 +359,7 @@ Export, eine Datei).
 | `/rapporte` | session | eingeloggt + Beteiligung am Rapport | Rapport ansehen und zur Kenntnis nehmen (`GET /:id`, `POST /:id/bestaetigen`), siehe [rechnungs-workflow.md](rechnungs-workflow.md#9-rapporte-status-kenntnisnahme) |
 | `/abgelehnt` | session | eingeloggt + Job-Autorisierung | Überarbeitung abgelehnter Rechnungen |
 | `/kommentare` | session | eingeloggt + Sichtrecht auf den Vorgang | `POST /kommentare/:jobId`: Kommentar speichern, siehe [kommentare.md](kommentare.md) |
+| `/vorgang` | session | eingeloggt + PDF-Sichtrecht (`canViewJobPdf`, u. a. Hinzugezogene) | `GET /vorgang/:id`: schreibgeschützte Vorgangsansicht mit Kommentaren, siehe [kommentare.md](kommentare.md) |
 | `/zeitstempel-pruefen` | session | eingeloggt | Zeitstempel-Verifikation + Zertifikat |
 | `/fehler-melden` | session | eingeloggt | Problem melden (Fehler-ID, Beschreibung), siehe [betrieb-und-nutzung.md](betrieb-und-nutzung.md) |
 | `/banner` | session | eingeloggt | Info-Banner ausblenden (`POST /banner/:id/ausblenden`) |

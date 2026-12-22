@@ -54,6 +54,7 @@ export const SEITEN = [
   { name: 'Ferienmodus', view: 'ferienmodus', pfad: '/ferienmodus' },
   { name: 'Datenschutz', view: 'datenschutz', pfad: '/datenschutz' },
   { name: 'Fehler melden', view: 'fehler-melden', pfad: '/fehler-melden' },
+  { name: 'Vorgang ansehen', view: 'vorgang-ansehen', pfad: '/vorgang/{anna}' },
   { name: 'Zeitstempel prüfen', view: 'zeitstempel-pruefen', pfad: '/zeitstempel-pruefen' },
   { name: 'Zeitstempel prüfen (Job)', view: 'zeitstempel-pruefen', pfad: '/zeitstempel-pruefen?jobId={abgeschlossen}' },
   { name: 'Prüfbescheinigung', view: 'zeitstempel-zertifikat', pfad: '/zeitstempel-pruefen/zertifikat?jobId={abgeschlossen}' },

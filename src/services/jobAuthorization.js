@@ -10,8 +10,12 @@ import { personHasPermission } from '../middleware/permissions.js';
 // kontierung.js/ablehnung.js, loadAuthorized in freigabe2.js, das Pool-Tor in poolPage.js) — entscheidet, ob eine Sitzung
 // das PDF/Thumbnail eines Vorgangs sehen darf (Vorschau erneuern, Thumbnail-Bild); ersetzt nicht die eigenen Prüfungen jener Routen.
 // @returns {boolean} true für Superadmin, Buchhaltung (Pool), zugewiesene Person und Vertretung, Einreicher:in, Rapport-Beteiligte, Freigeber 2 und Vertretung
-export function canViewJobPdf(db, config, currentPerson, job) {
+//   `ohneHinzuziehung`: die Hinzuziehung per @Name (siehe istHinzugezogen) bleibt unberücksichtigt, damit die Kommentar-Mail
+//   unterscheiden kann, ob jemand den Vorgang über eine eigene Rolle oder nur als Hinzugezogene sieht.
+export function canViewJobPdf(db, config, currentPerson, job, { ohneHinzuziehung = false } = {}) {
   if (personHasRole(currentPerson, config, 'superadmin')) return true;
+  // Per @Name in einem Kommentar hinzugezogen: Lesezugriff auf genau diesen Vorgang, in jedem Status.
+  if (!ohneHinzuziehung && istHinzugezogen(db, currentPerson.churchtools_person_id, job.id)) return true;
   if (job.status === 'unzugewiesen') return personHasRole(currentPerson, config, 'buchhaltung');
   const personId = currentPerson.churchtools_person_id;
   if (job.zugewiesen_an === personId) return true;
@@ -33,6 +37,11 @@ export function canViewJobPdf(db, config, currentPerson, job) {
     }
   }
   return false;
+}
+
+// true, wenn die Person in einem Kommentar zu diesem Vorgang per @Name hinzugezogen wurde (Tabelle vorgang_hinzuziehungen).
+export function istHinzugezogen(db, personId, jobId) {
+  return Boolean(db.prepare('SELECT 1 FROM vorgang_hinzuziehungen WHERE job_id = ? AND person_id = ?').get(jobId, personId));
 }
 
 // true, wenn die Person den Rapport markiert hat oder je Empfänger:in war.

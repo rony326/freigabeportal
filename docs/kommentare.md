@@ -23,9 +23,11 @@ Kommentare sehen darf, wer den Vorgang selbst sehen darf, also:
   Vertretung; bei einem Rapport die markierende Person und jede Person,
   die eine Kenntnisnahme-Zeile hat oder hatte (ohne Ferien-Vertretung), oder
 - wer das additive Recht `vorgaenge_einsehen` hat (Superadmin und Manager
-  haben es über ihr Rollenbündel).
+  haben es über ihr Rollenbündel), oder
+- wer in einem Kommentar zu diesem Vorgang per @Name **hinzugezogen** wurde
+  (siehe unten).
 
-Niemand sonst, auch nicht über eine @Erwähnung. Schreiben darf, wer
+Niemand sonst. Schreiben darf, wer
 Kommentare sehen darf **und** der Vorgang nicht abgeschlossen ist (siehe
 unten). Ein Rapport im Status `kenntnisnahme` gilt als laufend. Ohne Sichtrecht antwortet `POST /kommentare/:jobId` mit 403 und
 speichert nichts; die Verweigerung steht im Zugriffs-Audit unter dem Bereich
@@ -47,6 +49,7 @@ Der Bereich „Rückfragen und Kommentare“ (Anker `#kommentare`) steht auf:
 | Spesen-Freigabe 1 | `/spesen-freigabe1/:id` |
 | Admin → Vorgänge (Detail) | `/admin/vorgaenge/:id` |
 | Zeitstempel-Prüfung | `/zeitstempel-pruefen?jobId=<id>` |
+| Vorgangsansicht (für Hinzugezogene) | `/vorgang/:id` |
 
 Die Zeitstempel-Prüfung ist die Seite, auf der auch die einreichende Person
 einer Spesenposition und alle anderen Beteiligten nach Abschluss lesen.
@@ -55,20 +58,42 @@ Pfade sind erlaubt, alles andere führt auf `/`).
 
 Wer einen Vorgang öffnet, gilt als „gelesen“ (`kommentar_gelesen`).
 
-## Erwähnen mit @Name
+## Erwähnen mit @Name und Hinzuziehen
 
 Im Text lässt sich jemand mit `@Vorname Nachname` erwähnen (Gross-/Kleinschreibung
-egal). Das Auswahlfeld „Person erwähnen“ fügt den Namen ein; ohne JavaScript
-tippt man ihn von Hand. Erwähnen kann man nur Personen, die den Vorgang selbst
-sehen dürfen. Sonst wird nichts gespeichert, die Seite zeigt den Text zum
-erneuten Absenden und eine Meldung:
+egal). Erwähnen kann man **jede aktive Person**, auch aus einem anderen
+Bereich: so ist eine Rückfrage zu einer Rechnung nicht auf den eigenen
+Konto-Bereich beschränkt.
 
-- `<Name> darf diesen Vorgang nicht sehen und kann nicht erwähnt werden.`
-- `Unbekannte Person: @…` (kein oder nur ein inaktiver Treffer).
+**Autocomplete:** Tippt man im Kommentarfeld ein `@` (am Wortanfang), erscheint eine
+Auswahl aller aktiven Personen. Beim Weitertippen wird nach Vor- und Nachname
+gefiltert (Gross-/Kleinschreibung und Akzente egal). Mit den Pfeiltasten wählen,
+Enter oder Tab übernehmen, Esc schliesst; per Maus oder Touch antippen geht auch.
+Personen, die den Vorgang noch nicht sehen, tragen den Zusatz «wird hinzugezogen»,
+und unter dem Feld steht ein Hinweis, wer durch den Kommentar hinzugezogen wird.
+Ohne JavaScript tippt man den Namen von Hand. Code: `public/js/kommentar-erwaehnen.js`.
 
-Als Erwähnungsversuch zählt nur ein `@` mit zwei folgenden Wörtern in der
-Form `@Wort Wort`: das erste Wort beginnt mit einem Buchstaben, das zweite
-mit einem Grossbuchstaben. Passt keine Person, kommt die Meldung „Unbekannte
+**Hinzuziehen:** Wer erwähnt wird und den Vorgang bisher nicht sehen durfte,
+bekommt mit dem Absenden Lesezugriff auf **genau diesen einen Vorgang**:
+Details, PDF, Verlauf und Kommentare (Seite `/vorgang/:id`,
+`src/routes/vorgangAnsehen.js`), dazu das Recht zu antworten, solange der Vorgang
+nicht abgeschlossen ist. Keine Aktionen (kein Kontieren, Freigeben, Ablehnen,
+Umhängen). Der Zugriff gilt in jedem Status, auch im Pool, und bleibt nach
+dem Abschluss lesbar. Er wird nie widerrufen und steht unveränderlich in
+`vorgang_hinzuziehungen` (Vorgang, Person, hinzuziehende Person, Kommentar,
+Zeitpunkt; UPDATE/DELETE gesperrt, Audit-Trigger). Technisch ist es ein
+zusätzlicher Zweig in `canViewJobPdf` (`services/jobAuthorization.js`), damit
+auch PDF-Download, Vorschau und Zeitstempel-Prüfung für diesen Vorgang
+funktionieren; auf alle anderen Vorgänge hat die Person keinen Zugriff.
+
+Bei Gleichnamigen gilt die Person, die den Vorgang schon sieht. Sieht ihn keine
+der Gleichnamigen, bricht das Absenden mit «Mehrere Personen heissen …» ab, damit
+niemand versehentlich die falsche Person hinzuzieht.
+
+Ein nicht erkannter Name wird abgelehnt (`Unbekannte Person: @…`); die Seite zeigt den
+Text zum erneuten Absenden und eine Meldung. Als Erwähnungsversuch zählt nur ein `@` mit
+zwei folgenden Wörtern in der Form `@Wort Wort`: das erste Wort beginnt mit einem Buchstaben,
+das zweite mit einem Grossbuchstaben. Passt keine Person, kommt die Meldung „Unbekannte
 Person“ (z. B. `@Hans Unbekannt`). Alles andere ist gewöhnlicher Text und
 blockiert nichts: `@10 Uhr`, `@CHF 20` oder ein einzelnes `@Wort`. Ein `@`
 mitten in einem Wort (E-Mail-Adresse) zählt ebenfalls nicht als Erwähnung.
@@ -93,6 +118,7 @@ diese Person öffnen darf:
 | aktuell verantwortlich, mit Zugang zur Arbeitsseite | `/kontierung/:id` (bei Kreditkartenabrechnung `/kontierung/:id/kk-abgleich`), `/spesen-freigabe1/:id` (nur die zugewiesene Prüfperson bzw. bei Eskalation die Admins), `/freigabe2/:id`, `/abgelehnt/:id` (nur Rechnungen) |
 | verantwortlich ohne Zugang zur Arbeitsseite: Ferienvertretung bei Spesen-Freigabe 1, abgelehnte Spesenposition (sie hat keine Arbeitsseite) | `/zeitstempel-pruefen?jobId=<id>` |
 | sieht über eine eigene Rolle (z. B. einreichende Person, Freigeber 2 vor seiner Phase) | `/zeitstempel-pruefen?jobId=<id>` |
+| nur per @Name hinzugezogen | `/vorgang/:id` (schreibgeschützte Vorgangsansicht) |
 | sieht nur über `vorgaenge_einsehen`, Vorgang läuft (`unzugewiesen`, `zugewiesen`, `freigabe2`, `abgelehnt`) | `/admin/vorgaenge/:id` |
 | sieht nur über `vorgaenge_einsehen`, Vorgang läuft nicht mehr (z. B. `aufgesplittet`) | Superadmin: `/zeitstempel-pruefen?jobId=<id>`; sonst (Manager) kein Link, nur der Hinweis „kein Direktlink (…)“ an Stelle von `%link%` |
 

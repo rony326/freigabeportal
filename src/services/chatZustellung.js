@@ -106,14 +106,17 @@ export function rueckfallAufMail(db, zeile, { grund = null } = {}) {
   });
 }
 
-// Beansprucht 'eingereiht'-Zeilen unter einer befristeten Sperre; liefert nur die tatsächlich beanspruchten.
+// Beansprucht fällige 'eingereiht'-Zeilen unter einer befristeten Sperre; liefert nur die tatsächlich beanspruchten.
+// Noch nicht fällige Zeilen (Ruhezeit, Wartezeit nach Fehlversuch) bleiben liegen -- an dieser einen Stelle, damit
+// Sofortzustellung, stelleChatZu und der Job sich gleichermassen daran halten.
 function beanspruche(db, ids, jetzt) {
   const token = randomUUID();
   const platzhalter = ids.map(() => '?').join(', ');
   db.prepare(
     `UPDATE chat_log SET sperre_token = ?, sperre_bis = ?
-     WHERE id IN (${platzhalter}) AND status = 'eingereiht' AND (sperre_bis IS NULL OR sperre_bis <= ?)`
-  ).run(token, iso(jetzt + SPERRE_MS), ...ids, iso(jetzt));
+     WHERE id IN (${platzhalter}) AND status = 'eingereiht' AND (sperre_bis IS NULL OR sperre_bis <= ?)
+       AND (naechster_versuch_am IS NULL OR naechster_versuch_am <= ?)`
+  ).run(token, iso(jetzt + SPERRE_MS), ...ids, iso(jetzt), iso(jetzt));
   return { token, zeilen: db.prepare('SELECT * FROM chat_log WHERE sperre_token = ? ORDER BY id').all(token) };
 }
 

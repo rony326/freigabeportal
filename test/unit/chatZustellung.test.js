@@ -242,3 +242,19 @@ test('Transport-Registry', () => {
   registriereChatTransport(null);
   assert.equal(holeChatTransport(), null);
 });
+
+test('stelleChatZu: noch nicht fällige Zeile (Ruhezeit) wird nicht beansprucht, ab Ruhezeit-Ende schon', async () => {
+  const db = neueDb();
+  setzeRuhezeit(db, '7', '10:00', '12:00'); // JETZT = 11:00 Zürcher Zeit
+  const t = createMemoryTransport();
+  const { id } = einreihen(db);
+  const faellig = Date.parse(zeile(db, id).naechster_versuch_am);
+  assert.ok(faellig > JETZT);
+  assert.deepEqual(await stelleChatZu(db, t, id, { jetzt: JETZT }), { id, status: 'eingereiht', beansprucht: false });
+  assert.equal(t.gesendet.length, 0);
+  assert.equal(zeile(db, id).versuche, 0);
+  assert.equal(zeile(db, id).sperre_token, null);
+  assert.equal((await stelleChatZu(db, t, id, { jetzt: faellig })).status, 'versendet');
+  assert.equal(t.gesendet.length, 1);
+  db.close();
+});

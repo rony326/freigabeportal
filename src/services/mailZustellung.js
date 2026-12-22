@@ -204,8 +204,9 @@ function zaehle(bilanz, status) {
 }
 
 // Stellt bereits eingereihte Einträge ({ id, status, chat? }) zu -- 'geplant' bleibt dem Digest überlassen. 'chat' (nur Chat, keine
-// mail_log-Zeile, id null) ist kein Mailversand und wird nicht gezählt. Chat-Zeilen ('eingereiht') gehen danach über den
-// registrierten Chat-Transport hinaus; ohne Transport oder bei Fehlern holt sie die Chat-Zustellung später (nicht in der Bilanz).
+// mail_log-Zeile, id null) ist kein Mailversand und wird nicht gezählt. Fällige Chat-Zeilen ('eingereiht') gehen danach im
+// Hintergrund über den registrierten Chat-Transport hinaus (ohne darauf zu warten, damit Anfragen nicht an Chat-Zeitlimits
+// hängen); ohne Transport, vor Ende der Ruhezeit oder bei Fehlern holt sie die Chat-Zustellung später (nicht in der Bilanz).
 export async function stelleEintraegeZu(db, mailer, eintraege, bilanz = neueBilanz()) {
   for (const eintrag of eintraege) {
     if (eintrag.status === 'chat' || eintrag.id == null) continue;
@@ -217,12 +218,14 @@ export async function stelleEintraegeZu(db, mailer, eintraege, bilanz = neueBila
     zaehle(bilanz, ergebnis.status);
   }
   const transport = holeChatTransport();
-  if (transport) {
-    for (const eintrag of eintraege) {
-      if (eintrag.chat?.status !== 'eingereiht') continue;
-      try { await stelleChatZu(db, transport, eintrag.chat.id); }
-      catch (err) { console.error('Chat-Sofortzustellung fehlgeschlagen, die Chat-Zustellung wiederholt', err); }
-    }
+  const chatIds = eintraege.filter((e) => e.chat?.status === 'eingereiht').map((e) => e.chat.id);
+  if (transport && chatIds.length) {
+    void (async () => {
+      for (const id of chatIds) {
+        try { await stelleChatZu(db, transport, id); }
+        catch (err) { console.error('Chat-Sofortzustellung fehlgeschlagen, die Chat-Zustellung wiederholt', err); }
+      }
+    })();
   }
   return bilanz;
 }

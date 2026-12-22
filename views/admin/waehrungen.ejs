@@ -6,30 +6,34 @@
     <% if (fehler && fehler.length) { %><div class="alert alert-danger" role="alert" data-fehler-fokus><ul class="mb-0"><% fehler.forEach((f) => { %><li><%= f %></li><% }) %></ul></div><% } %>
     <form method="post" action="/admin/waehrungen">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <p class="d-md-none small text-muted mb-1">Die Tabelle lässt sich seitlich wischen.</p>
-      <div class="table-responsive tabelle-hinweis">
-        <table class="table align-middle">
-          <thead><tr><th>Währung</th><th style="min-width: 12rem">Kurs (CHF für 1 Einheit)</th><th>Aktiv</th><th>Zuletzt geändert</th></tr></thead>
-          <tbody>
-            <tr><td>CHF</td><td class="text-muted">1 (fest)</td><td>immer</td><td></td></tr>
-            <% waehrungen.forEach((w) => { %>
-              <tr>
-                <td><%= w.code %></td>
-                <td><input type="text" inputmode="decimal" class="form-control" name="kurs_<%= w.code %>" id="kurs_<%= w.code %>" value="<%= w.kurs === null ? '' : w.kurs %>" placeholder="z.B. 0.9350" aria-label="Kurs <%= w.code %>"></td>
-                <td><div class="form-check"><input class="form-check-input" type="checkbox" name="aktiv_<%= w.code %>" id="aktiv_<%= w.code %>" value="1"<%= w.aktiv ? ' checked' : '' %>><label class="form-check-label" for="aktiv_<%= w.code %>">wählbar</label></div></td>
-                <td class="text-muted small"><%= include('../_datum', { wert: w.geaendert_am }) || '–' %></td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
+      <h2 class="h5 einst-titel">Währungen</h2>
+      <div class="einst-gruppe">
+        <div class="einst-zeile einst-kopfzeile" aria-hidden="true">
+          <span class="einst-name">Währung</span>
+          <span class="einst-feld-schmal">Kurs</span>
+          <span class="einst-schalterspalte">wählbar</span>
+        </div>
+        <div class="einst-zeile">
+          <span class="einst-name">CHF</span>
+          <span class="einst-feld-schmal text-muted">1 (fest)</span>
+          <span class="einst-schalterspalte text-muted small">immer</span>
+        </div>
+        <% waehrungen.forEach((w) => { %>
+          <div class="einst-zeile">
+            <label class="einst-name" for="kurs_<%= w.code %>"><%= w.code %><% const geaendert = include('../_datum', { wert: w.geaendert_am }); if (geaendert) { %><span class="einst-zeile-text">Zuletzt geändert: <%- geaendert %></span><% } %></label>
+            <input type="text" inputmode="decimal" class="form-control einst-feld-schmal" name="kurs_<%= w.code %>" id="kurs_<%= w.code %>" value="<%= w.kurs === null ? '' : w.kurs %>" placeholder="z.B. 0.9350" aria-label="Kurs <%= w.code %>">
+            <label class="einst-schalterspalte einst-schalter form-switch"><input class="form-check-input" type="checkbox" role="switch" name="aktiv_<%= w.code %>" id="aktiv_<%= w.code %>" value="1"<%= w.aktiv ? ' checked' : '' %> aria-label="<%= w.code %> wählbar"></label>
+          </div>
+        <% }) %>
       </div>
-      <h2 class="h5 mt-4">Neue Währung</h2>
-      <div class="row g-2 align-items-end mb-3">
-        <div class="col-auto"><label class="form-label small mb-1" for="neuCode">Code</label><input type="text" class="form-control" id="neuCode" name="neuCode" maxlength="3" placeholder="USD" value="<%= neu.code %>" style="max-width: 7rem"></div>
-        <div class="col-auto"><label class="form-label small mb-1" for="neuKurs">Kurs</label><input type="text" inputmode="decimal" class="form-control" id="neuKurs" name="neuKurs" placeholder="0.9000" value="<%= neu.kurs %>" style="max-width: 9rem"></div>
-        <div class="col-auto"><div class="form-check"><input class="form-check-input" type="checkbox" name="neuAktiv" id="neuAktiv" value="1" checked><label class="form-check-label" for="neuAktiv">wählbar</label></div></div>
+      <p class="einst-fuss">Kurs: CHF für 1 Einheit der Währung.</p>
+      <h2 class="h5 einst-titel">Neue Währung</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'feld', name: 'neuCode', id: 'neuCode', label: 'Code', wert: neu.code, attribute: { maxlength: 3, placeholder: 'USD' } }) %>
+        <%- include('../_einst_zeile', { typ: 'feld', name: 'neuKurs', id: 'neuKurs', label: 'Kurs', wert: neu.kurs, attribute: { inputmode: 'decimal', placeholder: '0.9000' } }) %>
+        <%- include('../_einst_zeile', { typ: 'schalter', name: 'neuAktiv', id: 'neuAktiv', label: 'wählbar', checked: true }) %>
       </div>
-      <button type="submit" class="btn btn-primary">Speichern</button>
+      <button type="submit" class="btn btn-primary mt-3">Speichern</button>
       <% if (gespeichert) { %>
         <div class="alert alert-success alert-dismissible alert-kompakt fade show d-inline-flex align-items-center py-1 ps-2 ms-2 mb-0" role="alert">
           Gespeichert.

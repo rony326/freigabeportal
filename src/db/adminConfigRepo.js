@@ -69,6 +69,8 @@ export const DEFAULTS = {
   // --- Mail-Vorlagen: je Ereignis Betreff + Text mit %platzhaltern% (services/mailTemplates.js, Admin → Benachrichtigungen) ---
   // %belegArt%: «Rechnung» oder «Spesen-Position» (services/notify.js belegArtFuerJob).
   mail_vorlage_zuweisung_betreff: 'Freigabeportal: Neue %belegArt% zur Bearbeitung',
+  // Links in Mails: '1' = anklickbare Adressen wie bisher, '0' = Verweis auf den Ort im Portal (services/mailVerweis.js).
+  mail_links_aktiv: '0',
   mail_vorlage_zuweisung_text: 'Hallo %empfaengerName%,\n\n%grund%\n\nBeleg: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_reminder_betreff: 'Freigabeportal: Rechnung wartet im Pool',
   mail_vorlage_reminder_text: 'Diese Rechnung ist seit mehr als %stunden% Stunden unbeansprucht im Pool: %jobDateiname%\n\nBitte im Freigabeportal anmelden: %link%\n\nFreundliche Grüsse\n%portalName%',
@@ -111,7 +113,7 @@ export const DEFAULTS = {
   mail_vorlage_duplikat_warnung_betreff: 'Freigabeportal: Mögliche doppelte Rechnung festgestellt',
   mail_vorlage_duplikat_warnung_text: 'Bei der Kontierung von "%jobDateiname%" (Lieferant: %kreditorName%) wurde ein anderer Vorgang mit gleichem Betrag (%betrag%) und gleichem Zahlungsziel (%zahlungsziel%) gefunden, der innerhalb von %tage% Tagen eingegangen ist (%dupJobIds%). Möglicherweise wurde dieselbe Rechnung zweimal erfasst.\n\nBitte prüfen: %link%\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_audit_pruefnummer_betreff: 'Freigabeportal: Audit-Prüfnummer für die Revision',
-  mail_vorlage_audit_pruefnummer_text: 'Guten Tag\n\ndies ist die regelmässige Prüfnummer des Audit-Protokolls des %portalName%. Bitte diese Mail aufbewahren.\n\nPaketnummer: %paketNr%\nPrüfnummer: %pruefnummer%\nZeitraum: %vonZeit% bis %bisZeit%\nProtokollierte Ereignisse insgesamt: %anzahlEreignisse%\nZeitstempel: %zeitstempelZeit%\nPakete noch ohne Zeitstempel: %ohneZeitstempel%\n\nBei der Prüfung: Link öffnen oder Paketnummer und Prüfnummer auf %pruefseite% eingeben. Stimmt alles, wurde das Protokoll seit dieser Mail nicht verändert.\n\n%link%\n\nFreundliche Grüsse\n%portalName%',
+  mail_vorlage_audit_pruefnummer_text: 'Guten Tag\n\ndies ist die regelmässige Prüfnummer des Audit-Protokolls des %portalName%. Bitte diese Mail aufbewahren.\n\nPaketnummer: %paketNr%\nPrüfnummer: %pruefnummer%\nZeitraum: %vonZeit% bis %bisZeit%\nProtokollierte Ereignisse insgesamt: %anzahlEreignisse%\nZeitstempel: %zeitstempelZeit%\nPakete noch ohne Zeitstempel: %ohneZeitstempel%\n\nBei der Prüfung: Paketnummer und Prüfnummer auf %pruefseite% eingeben. Stimmt alles, wurde das Protokoll seit dieser Mail nicht verändert.\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_neues_geraet_betreff: 'Freigabeportal: Neue Anmeldung von einem unbekannten Gerät',
   mail_vorlage_neues_geraet_text: 'Hallo %empfaengerName%,\n\nam %zeitpunkt% wurde eine Anmeldung in deinem Konto im %portalName% von einem neuen Gerät festgestellt.\n\nGerät: %geraet%\nIP-Adresse: %ip%\n\nWarst du das nicht? Melde dich bei %kontakt%.\n\nWenn du deine Browserdaten gelöscht oder ein privates Fenster benutzt hast, kann auch das der Grund sein.\n\nFreundliche Grüsse\n%portalName%',
   mail_vorlage_fehlermeldung_betreff: 'Freigabeportal: Neue Fehlermeldung von %meldendePerson%',

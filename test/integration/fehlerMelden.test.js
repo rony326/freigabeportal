@@ -36,6 +36,7 @@ function buildTestApp(db, mailer) {
 function setup({ mailer: eigenerMailer } = {}) {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // diese Tests prüfen die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   upsertPerson(db, { id: '1', vorname: 'Eva', nachname: 'Muster', email: 'eva@example.org', gruppen: ['10'], loggedInNow: true });
   upsertPerson(db, { id: '2', vorname: 'Max', nachname: 'Fremd', email: 'max@example.org', gruppen: ['10'], loggedInNow: true });
   upsertPerson(db, { id: '9', vorname: 'Ad', nachname: 'Min', email: 'admin@example.org', gruppen: ['20'], loggedInNow: true });

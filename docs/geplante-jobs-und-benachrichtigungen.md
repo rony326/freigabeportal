@@ -409,6 +409,32 @@ Siehe [personen-sync.md](personen-sync.md).
 
 ## Benachrichtigungen (E-Mail)
 
+### Links in Mails oder Verweise
+
+Phishing-Mails nutzen anklickbare Portal-Adressen. Darum gibt es die globale
+Option **«Links in Mails»** (Admin → Einstellungen → Benachrichtigungen →
+Allgemein → «Links in Mails», Schlüssel `mail_links_aktiv`, Standard **aus**):
+
+- **Aus (Standard):** Keine Mail enthält eine Portal-Adresse. Aus jedem Link wird
+  ein **Verweis** auf den Ort im Portal, zum Beispiel
+  `Menü «Belege» → «Beleg öffnen», Nummer 123, Abschnitt «Rückfragen und Kommentare»`
+  oder `Menü «Arbeit» → «Aufgaben»` oder `Admin → «Betrieb» → «Datenbank-Backup»`.
+  Die Umwandlung geschieht beim Erzeugen der Mail in `services/mailTemplates.js`
+  (`renderTemplate`, Variablen `%link%`, `%einstellungenLink%`, `%pruefseite%`,
+  `%portal_url%`) und für Mailtexte ohne Vorlage über `linkOderVerweis`
+  (`services/mailVerweis.js`). Texte, die Personen selbst schreiben (z. B. ein
+  Kommentar), bleiben unverändert.
+- **Ein:** Die Adressen bleiben stehen wie früher.
+
+Die Einstellung gilt für alle neuen Mails; schon eingereihte Mails behalten ihren
+Text. Die Vorlagen bleiben unverändert bearbeitbar. Die Seite **«Beleg öffnen»**
+(Menü «Belege», `/beleg-oeffnen`) gibt es in beiden Fällen: Man tippt die
+Belegnummer ein und kommt auf die Seite, die man für diesen Beleg öffnen darf
+(Arbeitsseite, Vorgangsansicht oder Prüfseite). Ohne Zugriff und bei unbekannter
+Nummer erscheint dieselbe Meldung, damit sich nicht erkennen lässt, welche Belege
+es gibt. Die Prüfnummer-Mail an die Revision nennt die Prüfseite nur als Text,
+solange die Option aus ist.
+
 Jeder Mailversand läuft über `sendNotification` bzw. `sendRenderedMail`
 (`src/services/notify.js`) und die persistente Zustellung
 (`src/services/mailZustellung.js`). Eine Mail wird **vor** dem SMTP-Aufruf

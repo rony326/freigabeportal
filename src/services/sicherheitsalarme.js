@@ -7,6 +7,7 @@ import { listUnresolvedBackupDeletions } from './backupAudit.js';
 import { resolveEmpfaenger } from './notify.js';
 import { logMailAttempt } from '../db/mailLogRepo.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
+import { linkOderVerweis } from './mailVerweis.js';
 
 // Alarmierung offener Backup-Loeschabsichten ueber den bestehenden Mailweg (mailer + mail_log).
 //
@@ -110,7 +111,7 @@ function mailInhalt(db, config, absichten) {
     text: `Für folgende Backup-Löschungen fehlt ein Ergebnisprotokoll. Ob die Datei entfernt wurde, ist ungeklärt.\n\n${zeilen.join('\n')}\n\n`
       + 'Bitte Dateibestand prüfen und den Vorgang unter Admin -> Datenbank-Backup begründet klären. '
       + 'Diese Nachricht klärt keinen Vorgang.\n\n'
-      + `${config.publicBaseUrl ? `${config.publicBaseUrl}/admin/backup\n\n` : ''}${getConfigValue(db, 'seiten_titel') || 'Freigabeportal'}`,
+      + `${config.publicBaseUrl ? `${linkOderVerweis(db, `${config.publicBaseUrl}/admin/backup`)}\n\n` : ''}${getConfigValue(db, 'seiten_titel') || 'Freigabeportal'}`,
   };
 }
 

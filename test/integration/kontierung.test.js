@@ -1083,6 +1083,7 @@ test('POST /kontierung/:id/zurueck-in-pool releases the job and redirects to /po
 test('POST /kontierung/:id/zurueck-in-pool with a hinweisKontoId sets it on the job and emails that Konto\'s Freigeber1', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const kontoId = seedKontoAndPersonen(db); // freigeber1Id: '1', ...
   const kinderbereichId = createKonto(db, { kontonummer: '4200', bezeichnung: 'Kinderbereich', freigeber1Id: '3', stellvertreter1Id: '4', freigeber2Id: '1', stellvertreter2Id: '2' });
   const id = createJob(db, { eingangAm: '2026-08-15T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'brack.pdf', pdfPfad: '/tmp/a.pdf' });
@@ -1236,6 +1237,7 @@ test('POST /kontierung/:id/an-gruppe-zurueck returns 403 for a job not assigned 
 test('POST /kontierung/:id with a conflict sends a Zuweisungs-Mail to stellvertreter1', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const kontoId = seedKontoAndPersonen(db); // freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4'
   const { createKreditor } = await import('../../src/db/kreditorenRepo.js');
   const kreditorId = kreditorOhneIbanPflicht(db, { name: 'Muster AG', kontoId: null });
@@ -1261,6 +1263,7 @@ test('POST /kontierung/:id with a conflict sends a Zuweisungs-Mail to stellvertr
 test('POST /kontierung/:id without a conflict sends a Zuweisungs-Mail to freigeber2', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const kontoId = seedKontoAndPersonen(db);
   const { createKreditor } = await import('../../src/db/kreditorenRepo.js');
   const kreditorId = kreditorOhneIbanPflicht(db, { name: 'Muster AG', kontoId: null });
@@ -2963,6 +2966,7 @@ test('POST /kontierung/:id/aufsplitten mit fremder QR-IBAN und ohne Bestätigung
 test('POST /kontierung/:id/aufsplitten mit passendem Hash legt die Kinder an, protokolliert die Bestätigung je Kind und schickt eine Mail-Runde', async () => {
   const { listMailLog } = await import('../../src/db/mailLogRepo.js');
   const { db, id, form, senden, aufraeumen } = await splitPopupAufbau({ kontoFremd: true });
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const hash = hashAusAntwort((await senden(form)).text);
 
   const res = await senden({ ...form, auffaelligkeitenHash: hash, pruefBemerkung: 'telefonisch bestätigt' });
@@ -3405,6 +3409,7 @@ test('POST /kontierung/:id mit fremder QR-IBAN und ohne Bestätigung zeigt das P
 test('POST /kontierung/:id mit passendem Hash speichert, protokolliert die Bestätigung und schickt eine Warn-Mail pro Empfänger', async () => {
   const { listMailLog } = await import('../../src/db/mailLogRepo.js');
   const { db, id, mailer, form, senden } = await popupAufbau();
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const hash = hashAusAntwort((await senden(form)).text);
 
   const res = await senden({ ...form, auffaelligkeitenHash: hash, pruefBemerkung: 'telefonisch bestätigt' });
@@ -3509,6 +3514,7 @@ test('POST /kontierung/:id mit strikter Freigeber-1-Prüfung: Auffälligkeiten z
   const { listMailLog } = await import('../../src/db/mailLogRepo.js');
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   setConfigValue(db, 'iban_abweichung_empfaenger', 'revision@example.org');
   setConfigValue(db, 'kontierung_strikte_freigeber1_pruefung', '1');
   const kontoId = seedKontoAndPersonen(db);
@@ -4458,6 +4464,7 @@ test('Aufsplitten: Popup-Durchgang ohne Bestätigung schreibt ebenfalls ein Audi
 test('Aufsplitten-Warnmail verlinkt das erste selbst freigegebene Kind, nicht ein fremdes Pool-Kind', async () => {
   const { listMailLog } = await import('../../src/db/mailLogRepo.js');
   const { db, id, kontoId, zweitesKontoId, form, senden, aufraeumen } = await splitPopupAufbau({ kontoFremd: true });
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const umgedreht = { ...form, teilKontoId: [String(zweitesKontoId), String(kontoId)] }; // erstes Kind: fremdes Konto
   const hash = hashAusAntwort((await senden(umgedreht)).text);
   const res = await senden({ ...umgedreht, auffaelligkeitenHash: hash });
@@ -4475,6 +4482,7 @@ test('Aufsplitten-Warnmail verlinkt das erste selbst freigegebene Kind, nicht ei
 test('Aufsplitten-Warnmail ohne selbst freigegebenes Kind verlinkt den Pool', async () => {
   const { listMailLog } = await import('../../src/db/mailLogRepo.js');
   const { db, id, zweitesKontoId, form, senden, aufraeumen } = await splitPopupAufbau({ kontoFremd: true });
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const nurFremd = { ...form, teilKontoId: [String(zweitesKontoId), String(zweitesKontoId)] };
   const hash = hashAusAntwort((await senden(nurFremd)).text);
   const res = await senden({ ...nurFremd, auffaelligkeitenHash: hash });
@@ -4494,6 +4502,7 @@ function kontierungFormular(extra = {}) {
 
 function seedKontierbaren(db, buchungsart) {
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const kontoId = seedKontoAndPersonen(db);
   db.prepare('UPDATE konten SET buchungsart = ? WHERE id = ?').run(buchungsart, kontoId);
   const kreditorId = kreditorOhneIbanPflicht(db, { name: 'Muster AG', kontoId: null });

@@ -9,7 +9,7 @@ export const BEREICHE = ['Allgemein', 'Rechnungen', 'Freigabe 2', 'Warnungen', '
 const v = (name, label, beispiel) => ({ name, label, beispiel });
 const NAME = v('empfaengerName', 'Name', 'Anna Muster');
 const DATEI = v('jobDateiname', 'Dateiname', 'Rechnung-4711.pdf');
-const LINK = v('link', 'Link', 'https://portal.example/pool');
+const LINK = v('link', 'Link oder Verweis', 'https://portal.example/pool');
 const PORTAL = v('portalName', 'Portalname', 'Freigabeportal');
 const STUNDEN = v('stunden', 'Stunden', '24');
 const KREDITOR = v('kreditorName', 'Lieferant', 'Muster AG');
@@ -56,10 +56,19 @@ export const EREIGNISSE = [
       v('zusammenfassung', 'Art der Zusammenfassung', 'tägliche'),
       v('anzahl', 'Anzahl Ereignisse', '3'),
       v('eintraege', 'Liste der Ereignisse', '- Neue Rechnung zugewiesen: Rechnung-4711.pdf'),
-      v('einstellungenLink', 'Link zu den Einstellungen', 'https://portal.example/einstellungen'),
+      v('einstellungenLink', 'Einstellungen-Link', 'https://portal.example/einstellungen'),
       LINK,
       PORTAL,
     ],
+  }),
+
+  ereignis({
+    id: 'links',
+    bereich: 'Allgemein',
+    titel: 'Links in Mails',
+    beschreibung: 'Ob Mails anklickbare Links ins Portal enthalten. Aus: Statt der Adresse steht ein Verweis, zum Beispiel «Menü «Belege» → «Beleg öffnen», Nummer 123». Gilt für alle Mails des Portals und schützt davor, dass Phishing-Mails mit gefälschten Portal-Links nicht von echten zu unterscheiden sind.',
+    automatisch: 'Betrifft alle Mails des Portals; es gibt keine eigenen Empfänger oder Texte.',
+    schalter: { key: 'mail_links_aktiv', label: 'Links in Mails senden (aus: nur Verweise ohne anklickbaren Link)' },
   }),
 
   ereignis({
@@ -353,8 +362,7 @@ export const EREIGNISSE = [
       v('anzahlEreignisse', 'Anzahl Ereignisse', '1523'),
       v('zeitstempelZeit', 'Zeitpunkt des Zeitstempels', '01.11.2026 03:15'),
       v('ohneZeitstempel', 'Pakete ohne Zeitstempel', '0'),
-      v('pruefseite', 'Prüfseite', 'https://portal.example/audit-pruefen'),
-      LINK,
+      v('pruefseite', 'Prüfseite (Link oder Verweis)', 'https://portal.example/audit-pruefen'),
       PORTAL,
     ],
   }),

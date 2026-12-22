@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { getConfigValue } from '../db/adminConfigRepo.js';
 import { listMailAnhaenge } from '../db/mailLogRepo.js';
 import { getVorlage, renderTemplate } from './mailTemplates.js';
+import { mailLinksAktiv } from './mailVerweis.js';
 import { benachrichtigungFuer } from './benachrichtigung.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
 
@@ -287,7 +288,7 @@ export async function stelleDigestZu(db, config, mailer, { empfaenger, ids, vorl
   };
   let fehler = null;
   try {
-    await mailer.sendMail({ to: empfaenger, subject: renderTemplate(vorlage.betreff, variablen), text: renderTemplate(vorlage.text, variablen) });
+    await mailer.sendMail({ to: empfaenger, subject: renderTemplate(vorlage.betreff, variablen, { links: mailLinksAktiv(db) }), text: renderTemplate(vorlage.text, variablen, { links: mailLinksAktiv(db) }) });
   } catch (err) {
     fehler = fehlerText(err);
   }

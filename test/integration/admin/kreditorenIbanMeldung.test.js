@@ -102,6 +102,7 @@ test('neuer Lieferant mit Erst-IBAN über Admin → Kreditoren meldet ebenfalls'
 
 test('neuer Lieferant mit Erst-IBAN und Absender: Meldung kommt, Link führt auf die Kreditor-Seite', async () => {
   const { db, mails, app } = aufsetzen();
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const res = await request(app).post('/admin/kreditoren').set('x-test-person-id', '99').type('form').send({ name: 'Regel GmbH', zahlungsart: 'ueberweisung', iban: IBAN, absenderMuster: 'regel-gmbh.ch' });
   assert.equal(res.status, 302);
   const id = db.prepare("SELECT id FROM kreditoren WHERE name = 'Regel GmbH'").get().id;

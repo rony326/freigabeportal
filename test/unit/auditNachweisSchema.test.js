@@ -56,13 +56,13 @@ test('bestehende DB ohne audit-pruefnummer im CHECK wird erweitert, Daten bleibe
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('Standardvorlage enthaelt Paketnummer, Pruefnummer und Pruefungslink', () => {
+test('Standardvorlage enthaelt Paketnummer, Pruefnummer und Pruefseite', () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
   const text = getConfigValue(db, 'mail_vorlage_audit_pruefnummer_text');
   assert.match(text, /%paketNr%/);
   assert.match(text, /%pruefnummer%/);
-  assert.match(text, /%link%/);
+  assert.match(text, /%pruefseite%/);
   assert.equal(getConfigValue(db, 'modul_audit_nachweis_aktiv'), '1');
   assert.equal(getConfigValue(db, 'audit_pruefnummer_rhythmus'), 'monatlich');
   db.close();

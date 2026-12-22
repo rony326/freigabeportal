@@ -297,6 +297,7 @@ test('kommentar folgt der persönlichen Wahl', () => {
 
 test('Digest Dienstag: täglich versendet, wöchentlich (Montag) zurückgestellt; Montag: beide', async () => {
   const db = frischeDb();
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   person(db, '1', 'taeglich@example.org', 'taeglich');
   person(db, '2', 'woche@example.org', 'woechentlich');
   zuweisung(db, 'taeglich@example.org', 1);

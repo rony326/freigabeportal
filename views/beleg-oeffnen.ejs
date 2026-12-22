@@ -1,0 +1,19 @@
+<%- include('_seite_anfang', { titel: 'Beleg öffnen' }) %>
+    <%# Belegnummer eingeben (src/routes/belegOeffnen.js): Ziel der Verweise in den Mails. %>
+    <div class="seitenkopf">
+      <h1 class="seitenkopf-titel">Beleg öffnen</h1>
+    </div>
+    <p class="text-body-secondary">Gib die Belegnummer ein, die in der Mail steht. Du findest sie auch in den Listen und auf jedem Beleg neben dem Titel (zum Beispiel <span class="beleg-nr">#123</span>).</p>
+    <% if (fehler) { %>
+      <div class="alert alert-warning" role="alert" data-fehler-fokus><%= fehler %></div>
+    <% } %>
+    <form method="get" action="/beleg-oeffnen" class="filterzeile">
+      <div class="col-auto">
+        <label class="form-label" for="beleg-nr">Belegnummer</label>
+        <input type="text" class="form-control" id="beleg-nr" name="nr" value="<%= nr %>" inputmode="numeric" pattern="#?[0-9]{1,9}" autocomplete="off" required autofocus>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Öffnen</button>
+      </div>
+    </form>
+<%- include('_seite_ende') %>

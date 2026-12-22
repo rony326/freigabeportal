@@ -630,6 +630,7 @@ test('rapport-erinnerungen: bestätigte Personen bekommen keinen Reminder', asyn
 
 test('rapport-erinnerungen: Eskalation nach 168h einmal pro Rapport mit offenen Namen im Text', async () => {
   const { db, jobId } = await seedRapport({ zugeteiltVorStunden: 200 });
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const mailer = createStubMailer();
   const r = await runRapportErinnerungenJob(db, RAPPORT_CONFIG, mailer);
   assert.equal(r.eskalation, 1);

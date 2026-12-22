@@ -53,7 +53,6 @@ nachvollziehen wollen, ohne den Code zu lesen.
 | 1.4.18 | 2026-12-05 | [releases/v1.4.18.md](releases/v1.4.18.md) |
 | 1.4.20 | 2026-12-21 | [releases/v1.4.20.md](releases/v1.4.20.md) |
 | 1.4.21 | 2026-12-22 | [releases/v1.4.21.md](releases/v1.4.21.md) |
-| 1.4.22 | 2026-12-22 | [releases/v1.4.22.md](releases/v1.4.22.md) |
 | 1.4.19 | 2026-12-21 | [releases/v1.4.19.md](releases/v1.4.19.md) |
 | 1.4.17 | 2026-12-04 | [releases/v1.4.17.md](releases/v1.4.17.md) |
 | 1.4.16 | 2026-12-04 | [releases/v1.4.16.md](releases/v1.4.16.md) |

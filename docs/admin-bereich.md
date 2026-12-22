@@ -230,6 +230,10 @@ Eine Seite für alle Mail-Ereignisse; sie ersetzt die früheren Seiten
 Ereignis weiter (Lesezeichen funktionieren), POSTs auf die alten URLs gibt es
 nicht mehr. **Nur `superadmin`.** Menü: Admin → Einstellungen → Benachrichtigungen.
 
+**Links in Mails:** Unter «Allgemein» schaltet das Ereignis «Links in Mails» global um, ob Mails
+anklickbare Portal-Adressen enthalten (ein) oder nur Verweise auf den Ort im Portal (aus, Standard); siehe
+[geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md#links-in-mails-oder-verweise).
+
 **Aufbau:** links die Ereignisliste nach Bereichen (Allgemein, Rechnungen,
 Freigabe 2, Warnungen, Spesen, Rapporte, Kreditkarten, System & Sicherheit) mit
 Suchfeld. Ein Ereignis pro URL (`/admin/benachrichtigungen/<id>`, z. B.

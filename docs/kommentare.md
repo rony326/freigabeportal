@@ -111,7 +111,11 @@ Der Absender selbst nie. Empfänger sind, sofern sie den Vorgang sehen dürfen:
 
 Jede Mail wird je Empfänger gerendert und enthält je nach Rolle einen anderen
 Link (alle mit `#kommentare`). Jeder Link führt auf eine Seite, die genau
-diese Person öffnen darf:
+diese Person öffnen darf. Bei ausgeschalteter Option «Links in Mails» (Standard)
+steht statt des Links ein Verweis, zum Beispiel «Menü «Belege» → «Beleg öffnen»,
+Nummer 123, Abschnitt «Rückfragen und Kommentare»»; die Seite «Beleg öffnen» führt
+die Person auf dieselbe Seite wie der Link
+(siehe [geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md#links-in-mails-oder-verweise)):
 
 | Empfänger | Link |
 |---|---|

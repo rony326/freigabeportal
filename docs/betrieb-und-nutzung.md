@@ -202,6 +202,27 @@ Einmal im Monat (Termin fest im Kalender der Betriebsverantwortlichen):
   `public/vendor/pdfjs/build/pdf.mjs` (`pdfjsVersion`). Stand: **6.2.108** (behebt CVE-2026-16633). Gibt es eine
   neuere Version mit Sicherheitskorrektur, die Kopie ersetzen (inkl. `LICENSE`) und die PDF-Vorschau von Hand testen.
 
+## CT-Chat einrichten
+
+Der CT-Chat (Benachrichtigungen per ChurchTools-Chat, siehe
+[geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md#ct-chat-als-zweiter-kanal))
+ist standardmässig aus. Einrichtung:
+
+1. In ChurchTools ein **Bot-Konto** (eigene Person) anlegen, das im Chat Nachrichten senden darf, und dessen
+   Matrix-Zugriffstoken beschaffen.
+2. In der `.env` die drei Werte setzen (Vorlage `.env.example`): `MATRIX_HOMESERVER_URL`,
+   `MATRIX_SERVER_NAME`, `MATRIX_BOT_ACCESS_TOKEN`. Der Token gehört nur hierher, nie in die Datenbank, ein
+   Repository oder die Doku. Danach das Portal neu starten.
+3. Unter **Admin → Einstellungen → Benachrichtigungen → CT-Chat** `chat_aktiv` einschalten (ohne `MATRIX_*` lässt
+   sich der Schalter nicht setzen). Optional `chat_links_aktiv` (Links im Chat) und Standard-Bereiche.
+4. Jede Person aktiviert den Chat selbst unter **Meine Benachrichtigungen** und **muss die Einladung im CT-Chat annehmen**;
+   erst dann gilt der Zustand `aktiv`. Es wird nie automatisch eingeladen.
+5. Mit „Testnachricht“ (Admin-Seite für sich selbst, Person-Seite für die eigene Person) den Weg prüfen.
+
+Fällt der Chat aus, gehen Benachrichtigungen per Mail-Rückfall zu. **Bekannte Grenze:** Das Portal nutzt den Chat-Server von
+ChurchTools über Matrix; ChurchTools dokumentiert das nicht ausdrücklich, und ein ChurchTools-Update kann es ändern.
+Nach jedem CT-Update die Testnachricht prüfen.
+
 ## Bekannte Grenzen
 
 - Problemmeldungen sind auf 5 je Stunde und Person begrenzt, Spesenabrechnungen auf 10 je

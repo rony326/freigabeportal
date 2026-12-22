@@ -354,6 +354,10 @@ Versuche je Mail `mail_zustellung_max_versuche` (Default 8, nur über
 40 … Minuten, höchstens 6 Stunden — mit dem Default also rund 10½ Stunden
 bis zur endgültigen Aufgabe.
 
+Derselbe Lauf stellt auch die **Chat-Zeilen** zu (fällige Wiederholungen,
+Ende der Ruhezeit, Chat-Digests zur Digest-Zeit der Person) und prüft die
+Beitritte der Chat-Räume; siehe [CT-Chat als zweiter Kanal](#ct-chat-als-zweiter-kanal).
+
 ### `rapport-erinnerungen`
 
 Läuft immer (auch bei ausgeschaltetem Rapporte-Modul, damit bereits
@@ -657,3 +661,129 @@ scheitern, statt den ganzen Prozess abstürzen zu lassen
 (`createMailerOrFallback`). Die Mails bleiben dann eingereiht und werden bis
 zur Höchstzahl der Versuche wiederholt; die betroffenen Läufe stehen im
 Verlauf auf `fehler`.
+
+## CT-Chat als zweiter Kanal
+
+Benachrichtigungen können zusätzlich oder statt per Mail im ChurchTools-Chat
+ankommen (Matrix, `chat.church.tools`). Der Chat ist eine **Ergänzung**: Standard
+bleibt „nur Mail“, der Chat ist einseitig (keine Antworten, keine Freigaben über
+den Chat). Code: `src/services/kanalwahl.js` (Entscheidung, Taktung, Ruhezeit),
+`chatZustellung.js` (Outbox), `chatKonto.js` (GUID, Einladung, Beitritt),
+`chatTransport.js` (Matrix-Aufrufe), `chatTexte.js` (Texte), Schema in
+`src/db/chatSchema.js`.
+
+### Voraussetzungen und Schalter
+
+- **`MATRIX_*` in der Umgebung** (siehe `.env.example`): `MATRIX_HOMESERVER_URL`,
+  `MATRIX_SERVER_NAME`, `MATRIX_BOT_ACCESS_TOKEN`. Nur wenn alle drei gesetzt
+  sind, ist das Feature überhaupt verfügbar; sonst ruft nichts nach aussen. Der
+  Token steht nur in `.env`, nie in der Datenbank, in Logs oder im Audit-Log.
+- **`chat_aktiv`** (Admin-Schalter, Standard aus): schaltet den Chat global ein.
+- **`chat_links_aktiv`** (Standard aus): ob der Chat anklickbare Links enthält.
+  Unabhängig von `mail_links_aktiv`; ist er aus, steht derselbe Verweis wie in
+  Mails (siehe [Links in Mails oder Verweise](#links-in-mails-oder-verweise)).
+- **`chat_standard_bereiche`**: Bereiche (kommagetrennt), für die der Chat ohne
+  eigene Wahl der Person gilt (nur bei aktivem Chat der Person). Standard leer.
+- **`chat_max_versuche`** (Standard 6, nur über `admin_config`): Versuche je
+  Chat-Zeile, bevor der Mail-Rückfall greift.
+- **`chat_vorlage_<typ>`**: Chat-Text je Mailtyp, bearbeitbar je Ereignis unter
+  Admin → Einstellungen → Benachrichtigungen (leer = Standardtext).
+
+Die Admin-Seite **Admin → Einstellungen → Benachrichtigungen → CT-Chat**
+(`/admin/benachrichtigungen/chat`, Recht `benachrichtigungen_verwalten`) hat die
+Schalter, die Standard-Bereiche und eine Testnachricht an die eigene Person
+(`POST /chat/einstellungen`, `POST /chat/testnachricht`; Texte je Ereignis:
+`POST /:id/chat-text`; alle mit CSRF-Token). `chat_aktiv` lässt sich ohne
+`MATRIX_*` nicht einschalten (422).
+
+### Pro Person: Zustand, Kanalwahl, Ruhezeit
+
+Die Person richtet den Chat selbst unter **Meine Benachrichtigungen**
+(`/meine-benachrichtigungen`) ein:
+
+1. „Chat aktivieren“ (`POST /chat/aktivieren`) lädt die Person in einen
+   Direktraum ein. Die Matrix-ID ist `@ct_<guid in Kleinbuchstaben>:<MATRIX_SERVER_NAME>`
+   und wird nie gespeichert, sondern aus `personen.ct_guid` abgeleitet. Fehlt die GUID,
+   holt sie das Portal über das Sync-Dienstkonto nach.
+2. Die Person **nimmt die Einladung im CT-Chat an**. Es gibt kein automatisches Einladen.
+   Erst bei Zustand `aktiv` gilt der Chat; bis dahin geht alles per Mail.
+3. Pro Bereich wählt die Person Mail und/oder Chat, je Kanal die Taktung
+   (sofort / täglich / wöchentlich; Uhrzeit im Viertelstundenraster, bei wöchentlich
+   mit Wochentag 1 = Montag … 7 = Sonntag) und optional eine **Ruhezeit** (Von/Bis
+   `HH:MM`, auch über Mitternacht, Zeitzone Europe/Zurich). „Testnachricht“
+   (`POST /chat/test`) prüft den Weg. Gespeichert wird mit `POST /kanaele`.
+   Chat-Haken zählen serverseitig nur bei aktivem Chat.
+
+Zustände des Raums (`chat_raeume.status`): `nicht_eingeladen`, `eingeladen`,
+`aktiv`, `fehler`. Der Job `mail-zustellung` prüft eingeladene Räume bei jedem Lauf
+(eingeladen → aktiv, sobald die Einladung angenommen ist) und je Lauf höchstens 50
+aktive, die seit mindestens 60 Minuten nicht geprüft wurden. Verlässt die Person den
+Raum, wird er auf `nicht_eingeladen` zurückgesetzt (die Person kann neu aktivieren).
+
+### Kanalregeln
+
+`kanalEntscheidung` entscheidet je Ereignis und Empfänger:
+
+| Bedingung | Ergebnis |
+|---|---|
+| Empfängeradresse gehört nicht genau einer aktiven Person (z. B. Sammeladresse) | nur Mail |
+| `chat_aktiv` aus, kein `MATRIX_*`, keine GUID oder Raum nicht `aktiv` | nur Mail |
+| Typ `sync-fehler`, `iban-warnung`, `spesen-bestaetigung`, `audit-pruefnummer`, `testmail` | immer nur Mail (Betreiber-Meldungen und PDF-Anhänge) |
+| Chat gewählt (eigene Wahl, sonst `chat_standard_bereiche`) und möglich | Chat; zusätzlich Mail nur, wenn die Person Mail für den Bereich nicht abgewählt hat |
+| Weder Mail noch (möglicher) Chat gewählt | Mail |
+
+Admin-Alarme an die Administration (Empfängerlisten, Sync-Fehler, IBAN-Warnung) bleiben
+damit **nur per Mail**.
+
+### Taktung und Ruhezeit
+
+Die Taktung gilt je Kanal (`person_kanal_takt`); der Admin-Wert ist der Standard.
+`IMMER_SOFORT_TYPEN` werden nie gebündelt. Gebündelte Chat-Zeilen (`geplant`) gehen
+zur Digest-Zeit der Person als **eine Sammelnachricht** hinaus; mehrere gleichzeitig
+fällige Zeilen (z. B. nach dem Ende der Ruhezeit) ebenfalls.
+
+Die **Ruhezeit gilt nur für den Chat**. Nachrichten, die in die Ruhezeit fallen,
+warten bis zu deren Ende; **nur `sicherheitsalarm` und `iban-aenderung` durchbrechen
+sie**. Mails sind nie betroffen. Im Wartungsmodus wird nichts gesendet und kein
+Versuch gezählt; im Testmodus erfolgt kein Aufruf nach aussen (In-Memory-Transport).
+
+### Zustellung und Mail-Rückfall
+
+Der Chat läuft über die Outbox `chat_log` (Wiederholung mit Backoff, befristete
+Zeilensperre gegen Doppelversand, wie bei `mail_log`). Status: `eingereiht`,
+`geplant`, `versendet`, `fehlgeschlagen`. Ein vorübergehender Fehler wird bis
+`chat_max_versuche` wiederholt (länger, wenn der Server eine Wartezeit verlangt);
+ein dauerhafter Fehler (z. B. Raum verlassen) setzt den Raum zurück und scheitert
+sofort. Ist der Chat beim Versand ausgeschaltet oder der Raum nicht mehr aktiv,
+scheitert die Zeile ohne Versuch.
+
+**Mail-Rückfall:** Im Endzustand `fehlgeschlagen` reiht dieselbe Transaktion genau
+einmal die ursprünglich gerenderte Mail ein (`chat_log.rueckfall_mail_id`). Eine
+Benachrichtigung geht so nie nur im Chat verloren. Die Chat-Zeile trägt dafür
+`mail_betreff`, `mail_text` und `mail_empfaenger`. Fehlertexte enthalten nie den Token.
+
+Der Anstoss kommt aus `reiheBenachrichtigungEin` (`notify.js`): Sofortzeilen werden
+im Hintergrund zugestellt, den Rest (Wiederholungen, Ruhezeit-Ende, Digests, Beitritts-
+prüfung) erledigt der Job `mail-zustellung` mit; es gibt keinen eigenen Jobnamen.
+Die Cron-Details nennen „Chat versendet“, „Chat zur Wiederholung“, „Chat per
+Mail-Rückfall“ und „Chat-Räume geprüft/geändert“.
+
+### Chat-Inhalt
+
+Im Chat stehen nur **Ereignis, Belegart, Vorgangsnummer und Link**. Nie Beträge,
+IBAN, Kreditoren, Dateinamen, Namen Dritter oder Kommentar- und Grundtexte. Es sind
+nur die Variablen `%empfaengerName%`, `%belegArt%`, `%vorgangsnummer%`, `%link%`,
+`%portalName%` und `%stunden%` zulässig (andere bleiben leer, im Admin-Formular
+werden unbekannte Platzhalter mit 422 abgewiesen). Nur Klartext.
+
+### Protokoll (`chat_log`)
+
+Jede Chat-Benachrichtigung steht in `chat_log` (Typ, Vorgangsnummer, Text, Status,
+Versuche, Fehler). Details zum Schema: [datenmodell.md](datenmodell.md#chat_raeume-chat_log-person_kanal_wahl-person_kanal_takt).
+
+### Bekannte Grenze
+
+Das Portal nutzt den Chat-Server von ChurchTools über das Matrix-Protokoll. ChurchTools
+dokumentiert und garantiert diese Nutzung **nicht**; ein ChurchTools-Update kann sie
+ändern oder einschränken. Fällt der Chat aus, greift der Mail-Rückfall, nichts geht
+verloren. Nach einem CT-Update die Testnachricht prüfen.

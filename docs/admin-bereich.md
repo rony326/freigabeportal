@@ -87,7 +87,7 @@ Welche Gruppe welches Recht hat, stellt ein Superadmin unter [Gruppenrechte](#gr
 | Übersicht | `/admin` | mindestens ein Recht (aus Gruppe oder Einzelrecht) |
 | Konten | `/admin/konten` (+ `/admin/konten/import`, `/import/vorlage`, `/import/vorschau`, `/import/zuordnen`, `/import/bestaetigen`) | Recht `konten_verwalten`; pro Konto die **Buchungsart** (Rechnung / Gutschrift / Rechnung / Gutschrift), siehe [rechnungs-workflow.md](rechnungs-workflow.md) |
 | Kreditoren | `/admin/kreditoren` | Recht `kreditoren_verwalten`; das Standard-Konto muss Rechnungen erlauben (Buchungsart `rechnung` oder `beides`), reine Gutschrift-Konten stehen nicht zur Auswahl |
-| Benachrichtigungen | `/admin/benachrichtigungen` (+ `/:id`, `/:id/zuruecksetzen`, `/:id/test-mail`, `/zusammenfassung/jetzt-ausfuehren`) | `benachrichtigungen_verwalten`; ersetzt Eskalationszeiten und Mail-Einstellungen (alte URLs leiten per GET weiter) |
+| Benachrichtigungen | `/admin/benachrichtigungen` (+ `/:id`, `/:id/zuruecksetzen`, `/:id/test-mail`, `/zusammenfassung/jetzt-ausfuehren`, CT-Chat: `/chat`, `POST /chat/einstellungen`, `POST /chat/testnachricht`, `POST /:id/chat-text`) | `benachrichtigungen_verwalten`; ersetzt Eskalationszeiten und Mail-Einstellungen (alte URLs leiten per GET weiter) |
 | Erscheinungsbild | `/admin/erscheinungsbild` | `erscheinungsbild_verwalten` |
 | Zeitstempel | `/admin/zeitstempel` | `zeitstempel_verwalten` |
 | Personen | `/admin/personen` (+ `/:id`) | `personen_einsehen`; Einzelrechte setzen: `gruppenrechte_verwalten` |
@@ -230,6 +230,11 @@ Eine Seite für alle Mail-Ereignisse; sie ersetzt die früheren Seiten
 (`/admin/mail-einstellungen`). Beide alten URLs leiten per GET auf das passende
 Ereignis weiter (Lesezeichen funktionieren), POSTs auf die alten URLs gibt es
 nicht mehr. **Nur `superadmin`.** Menü: Admin → Einstellungen → Benachrichtigungen.
+Die Unterseite **CT-Chat** (`/admin/benachrichtigungen/chat`) schaltet den Chat als zweiten Kanal ein
+(`chat_aktiv`, `chat_links_aktiv`, Standard-Bereiche, Testnachricht); die Chat-Texte je Ereignis stehen
+auf der jeweiligen Ereignisseite. Regeln und Einrichtung:
+[geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md#ct-chat-als-zweiter-kanal),
+[betrieb-und-nutzung.md](betrieb-und-nutzung.md#ct-chat-einrichten).
 
 **Links in Mails:** Unter «Allgemein» schaltet das Ereignis «Links in Mails» global um, ob Mails
 anklickbare Portal-Adressen enthalten (ein) oder nur Verweise auf den Ort im Portal (aus, Standard); siehe

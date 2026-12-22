@@ -109,6 +109,16 @@ Rollen zu entziehen.
 - Der Sync ruft je aktiver Person das ChurchTools-Profil ab; die Laufzeit
   wächst damit linear mit der Zahl der Portalnutzer.
 
+## ChurchTools-GUID für den CT-Chat
+
+Beim Profilabruf übernimmt der Sync die ChurchTools-GUID der Person (`guid` in der
+Antwort von `GET /api/persons/{id}`) nach `personen.ct_guid` (Kleinbuchstaben, nur bei
+gültigem UUID-Muster). Liefert die Antwort keine GUID, bleibt eine gespeicherte GUID
+unverändert. Aus der GUID wird die Matrix-ID für den
+[CT-Chat](geplante-jobs-und-benachrichtigungen.md#ct-chat-als-zweiter-kanal) abgeleitet
+(`@ct_<guid>:<Servername>`); die ID selbst wird nie gespeichert. Ohne GUID holt das
+Portal sie beim Aktivieren des Chats einmalig nach. Der Sync selbst sendet nichts in den Chat.
+
 ## Stalled Jobs
 
 Ein Job "hängt" (`listStalledJobs`, `src/db/jobsRepo.js`), wenn die für

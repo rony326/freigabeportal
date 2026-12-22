@@ -94,6 +94,7 @@ export const SEITEN = [
   { name: 'Admin Personen', view: 'admin/personen-liste', pfad: '/admin/personen' },
   { name: 'Admin Person Detail', view: 'admin/person-detail', pfad: '/admin/personen/{person}' },
   { name: 'Admin Benachrichtigungen', view: 'admin/benachrichtigungen', pfad: '/admin/benachrichtigungen/reminder' },
+  { name: 'Admin Benachrichtigungen CT-Chat', view: 'admin/benachrichtigungen', pfad: '/admin/benachrichtigungen/chat' },
   { name: 'Admin Erscheinungsbild', view: 'admin/erscheinungsbild-form', pfad: '/admin/erscheinungsbild' },
   { name: 'Admin Ersteinrichtung', view: 'admin/ersteinrichtung', pfad: '/admin/ersteinrichtung' },
   { name: 'Admin Zeitstempel', view: 'admin/zeitstempel-form', pfad: '/admin/zeitstempel' },

@@ -277,6 +277,10 @@ Gültig sind `sofort`, `taeglich`, `woechentlich`; gesetzt über
 `/meine-benachrichtigungen` — siehe
 [Persönliche Benachrichtigungen](geplante-jobs-und-benachrichtigungen.md#persönliche-benachrichtigungen-meine-benachrichtigungen).
 
+**Chat** (`ct_guid`, `chat_ruhezeit_von`, `chat_ruhezeit_bis`): ChurchTools-GUID für die
+Chat-Adresse und die persönliche Ruhezeit des Chats — siehe
+[Chat-Tabellen](#chat_raeume-chat_log-person_kanal_wahl-person_kanal_takt).
+
 **Ferienmodus** (`ferienmodus_von`, `ferienmodus_bis`, `ferienmodus_stellvertreter_id`):
 selbstverwalteter, additiver Abwesenheits-Zeitraum mit gewähltem Stellvertreter — siehe
 [Ferienmodus](rechnungs-workflow.md#ferienmodus--abwesenheits-stellvertretung). "Aktiv" wird nie
@@ -512,6 +516,29 @@ Versandsperre gegen parallele Doppelzustellung, `eingereiht_am` der
 Einreihungszeitpunkt. Die Aufbewahrungsfrist löscht nur `versendet` und
 `fehlgeschlagen`. Details:
 [geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md#benachrichtigungen-e-mail).
+
+### `chat_raeume`, `chat_log`, `person_kanal_wahl`, `person_kanal_takt`
+Chat-Benachrichtigungen über den ChurchTools-Chat (Schema `src/db/chatSchema.js`, bewusst
+ohne Foreign Keys), Regeln in
+[geplante-jobs-und-benachrichtigungen.md](geplante-jobs-und-benachrichtigungen.md#ct-chat-als-zweiter-kanal).
+
+- `chat_raeume`: ein Raum je Person (`person_id`, `raum_id`). `status`:
+  `nicht_eingeladen`, `eingeladen`, `aktiv`, `fehler`; dazu `eingeladen_am`, `aktiv_seit`,
+  `letzter_fehler(_am)`, `letzter_check_am`.
+- `chat_log`: Outbox und Protokoll je Chat-Nachricht (`person_id`, `typ`, `job_id`, `text`).
+  `status`: `eingereiht`, `geplant` (wartet auf den Chat-Digest), `versendet`, `fehlgeschlagen`;
+  `versuche`, `naechster_versuch_am`, `sperre_token`/`sperre_bis`, `fehler_details`. Die
+  Rückfall-Mail steckt in `mail_betreff`/`mail_text`/`mail_empfaenger`; `rueckfall_mail_id`
+  verweist auf die dabei eingereihte `mail_log`-Zeile (Schutz vor doppeltem Rückfall).
+- `person_kanal_wahl`: Kanalwahl je Person, Bereich und Kanal (`mail`/`chat`, `aktiv` 0/1).
+  Fehlt eine Zeile, gilt für Mail „an“ und für den Chat `chat_standard_bereiche`.
+- `person_kanal_takt`: Taktung je Person und Kanal (`sofort`/`taeglich`/`woechentlich`),
+  `uhrzeit`, `wochentag` (1-7), `digest_zuletzt_am`. Fehlende Werte erben vom Admin-Standard.
+
+`personen` hat dafür drei Spalten: `ct_guid` (ChurchTools-GUID in Kleinbuchstaben, aus
+`GET /api/persons/{id}`; die Matrix-ID wird daraus abgeleitet, nie gespeichert) sowie
+`chat_ruhezeit_von` und `chat_ruhezeit_bis` (`HH:MM`, Zeitzone Europe/Zurich, leer = keine
+Ruhezeit).
 
 ### `mail_anhaenge`
 PDF-Anhänge einer Mail aus der Outbox: `mail_log_id`, `dateiname` (so heisst

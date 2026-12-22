@@ -67,6 +67,9 @@ const SESSION_POST_ROUTES = [
   '/freigabe2/1',
   '/ferienmodus',
   '/meine-benachrichtigungen',
+  '/meine-benachrichtigungen/chat/aktivieren',
+  '/meine-benachrichtigungen/chat/test',
+  '/meine-benachrichtigungen/kanaele',
   '/fehler-melden',
   '/banner/1/ausblenden',
   '/abgelehnt/1/ueberarbeiten',
@@ -155,7 +158,7 @@ test('the real createApp wiring rejects every session-authenticated POST route w
   // 47 base routes (the disabled restore has no state-changing handler) + 12 credit-card routes
   // + 3 file-quarantine routes + 1 Audit-Prüfnummer route + 7 Betrieb-&-Nutzung routes + 7 Ersteinrichtung routes + 4 Testmodus routes + 1 Kommentar route
   // + 1 because the Benachrichtigungen page (4 routes) replaced Eskalation (1) and Mail-Einstellungen (2).
-  assert.equal(SESSION_POST_ROUTES.length, 91, 'sanity check: this sweep should cover exactly 91 routes');
+  assert.equal(SESSION_POST_ROUTES.length, 94, 'sanity check: this sweep should cover exactly 94 routes');
 
   const db = openDatabase(':memory:');
   const dir = mkdtempSync(join(tmpdir(), 'csrf-sweep-test-'));

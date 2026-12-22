@@ -65,7 +65,7 @@ export function personFuerChat(db, email) {
   return zeilen.length === 1 ? zeilen[0] : null;
 }
 
-function chatStandardBereiche(db) {
+export function chatStandardBereiche(db) {
   return new Set(String(getConfigValue(db, 'chat_standard_bereiche') ?? '').split(/[\n,]/).map((s) => s.trim()).filter(Boolean));
 }
 

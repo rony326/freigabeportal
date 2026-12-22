@@ -131,5 +131,5 @@ test('portal.css: gemeinsame tabular-nums-Regel inkl. .zeitpunkt', async () => {
   const css = readFileSync(new URL('../../public/css/portal.css', import.meta.url), 'utf8');
   assert.match(css, /\.betrag,[^{]*\.zeitpunkt[^{]*\{\s*font-variant-numeric:\s*tabular-nums;/);
   assert.equal((css.match(/font-variant-numeric/g) || []).length, 1);
-  assert.match(css, /\.seitenkopf-titel \{[^}]*font-weight: 600;\s*letter-spacing: -0\.01em;/);
+  assert.match(css, /\.seitenkopf-titel \{[^}]*font-weight: 600;\s*letter-spacing: -\.02em;/);
 });

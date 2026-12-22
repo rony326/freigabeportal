@@ -268,8 +268,8 @@
   margin: 0;
   font-size: calc(1.3rem + .6vw);
   font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  letter-spacing: -.02em;
+  line-height: 1.15;
   overflow-wrap: anywhere;
 }
 @media (min-width: 1200px) {
@@ -934,8 +934,16 @@ h1 .beleg-nr {
 /* Sendestatus (public/js/portal.js): Knopf arbeitet, weitere Klicks ignorieren. */
 .wird-gesendet { pointer-events: none; opacity: .75; }
 
+/* Zweite Stufe der Schriftskala: Abschnittsüberschriften. Die Gruppentitel der Einstellungslisten
+   (.einst-titel, Versalien) bleiben die dritte Stufe und werden hier ausgenommen. */
+.portal-inhalt h2.h5:not(.einst-titel),
+.portal-inhalt .card-title {
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.25;
+}
 .abschnitt-zahl {
-  font-weight: normal;
+  font-weight: 500;
   color: var(--bs-secondary-color);
   margin-left: .25rem;
 }
@@ -1299,3 +1307,26 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 .kk-uebergabe .form-select { max-width: 100%; }
 /* Admin Vorgänge: lange Titel ohne Leerzeichen brechen um, damit die Tabelle bei 1280 px nicht breiter als der Inhalt wird. */
 .vorgang-titel-zelle { width: 28ch; max-width: 28ch; overflow-wrap: anywhere; word-break: break-word; }
+
+/* ---------- Druck-Feedback für klickbare Zeilen und Karten (Maus und Touch) ---------- */
+/* Der Druckzustand setzt sofort ein (kein Übergang beim Drücken) und läuft beim Loslassen in .15 s aus.
+   Gewählte Zeilen (.aktiv/.active) behalten ihre Tönung. */
+.portal-punkt,
+.benachrichtigung-liste .list-group-item,
+.einst-zeile:is(a, label) {
+  transition: background-color .15s ease-out;
+}
+.portal-punkt:active:not(.aktiv),
+.benachrichtigung-liste .list-group-item:active:not(.active),
+.einst-zeile:is(a, label):active {
+  background: var(--bs-secondary-bg);
+  transition: none;
+}
+.konflikt-wahl:active:not(:has(input:checked)) {
+  background: var(--bs-secondary-bg);
+}
+/* Skalierung nur ohne reduzierte Bewegung; transform ist compositor-freundlich. */
+@media (prefers-reduced-motion: no-preference) {
+  .konflikt-wahl { transition: transform .15s ease-out; }
+  .konflikt-wahl:active { transform: scale(.985); transition: none; }
+}

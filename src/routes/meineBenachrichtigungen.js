@@ -12,7 +12,7 @@ import {
   kuerzesteFristStunden,
   buendelungStunden,
 } from '../services/benachrichtigung.js';
-import { stelleWartendeSofortZu } from '../services/mailZustellung.js';
+import { stelleWartendeSofortZu, inTransaktion } from '../services/mailZustellung.js';
 import { chatVerfuegbar, aktiviereChat, sendeTestnachricht, aktualisiereBeitritt } from '../services/chatKonto.js';
 import { holeChatTransport } from '../services/chatZustellung.js';
 import { getChatRaum, listKanalWahl, getKanalTakt, setzeKanalWahl, setzeKanalTakt, setzeRuhezeit } from '../db/chatRepo.js';
@@ -97,11 +97,16 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       return z ? z.aktiv === 1 : standardChat.has(b);
     };
     const takt = (kanal) => {
-      const t = { zeile: getKanalTakt(db, id, kanal)?.taktung ?? 'standard', ...taktFuer(db, id, kanal) };
+      const row = getKanalTakt(db, id, kanal);
+      // `uhrzeit`/`wochentag` = wirksamer Standard (nur als Platzhalter); `eigene…` = die gespeicherte eigene Angabe (leer = Standard).
+      const t = {
+        zeile: row?.taktung ?? 'standard', ...taktFuer(db, id, kanal),
+        eigeneUhrzeit: row?.uhrzeit ?? '', eigenerWochentag: row?.wochentag ?? null,
+      };
       if (!ein) return t;
       if (kanal === 'chat' && TAKTUNGEN.includes(ein.chat_taktung)) t.zeile = ein.chat_taktung;
-      if (ein[`${kanal}_uhrzeit`] != null) t.uhrzeit = String(ein[`${kanal}_uhrzeit`]);
-      if (/^[1-7]$/.test(String(ein[`${kanal}_wochentag`] ?? ''))) t.wochentag = Number(ein[`${kanal}_wochentag`]);
+      if (ein[`${kanal}_uhrzeit`] != null) t.eigeneUhrzeit = String(ein[`${kanal}_uhrzeit`]);
+      if (ein[`${kanal}_wochentag`] != null) t.eigenerWochentag = /^[1-7]$/.test(String(ein[`${kanal}_wochentag`])) ? Number(ein[`${kanal}_wochentag`]) : null;
       return t;
     };
     return {
@@ -223,10 +228,12 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       }
       const vorher = benachrichtigungFuer(db, person.email);
       const neu = eingabe === 'standard' ? null : eingabe;
-      setzeBenachrichtigung(db, person.churchtools_person_id, neu);
-      // Zweiter Speicher gleich halten (Taktung Mail im Kanal-Modell); Uhrzeit/Wochentag/Digest-Stand bleiben.
-      const zeile = getKanalTakt(db, person.churchtools_person_id, 'mail');
-      setzeKanalTakt(db, person.churchtools_person_id, 'mail', { taktung: neu, uhrzeit: zeile?.uhrzeit ?? null, wochentag: zeile?.wochentag ?? null });
+      // Beide Speicher gleich halten (Taktung Mail im Kanal-Modell); Uhrzeit/Wochentag/Digest-Stand bleiben.
+      inTransaktion(db, () => {
+        setzeBenachrichtigung(db, person.churchtools_person_id, neu);
+        const zeile = getKanalTakt(db, person.churchtools_person_id, 'mail');
+        setzeKanalTakt(db, person.churchtools_person_id, 'mail', { taktung: neu, uhrzeit: zeile?.uhrzeit ?? null, wochentag: zeile?.wochentag ?? null });
+      });
 
       // Wer auf "sofort" wechselt, soll Wartendes nicht erst am nächsten Digest-Lauf bekommen.
       let zugestellt = 0;

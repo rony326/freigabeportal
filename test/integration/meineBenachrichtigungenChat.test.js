@@ -10,6 +10,7 @@ import { createMeineBenachrichtigungenRouter } from '../../src/routes/meineBenac
 import { registriereChatTransport } from '../../src/services/chatZustellung.js';
 import { createMemoryTransport } from '../../src/services/chatTransport.js';
 import { reiheBenachrichtigungEin } from '../../src/services/notify.js';
+import { personMitEigenerMailDigestZeit } from '../../src/services/mailZustellung.js';
 import { taktFuer } from '../../src/services/kanalwahl.js';
 import { benachrichtigungFuer } from '../../src/services/benachrichtigung.js';
 import { getChatRaum, speichereChatRaum, listKanalWahl, getKanalTakt } from '../../src/db/chatRepo.js';
@@ -261,5 +262,49 @@ test('Aktivieren mit Fehler zeigt keine Erfolgsmeldung', async () => {
   assert.equal(r.status, 302);
   assert.doesNotMatch(r.headers.location, /ok=aktiviert/);
   assert.equal(getChatRaum(db, '1').status, 'fehler');
+  db.close();
+});
+
+test('R15: Chat-only-Speichern ohne eigene Zeiten speichert keine Standardzeit', async () => {
+  transport();
+  const { a, db } = app();
+  const seite = await get(a);
+  assert.match(seite.text, /name="mail_uhrzeit"[^>]*value=""[^>]*placeholder="07:00"/);
+  assert.match(seite.text, /<option value="" selected>Standard/);
+  // Browser sendet die Felder so, wie sie vorbelegt sind: leer.
+  const r = await post(a, '/kanaele', { mail_bereich: ['Rechnungen'], chat_taktung: 'standard', chat_uhrzeit: '', chat_wochentag: '', mail_uhrzeit: '', mail_wochentag: '' });
+  assert.equal(r.status, 302);
+  for (const kanal of ['mail', 'chat']) {
+    assert.equal(getKanalTakt(db, '1', kanal).uhrzeit, null);
+    assert.equal(getKanalTakt(db, '1', kanal).wochentag, null);
+  }
+  assert.equal(personMitEigenerMailDigestZeit(db, 'anna@example.org'), null);
+  db.close();
+});
+
+test('R15: eigene Zeit wird gespeichert, angezeigt und beim Leeren wieder NULL', async () => {
+  transport();
+  const { a, db } = app();
+  await post(a, '/kanaele', { mail_uhrzeit: '08:15', mail_wochentag: '3' });
+  assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, '08:15');
+  assert.ok(personMitEigenerMailDigestZeit(db, 'anna@example.org'));
+  const seite = await get(a);
+  assert.match(seite.text, /name="mail_uhrzeit"[^>]*value="08:15"/);
+  assert.match(seite.text, /<option value="3" selected>/);
+  await post(a, '/kanaele', { mail_uhrzeit: '', mail_wochentag: '' });
+  assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, null);
+  assert.equal(getKanalTakt(db, '1', 'mail').wochentag, null);
+  assert.equal(personMitEigenerMailDigestZeit(db, 'anna@example.org'), null);
+  db.close();
+});
+
+test('R15: 422 lässt leere Felder leer', async () => {
+  transport();
+  const { a, db } = app();
+  const r = await post(a, '/kanaele', { mail_uhrzeit: '', mail_wochentag: '', chat_uhrzeit: '', chat_wochentag: '', ruhe_von: '22:00', ruhe_bis: '' });
+  assert.equal(r.status, 422);
+  assert.match(r.text, /name="mail_uhrzeit"[^>]*value=""/);
+  assert.match(r.text, /name="chat_uhrzeit"[^>]*value=""/);
+  assert.match(r.text, /<option value="" selected>Standard/);
   db.close();
 });

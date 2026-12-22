@@ -157,7 +157,7 @@
   font-weight: 600;
 }
 .portal-punkt.aktiv .portal-symbol {
-  color: var(--brand-primary);
+  color: var(--akzent, var(--brand-primary));
 }
 .symbol {
   width: 1em;
@@ -1164,8 +1164,8 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 .konflikt-wahl-titel { font-weight: 600; }
 .konflikt-wahl-text { font-size: .85rem; color: var(--bs-secondary-color); }
 .konflikt-wahl:has(input:checked) {
-  border-color: var(--brand-primary);
-  background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
+  border-color: var(--akzent, var(--brand-primary));
+  background: color-mix(in srgb, var(--akzent, var(--brand-primary)) 12%, transparent);
 }
 .konflikt-wahl-ja:has(input:checked) {
   border-color: var(--bs-warning-border-subtle);

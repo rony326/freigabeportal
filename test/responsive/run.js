@@ -237,6 +237,38 @@ function pruefeImBrowser({ minTouch, touch, bandMaxAnteil, minKontrast, dateiaus
     }
   }
 
+  // 6b. Links (Linktext 4.5:1) und angehakte Felder bzw. gewählte Karten (Bedienelement 3:1) gegen ihren Hintergrund,
+  // in Hell und Dunkel: die Markenfarbe allein ist auf dem dunklen Hintergrund kaum sichtbar (Akzent-Token --akzent).
+  const brauchtKontrast = (fg, bg, schwelle, el, was) => {
+    const wert = kontrast(fg, bg);
+    if (wert + 0.005 < schwelle) {
+      markiere(el);
+      verstoesse.push({ art: 'kontrast', selektor: selektor(el), masse: `${was} ${wert.toFixed(2)}:1 < ${schwelle}:1` });
+    }
+  };
+  for (const el of bereich.querySelectorAll('a:not(.btn):not(.dropdown-item):not(.list-group-item-action):not(.page-link)')) {
+    const eigenerText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!eigenerText || !sichtbar(el)) continue;
+    const farbe = rgba(getComputedStyle(el).color);
+    if (!farbe) continue;
+    const bg = hintergrund(el);
+    brauchtKontrast(mische(farbe, bg), bg, minKontrast, el, 'Linktext');
+  }
+  for (const el of bereich.querySelectorAll('.form-check-input:checked')) {
+    if (!sichtbar(el)) continue;
+    const fuell = rgba(getComputedStyle(el).backgroundColor);
+    if (!fuell) continue;
+    const bg = hintergrund(el.parentElement);
+    brauchtKontrast(mische(fuell, bg), bg, 3, el, 'Angehakt');
+  }
+  for (const el of bereich.querySelectorAll('.konflikt-wahl:has(input:checked)')) {
+    if (!sichtbar(el)) continue;
+    const rand = rgba(getComputedStyle(el).borderTopColor);
+    if (!rand) continue;
+    const bg = hintergrund(el.parentElement);
+    brauchtKontrast(mische(rand, bg), bg, 3, el, 'Gewählte Karte');
+  }
+
   // 7. Dateiauswahl ab dateiauswahlAb px: Knopf und "Keine ausgewählt" passen ungekürzt ins Feld.
   if (vw >= dateiauswahlAb) {
     for (const el of bereich.querySelectorAll('input[type=file]')) {

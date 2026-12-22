@@ -7,6 +7,8 @@ import { getVorlage, renderTemplate } from './mailTemplates.js';
 import { mailLinksAktiv } from './mailVerweis.js';
 import { benachrichtigungFuer } from './benachrichtigung.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
+// Zyklischer Import (chatZustellung.js nutzt Bausteine von hier); unkritisch, beide Seiten verwenden die Bindungen erst zur Laufzeit.
+import { holeChatTransport, stelleChatZu } from './chatZustellung.js';
 
 // Persistente Zustellung aller Benachrichtigungen über mail_log (Outbox-Muster).
 //
@@ -201,15 +203,26 @@ function zaehle(bilanz, status) {
   else bilanz.wiederholung += 1;
 }
 
-// Stellt bereits eingereihte Einträge ({ id, status }) zu -- 'geplant' bleibt dem Digest überlassen.
+// Stellt bereits eingereihte Einträge ({ id, status, chat? }) zu -- 'geplant' bleibt dem Digest überlassen. 'chat' (nur Chat, keine
+// mail_log-Zeile, id null) ist kein Mailversand und wird nicht gezählt. Chat-Zeilen ('eingereiht') gehen danach über den
+// registrierten Chat-Transport hinaus; ohne Transport oder bei Fehlern holt sie die Chat-Zustellung später (nicht in der Bilanz).
 export async function stelleEintraegeZu(db, mailer, eintraege, bilanz = neueBilanz()) {
   for (const eintrag of eintraege) {
+    if (eintrag.status === 'chat' || eintrag.id == null) continue;
     if (eintrag.status === 'geplant') {
       zaehle(bilanz, 'geplant');
       continue;
     }
     const ergebnis = await stelleMailZu(db, mailer, eintrag.id);
     zaehle(bilanz, ergebnis.status);
+  }
+  const transport = holeChatTransport();
+  if (transport) {
+    for (const eintrag of eintraege) {
+      if (eintrag.chat?.status !== 'eingereiht') continue;
+      try { await stelleChatZu(db, transport, eintrag.chat.id); }
+      catch (err) { console.error('Chat-Sofortzustellung fehlgeschlagen, die Chat-Zustellung wiederholt', err); }
+    }
   }
   return bilanz;
 }

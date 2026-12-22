@@ -1,6 +1,7 @@
 // Benachrichtigungs-Mails: Vorlage rendern, dauerhaft einreihen und zustellen; Empfängerlisten auflösen; Vertretung mitbedienen.
 // Zustellung mit Wiederholung: services/mailZustellung.js, Bündelung (Digest): services/benachrichtigung.js. Einstieg für die meisten
-// Aufrufer: `sendNotification` bzw. `sendNotificationMitVertretung`.
+// Aufrufer: `sendNotification` bzw. `sendNotificationMitVertretung`. Chat als zweiter Kanal je nach Wahl der Person
+// (services/kanalwahl.js), Outbox und Zustellung: services/chatZustellung.js.
 
 import { logMailAttempt } from '../db/mailLogRepo.js';
 import { listActivePersonsInGroup, getPersonById } from '../db/personenRepo.js';
@@ -8,7 +9,9 @@ import { getVorlage, renderTemplate } from './mailTemplates.js';
 import { mailLinksAktiv } from './mailVerweis.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
 import { getAktivenVertreter } from './vertretung.js';
-import { reiheMailEin, stelleMailZu } from './mailZustellung.js';
+import { inTransaktion, reiheMailEin, stelleMailZu } from './mailZustellung.js';
+import { personFuerChat, kanalEntscheidung, taktFuer } from './kanalwahl.js';
+import { reiheChatEin, stelleChatZu, holeChatTransport } from './chatZustellung.js';
 import { benachrichtigungFuer } from './benachrichtigung.js';
 import { istVierAugenUmleitung } from '../db/jobsRepo.js';
 
@@ -89,17 +92,66 @@ export function belegArtFuerJob(db, jobId) {
   return job?.quelle === 'spesen' ? 'Spesen-Position' : 'Rechnung';
 }
 
+// Kanäle für eine Empfängeradresse (services/kanalwahl.js). Ohne eindeutige aktive Person oder bei einem Fehler der Entscheidung
+// gilt «nur Mail» -- der Mailweg darf nie an der Chat-Logik scheitern.
+function kanaeleFuer(db, to, typ) {
+  try {
+    const person = personFuerChat(db, to);
+    if (!person) return { person: null, mail: true, chat: false };
+    return { person, ...kanalEntscheidung(db, { person, typ }) };
+  } catch (err) {
+    console.error('Kanalwahl fehlgeschlagen, Benachrichtigung geht per Mail', err);
+    return { person: null, mail: true, chat: false };
+  }
+}
+
 // Synchron: rendert und reiht eine Benachrichtigung dauerhaft ein, ohne SMTP-Aufruf. Wirft, wenn die Vorlage nicht gerendert werden
 // kann — gedacht für Aufrufer, die in derselben Transaktion wie ihre eigene fachliche Marke einreihen (Erinnerungen in cronJobs.js)
-// und danach über stelleEintraegeZu zustellen. Liefert { id, status } mit status 'eingereiht' oder 'geplant' (Bündelung).
+// und danach über stelleEintraegeZu zustellen. Liefert { id, status, chat } mit status 'eingereiht' oder 'geplant' (Bündelung) für
+// die Mail und chat = { id, status } der chat_log-Zeile bzw. null. Geht die Benachrichtigung nur in den Chat (Kanalwahl der Person),
+// entsteht keine mail_log-Zeile: { id: null, status: 'chat', chat }. Mail- und Chat-Zeile werden in einer Transaktion eingereiht;
+// die Chat-Zeile trägt die gerenderte Mail als Rückfall. Scheitert das Einreihen der Chat-Zeile, geht die Benachrichtigung per Mail.
 // `gerendert` optional: bereits gerenderte { subject, text } (der Aufrufer hat Vorlagenfehler selbst behandelt).
 export function reiheBenachrichtigungEin(db, { to, typ, jobId, variablen = {}, gerendert = null }) {
   const { subject, text } = gerendert ?? renderBenachrichtigung(db, typ, { belegArt: belegArtFuerJob(db, jobId), ...variablen });
-  const geplant = !IMMER_SOFORT_TYPEN.has(typ) && benachrichtigungFuer(db, to) !== 'sofort';
-  // Empfänger bündelt (täglich/wöchentlich): nur einreihen, kein SMTP-Call -- runMailDigestJob
-  // sammelt diese Zeile später ein und verschickt sie als Teil der Digest-Mail des Empfängers.
-  const id = reiheMailEin(db, { typ, jobId, empfaenger: to, betreff: subject, text, geplant });
-  return { id, status: geplant ? 'geplant' : 'eingereiht' };
+  const kanaele = kanaeleFuer(db, to, typ);
+  return inTransaktion(db, () => {
+    let chat = null;
+    if (kanaele.chat) {
+      try {
+        // Chat-Taktung des Chat-Kanals; IMMER_SOFORT_TYPEN warten nie auf den Digest.
+        const chatGeplant = !IMMER_SOFORT_TYPEN.has(typ) && taktFuer(db, kanaele.person.churchtools_person_id, 'chat').taktung !== 'sofort';
+        chat = reiheChatEin(db, {
+          person: kanaele.person,
+          typ,
+          jobId: jobId ?? null,
+          variablen: { belegArt: belegArtFuerJob(db, jobId), ...variablen },
+          mail: { betreff: subject, text, empfaenger: to },
+          geplant: chatGeplant,
+        });
+      } catch (err) {
+        console.error(`Chat-Benachrichtigung ${typ} konnte nicht eingereiht werden, sie geht per Mail`, err);
+        chat = null;
+      }
+    }
+    if (chat && !kanaele.mail) return { id: null, status: 'chat', chat };
+    const geplant = !IMMER_SOFORT_TYPEN.has(typ) && benachrichtigungFuer(db, to) !== 'sofort';
+    // Empfänger bündelt (täglich/wöchentlich): nur einreihen, kein SMTP-Call -- runMailDigestJob
+    // sammelt diese Zeile später ein und verschickt sie als Teil der Digest-Mail des Empfängers.
+    const id = reiheMailEin(db, { typ, jobId, empfaenger: to, betreff: subject, text, geplant });
+    return { id, status: geplant ? 'geplant' : 'eingereiht', chat };
+  });
+}
+
+// Stellt die Chat-Zeile eines Eintrags im Hintergrund zu, wenn ein Chat-Transport registriert ist (sonst holt sie der Job).
+// Wirft nie und verzögert den Mailweg nicht.
+function stelleChatImHintergrundZu(db, eintrag) {
+  if (eintrag?.chat?.status !== 'eingereiht') return;
+  const transport = holeChatTransport();
+  if (!transport) return;
+  void stelleChatZu(db, transport, eintrag.chat.id).catch((err) => {
+    console.error('Chat-Sofortzustellung fehlgeschlagen, die Chat-Zustellung wiederholt', err);
+  });
 }
 
 // Wirft nie bei SMTP- oder Vorlagenproblemen. Liefert { id, status } mit status 'versendet' | 'eingereiht' (Wiederholung ausstehend) |
@@ -127,18 +179,23 @@ export async function sendNotification(db, mailer, { to, typ, jobId, variablen =
     }
     return { id: null, status: 'fehlgeschlagen', fehler: err.message };
   }
-  if (eintrag.status === 'geplant') return eintrag;
+  stelleChatImHintergrundZu(db, eintrag);
+  // Ohne Chat-Zeile bleibt das Ergebnis genau wie bisher (ohne Feld `chat`).
+  const mitChat = (ergebnis) => (eintrag.chat ? { ...ergebnis, chat: eintrag.chat } : ergebnis);
+  if (eintrag.status === 'chat') return eintrag;
+  if (eintrag.status === 'geplant') return mitChat({ id: eintrag.id, status: eintrag.status });
   try {
-    return await stelleMailZu(db, mailer, eintrag.id);
+    return mitChat(await stelleMailZu(db, mailer, eintrag.id));
   } catch (err) {
     console.error('sendNotification: Zustellversuch konnte nicht gespeichert werden', err);
-    return { id: eintrag.id, status: 'eingereiht', fehler: err.message };
+    return mitChat({ id: eintrag.id, status: 'eingereiht', fehler: err.message });
   }
 }
 
 // Wie sendNotification für mehrere Mails, wartet aber nicht auf SMTP: alle Mails werden zuerst eingereiht (lokale DB, schnell),
 // die Zustellung läuft danach nacheinander im Hintergrund. Scheitert oder dauert sie, bleibt die Zeile 'eingereiht' und der Job
-// mail-zustellung wiederholt sie. Wirft nie. Ohne Mailer wird nur eingereiht. @returns {Array<{id, status}>} die eingereihten Zeilen
+// mail-zustellung wiederholt sie. Wirft nie. Ohne Mailer wird nur eingereiht. Chat-Zeilen gehen bei registriertem Chat-Transport
+// ebenfalls im Hintergrund hinaus (sonst holt sie der Job). @returns {Array<{id, status, chat}>} die eingereihten Zeilen
 export function sendeNotificationsImHintergrund(db, mailer, mails) {
   const eingereiht = [];
   for (const mail of mails) {
@@ -148,6 +205,7 @@ export function sendeNotificationsImHintergrund(db, mailer, mails) {
       console.error(`Benachrichtigung ${mail.typ} konnte nicht eingereiht werden`, err);
     }
   }
+  for (const eintrag of eingereiht) stelleChatImHintergrundZu(db, eintrag);
   if (mailer) {
     void (async () => {
       for (const eintrag of eingereiht) {

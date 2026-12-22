@@ -23,7 +23,7 @@
 
         <form method="post" action="/meine-benachrichtigungen">
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-          <h2 class="einst-titel">Mail: Wie oft?</h2>
+          <h2 class="h5 einst-titel">Mail: Wie oft?</h2>
           <div class="einst-gruppe">
           <% [
             ['sofort', 'Sofort'],
@@ -45,7 +45,7 @@
         </form>
 
         <% if (locals.chat) { %>
-        <h2 class="einst-titel einst-titel-gross" id="chat">CT-Chat</h2>
+        <h2 class="h5 einst-titel einst-titel-gross" id="chat">CT-Chat</h2>
         <p class="einst-fuss einst-fuss-oben">Optional kannst du Benachrichtigungen zusätzlich im ChurchTools-Chat erhalten. Der Chat ist einseitig: Antworten werden nicht gelesen. Sicherheits- und Systemmeldungen sowie Mails mit Anhang kommen immer per Mail.</p>
         <% if (chat.meldung) { %>
           <div class="alert alert-success"><%= chat.meldung %></div>
@@ -76,7 +76,7 @@
         <form method="post" action="/meine-benachrichtigungen/kanaele">
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
 
-          <h3 class="einst-titel">Was kommt wohin?</h3>
+          <h2 class="h5 einst-titel">Was kommt wohin?</h2>
           <div class="einst-gruppe">
             <div class="einst-zeile einst-kopfzeile" aria-hidden="true">
               <span class="einst-name">Bereich</span>
@@ -104,7 +104,7 @@
 
           <% const wochentage = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']; %>
           <% [['mail', 'Zusammenfassung Mail', chat.mailTakt], ['chat', 'Zusammenfassung Chat', chat.chatTakt]].forEach(([kanal, titel, t]) => { %>
-            <h3 class="einst-titel"><%= titel %></h3>
+            <h2 class="h5 einst-titel"><%= titel %></h2>
             <div class="einst-gruppe">
               <% if (kanal === 'chat') { %>
               <div class="einst-zeile">
@@ -135,7 +135,7 @@
             </p>
           <% }) %>
 
-          <h3 class="einst-titel">Ruhezeit im Chat</h3>
+          <h2 class="h5 einst-titel">Ruhezeit im Chat</h2>
           <div class="einst-gruppe">
             <div class="einst-zeile">
               <label for="ruhe-von">Von</label>

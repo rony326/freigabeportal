@@ -146,14 +146,22 @@ function letzterWochenTermin(jetztDatum, wochentag, zielMinuten) {
   return zuercherZuUtc(tag.getUTCFullYear(), tag.getUTCMonth() + 1, tag.getUTCDate(), Math.floor(zielMinuten / 60), zielMinuten % 60);
 }
 
+// Letzter täglicher Termin (heute zur Uhrzeit, wenn erreicht, sonst gestern; Zürcher Zeit) bis einschliesslich `jetzt`.
+function letzterTagesTermin(jetztDatum, zielMinuten) {
+  const o = ortszeit(jetztDatum);
+  const tageZurueck = o.stunde * 60 + o.minute < zielMinuten ? 1 : 0;
+  const tag = new Date(Date.UTC(o.jahr, o.monat - 1, o.tag - tageZurueck));
+  return zuercherZuUtc(tag.getUTCFullYear(), tag.getUTCMonth() + 1, tag.getUTCDate(), Math.floor(zielMinuten / 60), zielMinuten % 60);
+}
+
 /**
- * Ist der Digest dieses Takts jetzt fällig?
- * - täglich: Uhrzeit (Zürcher Zeit) erreicht und heute noch nicht gesendet.
- * - wöchentlich: der letzte Termin (gewählter Wochentag zur Uhrzeit) liegt nach dem Bezugszeitpunkt, also wurde er noch nicht
- *   bedient -- auch an einem späteren Tag (Nachholen nach Neustart/Ausfall). Bezug ist der spätere von `zuletztAm` (letzter
- *   Digest) und `aeltesteZeile` (Einreihzeit der ältesten wartenden Zeile; so löst ein lange zurückliegender letzter Digest
- *   bei neuen Zeilen nicht sofort einen Versand aus). Ohne beide gilt nur der Termin selbst (heute ist der Wochentag).
- *   Wurde heute schon gesendet, wartet der Rest bis zum nächsten Termin.
+ * Ist der Digest dieses Takts jetzt fällig? Massgebend ist der letzte Termin (täglich: heute bzw. gestern zur Uhrzeit;
+ * wöchentlich: letzte Wiederkehr des Wochentags zur Uhrzeit; Zürcher Zeit). Fällig, wenn der Bezugszeitpunkt vor diesem
+ * Termin liegt, der Termin also noch nicht bedient wurde -- auch später (Nachholen nach Neustart/Ausfall, auch über
+ * Mitternacht). Bezug ist der spätere von `zuletztAm` (letzter Digest) und `aeltesteZeile` (Einreihzeit der ältesten
+ * wartenden Zeile): eine erst nach dem Termin eingereihte Zeile wartet bis zum nächsten Termin, und ein lange zurückliegender
+ * letzter Digest löst bei neuen Zeilen keinen sofortigen Versand aus. Ohne beide Bezüge gilt nur der Termin selbst (heute
+ * erreicht). Wöchentlich: wurde heute schon gesendet, wartet der Rest bis zum nächsten Termin.
  * @param {{taktung: string, uhrzeit: string, wochentag: number}} takt
  * @param {{jetzt: Date|number|string, zuletztAm?: string|null, aeltesteZeile?: string|null}} optionen
  */
@@ -162,14 +170,15 @@ export function digestFaellig(takt, { jetzt, zuletztAm = null, aeltesteZeile = n
   const jetztDatum = new Date(jetzt);
   const ziel = inMinuten(takt.uhrzeit);
   if (ziel == null) return false;
-  if (zuletztAm && ortsDatum(new Date(zuletztAm)) === ortsDatum(jetztDatum)) return false;
+  let termin;
   if (takt.taktung === 'taeglich') {
-    const o = ortszeit(jetztDatum);
-    return o.stunde * 60 + o.minute >= ziel;
+    termin = letzterTagesTermin(jetztDatum, ziel);
+  } else {
+    if (zuletztAm && ortsDatum(new Date(zuletztAm)) === ortsDatum(jetztDatum)) return false;
+    const wochentag = Number(takt.wochentag);
+    if (!Number.isInteger(wochentag) || wochentag < 1 || wochentag > 7) return false;
+    termin = letzterWochenTermin(jetztDatum, wochentag, ziel);
   }
-  const wochentag = Number(takt.wochentag);
-  if (!Number.isInteger(wochentag) || wochentag < 1 || wochentag > 7) return false;
-  const termin = letzterWochenTermin(jetztDatum, wochentag, ziel);
   const bezuege = [zuletztAm, aeltesteZeile].filter(Boolean).map((t) => new Date(t).getTime()).filter(Number.isFinite);
   if (!bezuege.length) return ortsDatum(termin) === ortsDatum(jetztDatum);
   return Math.max(...bezuege) < termin.getTime();

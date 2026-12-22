@@ -828,8 +828,10 @@ async function pruefeChatRaeume(db, config, transport) {
   return { geprueft, geaendert };
 }
 
-// true, wenn Chat-Zeilen oder persönliche Digests (Chat oder Mail) jetzt fällig sind.
+// true, wenn Chat-Zeilen oder persönliche Digests (Chat oder Mail) jetzt fällig sind. Im Wartungsmodus nie (es würde nichts
+// gesendet, aber alle 5 Minuten ein leerer Lauf protokolliert).
 function hatFaelligeChatOderDigestArbeit(db, jetzt) {
+  if (istWartungsmodusAktiv(db)) return false;
   return listFaelligeChats(db, new Date(jetzt).toISOString(), 1).length > 0
     || faelligeChatDigests(db, jetzt).length > 0
     || faelligePersoenlicheMailDigests(db, jetzt).length > 0;

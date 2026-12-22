@@ -189,8 +189,11 @@ function mailPerson(db, id, email, wahl) {
   upsertPerson(db, { id, vorname: `V${id}`, nachname: `N${id}`, email, gruppen: [], loggedInNow: false });
   setzeBenachrichtigung(db, id, wahl);
 }
-function zuweisung(db, to, n) {
-  return reiheBenachrichtigungEin(db, { to, typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'X', jobDateiname: `r${n}.pdf`, grund: 'G', link: 'L' } });
+// Einreihzeit auf die simulierte Uhr setzen (reiheBenachrichtigungEin nimmt die echte Uhr).
+function zuweisung(db, to, n, eingereihtAm = UM('06:00')) {
+  const r = reiheBenachrichtigungEin(db, { to, typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'X', jobDateiname: `r${n}.pdf`, grund: 'G', link: 'L' } });
+  db.prepare('UPDATE mail_log SET eingereiht_am = ? WHERE id = ?').run(new Date(eingereihtAm).toISOString(), r.id);
+  return r;
 }
 
 test('eigene Mail-Digest-Uhrzeit: Tagesjob überspringt, mail-zustellung bedient zur gewählten Zeit', async () => {
@@ -224,10 +227,13 @@ test('eigene Mail-Digest-Uhrzeit: Tagesjob überspringt, mail-zustellung bedient
   assert.match(log[0].details, /persönliche Digest-Mails: 1/);
 
   // Neuer Eintrag am selben Abend wartet bis morgen 16:30
-  zuweisung(db, 'eigen@example.org', 3);
+  zuweisung(db, 'eigen@example.org', 3, UM('16:45'));
   const abend = stubMailer();
   await runMailZustellungJob(db, CONFIG, abend, { jetzt: UM('17:00') });
   assert.equal(abend.sent.length, 0);
+  const folgetag = stubMailer();
+  await runMailZustellungJob(db, CONFIG, folgetag, { jetzt: UM('16:30', '2026-12-23') });
+  assert.deepEqual(folgetag.sent.map((m) => m.to), ['eigen@example.org']);
   db.close();
 });
 
@@ -293,5 +299,42 @@ test('mail-zustellung: fällige Chat-Zeilen ohne registrierten Transport fallen 
   assert.equal(chats(db)[0].status, 'fehlgeschlagen');
   assert.equal(chats(db)[0].fehler_details, 'Chat ausgeschaltet oder nicht konfiguriert');
   assert.equal(listMailLog(db).length, 1);
+  db.close();
+});
+
+test('Chat-Digest täglich: kommt eine Zeile erst nach der Uhrzeit (ohne Digest an diesem Tag), wartet sie bis zum nächsten Tag', async () => {
+  const db = neueDb();
+  setzeKanalTakt(db, '7', 'chat', { taktung: 'taeglich', uhrzeit: '08:15', wochentag: null });
+  geplant(db, 1, UM('14:00'));
+  const t = createMemoryTransport();
+  assert.equal((await stelleChatDigestsZu(db, t, { jetzt: UM('14:05') })).versendet, 0);
+  assert.equal((await stelleChatDigestsZu(db, t, { jetzt: UM('08:15', '2026-12-23') })).versendet, 1);
+  db.close();
+});
+
+test('Wartungsmodus: mail-zustellung schreibt für Chat-/Digest-Arbeit keinen Lauf', async () => {
+  const db = neueDb();
+  setConfigValue(db, 'wartungsmodus_aktiv', '1');
+  setzeKanalTakt(db, '7', 'chat', { taktung: 'taeglich', uhrzeit: '08:00', wochentag: null });
+  geplant(db, 1, UM('07:00'));
+  reiheChatEin(db, { person: person(db), typ: 'zuweisung', jobId: 2, variablen: { belegArt: 'Rechnung' }, mail: MAIL, jetzt: UM('08:00') });
+  const r = await runMailZustellungJob(db, CONFIG, stubMailer(), { jetzt: UM('09:00') });
+  assert.equal(r.status, 'uebersprungen');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cron_log WHERE job = 'mail-zustellung'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_ereignisse WHERE objekt = 'hintergrundlauf'").get().n, 0);
+  db.close();
+});
+
+test('persönlicher Mail-Digest: Zeile nach der Uhrzeit ohne Digest am selben Tag wartet bis morgen', async () => {
+  const db = neueDb({ chatAktiv: false });
+  mailPerson(db, '1', 'eigen@example.org', 'taeglich');
+  setzeKanalTakt(db, '1', 'mail', { taktung: 'taeglich', uhrzeit: '08:15', wochentag: null });
+  zuweisung(db, 'eigen@example.org', 1, UM('14:00'));
+  const mittag = stubMailer();
+  assert.equal((await runMailZustellungJob(db, CONFIG, mittag, { jetzt: UM('14:05') })).status, 'uebersprungen');
+  assert.equal(mittag.sent.length, 0);
+  const morgen = stubMailer();
+  await runMailZustellungJob(db, CONFIG, morgen, { jetzt: UM('08:15', '2026-12-23') });
+  assert.equal(morgen.sent.length, 1);
   db.close();
 });

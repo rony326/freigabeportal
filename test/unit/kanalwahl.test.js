@@ -220,3 +220,28 @@ test('sicherheitsalarm und iban-aenderung: chatfähig und durchbrechen die Ruhez
   const nacht = new Date('2027-01-10T22:30:00Z');
   for (const typ of ['sicherheitsalarm', 'iban-aenderung']) assert.equal(fruehesterChatZeitpunkt(ruhe, typ, nacht).getTime(), nacht.getTime());
 });
+
+test('digestFaellig täglich: wartet auf den gewählten Zeitpunkt (Bezug letzter Digest / älteste Zeile)', () => {
+  const takt = { taktung: 'taeglich', uhrzeit: '08:15', wochentag: 1 };
+  const um = (tag, hhmm) => new Date(`${tag}T${hhmm}:00+01:00`);
+  // (a) um 08:15 wartete nichts; Zeile kommt um 14:00 -> um 14:05 nicht fällig, am Folgetag um 08:15 schon
+  const a = { zuletztAm: '2026-12-20T07:15:10.000Z', aeltesteZeile: um('2026-12-22', '14:00').toISOString() };
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '14:05'), ...a }), false);
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-23', '08:10'), ...a }), false);
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-23', '08:15'), ...a }), true);
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '14:05'), aeltesteZeile: a.aeltesteZeile }), false);
+  // (b) Zeile wartete schon vor der Uhrzeit, noch nicht gesendet -> ab 08:15 fällig
+  const b = { zuletztAm: '2026-12-21T07:15:10.000Z', aeltesteZeile: um('2026-12-22', '07:00').toISOString() };
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '08:14'), ...b }), false);
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '08:15'), ...b }), true);
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '11:00'), ...b }), true);
+  // (c) Zeile seit gestern Abend, System um 08:15 aus -> um 09:00 nachholen
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '09:00'), zuletztAm: '2026-12-21T07:15:10.000Z', aeltesteZeile: um('2026-12-21', '20:00').toISOString() }), true);
+  // ... auch nach Mitternacht vor der Uhrzeit (Termin von gestern verpasst)
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-23', '07:00'), zuletztAm: '2026-12-21T07:15:10.000Z', aeltesteZeile: um('2026-12-22', '07:00').toISOString() }), true);
+  // (d) nach dem Termin schon gesendet -> nicht nochmals
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '15:00'), zuletztAm: um('2026-12-22', '08:15').toISOString(), aeltesteZeile: um('2026-12-22', '07:00').toISOString() }), false);
+  // Ohne Bezug: wie bisher (Uhrzeit heute erreicht)
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '14:05') }), true);
+  assert.equal(digestFaellig(takt, { jetzt: um('2026-12-22', '08:00') }), false);
+});

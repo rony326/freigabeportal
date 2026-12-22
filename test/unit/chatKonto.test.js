@@ -130,3 +130,20 @@ test('aktualisiereAlleEingeladenen: prüft eingeladene und aktive, höchstens 50
   assert.ok(n <= 52 && n >= 50, `n=${n}`);
   db.close();
 });
+
+test('aktualisiereAlleEingeladenen: aktive Räume höchstens einmal pro Stunde, eingeladene jeden Lauf', async () => {
+  const db = neueDb();
+  setzeCtGuid(db, '8', GUID.replace('CF21', 'CF22'));
+  const geprueft = [];
+  const t = createMemoryTransport({ verhalten: { beitrittsStatus: (raum) => { geprueft.push(raum); return raum === '!ein' ? 'invite' : 'join'; } } });
+  const vor = (min) => new Date(Date.now() - min * 60000).toISOString();
+  speichereChatRaum(db, '7', { status: 'eingeladen', raum_id: '!ein', letzter_check_am: vor(1) });
+  speichereChatRaum(db, '8', { status: 'aktiv', raum_id: '!akt', letzter_check_am: vor(30) });
+  assert.equal(await aktualisiereAlleEingeladenen(db, CONFIG, t), 1);
+  assert.deepEqual(geprueft, ['!ein']);
+  speichereChatRaum(db, '8', { letzter_check_am: vor(61) });
+  geprueft.length = 0;
+  assert.equal(await aktualisiereAlleEingeladenen(db, CONFIG, t), 2);
+  assert.deepEqual(geprueft.sort(), ['!akt', '!ein']);
+  db.close();
+});

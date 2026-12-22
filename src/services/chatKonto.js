@@ -107,15 +107,20 @@ export async function aktualisiereBeitritt(db, config, transport, personId) {
   }
 }
 
+// Aktive Räume werden höchstens so oft erneut geprüft (eingeladene jeden Lauf).
+const AKTIV_PRUEFABSTAND_MS = 60 * 60 * 1000;
+
 /**
- * Für den Job: prüft alle eingeladenen Räume und je Lauf höchstens 50 aktive (ältester Check zuerst).
+ * Für den Job: prüft alle eingeladenen Räume und je Lauf höchstens 50 aktive, die seit mindestens 60 Minuten nicht mehr
+ * geprüft wurden (ältester Check zuerst).
  * @returns {Promise<number>} Anzahl geprüfter Räume
  */
-export async function aktualisiereAlleEingeladenen(db, config, transport) {
+export async function aktualisiereAlleEingeladenen(db, config, transport, { jetzt = Date.now() } = {}) {
   const eingeladene = db.prepare("SELECT person_id FROM chat_raeume WHERE status = 'eingeladen' AND raum_id IS NOT NULL").all();
   const aktive = db.prepare(
-    "SELECT person_id FROM chat_raeume WHERE status = 'aktiv' AND raum_id IS NOT NULL ORDER BY letzter_check_am IS NOT NULL, letzter_check_am ASC LIMIT ?"
-  ).all(MAX_AKTIVE_PRO_LAUF);
+    `SELECT person_id FROM chat_raeume WHERE status = 'aktiv' AND raum_id IS NOT NULL AND (letzter_check_am IS NULL OR letzter_check_am <= ?)
+     ORDER BY letzter_check_am IS NOT NULL, letzter_check_am ASC LIMIT ?`
+  ).all(new Date(jetzt - AKTIV_PRUEFABSTAND_MS).toISOString(), MAX_AKTIVE_PRO_LAUF);
   let n = 0;
   for (const { person_id } of [...eingeladene, ...aktive]) {
     try {

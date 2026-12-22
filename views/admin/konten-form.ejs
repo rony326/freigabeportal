@@ -9,64 +9,24 @@
     <% } %>
     <form method="post" action="<%= konto ? `/admin/konten/${konto.id}` : '/admin/konten' %>" class="col-12 col-md-8 col-lg-6">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <div class="mb-3">
-        <label class="form-label" for="kontonummer">Kontonummer</label>
-        <input type="text" class="form-control" id="kontonummer" name="kontonummer" value="<%= values.kontonummer || '' %>" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="bezeichnung">Bezeichnung</label>
-        <input type="text" class="form-control" id="bezeichnung" name="bezeichnung" value="<%= values.bezeichnung || '' %>" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="buchungsart">Buchungsart</label>
-        <select class="form-select" id="buchungsart" name="buchungsart">
-          <% BUCHUNGSARTEN.forEach((art) => { %>
-            <option value="<%= art %>" <%= (values.buchungsart || 'beides') === art ? 'selected' : '' %>><%= BUCHUNGSART_LABEL[art] %></option>
-          <% }) %>
-        </select>
-        <div class="form-text">Was auf dieses Konto gebucht werden darf. Die Kontierung zeigt nur passende Konten an.</div>
+      <% const personenOptionen = (wahl) => [{ wert: '', label: '— wählen —' }].concat(personen.map((p) => ({ wert: p.churchtools_person_id, label: p.vorname + ' ' + p.nachname, gewaehlt: wahl === p.churchtools_person_id }))); %>
+      <h2 class="h5 einst-titel">Konto</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'feld', name: 'kontonummer', id: 'kontonummer', label: 'Kontonummer', wert: values.kontonummer || '', attribute: { required: true } }) %>
+        <%- include('../_einst_zeile', { typ: 'feld', breit: true, name: 'bezeichnung', id: 'bezeichnung', label: 'Bezeichnung', wert: values.bezeichnung || '', attribute: { required: true } }) %>
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'buchungsart', id: 'buchungsart', label: 'Buchungsart',
+          text: 'Was auf dieses Konto gebucht werden darf. Die Kontierung zeigt nur passende Konten an.',
+          optionen: BUCHUNGSARTEN.map((art) => ({ wert: art, label: BUCHUNGSART_LABEL[art], gewaehlt: (values.buchungsart || 'beides') === art })) }) %>
       </div>
 
-      <div class="mb-3">
-        <label class="form-label" for="freigeber1Id">Freigeber 1</label>
-        <select class="form-select" id="freigeber1Id" name="freigeber1Id" required>
-          <option value="">— wählen —</option>
-          <% personen.forEach((p) => { %>
-            <option value="<%= p.churchtools_person_id %>" <%= values.freigeber1Id === p.churchtools_person_id ? 'selected' : '' %>><%= p.vorname %> <%= p.nachname %></option>
-          <% }) %>
-        </select>
+      <h2 class="h5 einst-titel">Freigabe</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'freigeber1Id', id: 'freigeber1Id', label: 'Freigeber 1', attribute: { required: true }, optionen: personenOptionen(values.freigeber1Id) }) %>
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'stellvertreter1Id', id: 'stellvertreter1Id', label: 'Stellvertreter 1', attribute: { required: true }, optionen: personenOptionen(values.stellvertreter1Id) }) %>
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'freigeber2Id', id: 'freigeber2Id', label: 'Freigeber 2', attribute: { required: true }, optionen: personenOptionen(values.freigeber2Id) }) %>
+        <%- include('../_einst_zeile', { typ: 'auswahl', name: 'stellvertreter2Id', id: 'stellvertreter2Id', label: 'Stellvertreter 2', attribute: { required: true }, optionen: personenOptionen(values.stellvertreter2Id) }) %>
       </div>
 
-      <div class="mb-3">
-        <label class="form-label" for="stellvertreter1Id">Stellvertreter 1</label>
-        <select class="form-select" id="stellvertreter1Id" name="stellvertreter1Id" required>
-          <option value="">— wählen —</option>
-          <% personen.forEach((p) => { %>
-            <option value="<%= p.churchtools_person_id %>" <%= values.stellvertreter1Id === p.churchtools_person_id ? 'selected' : '' %>><%= p.vorname %> <%= p.nachname %></option>
-          <% }) %>
-        </select>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label" for="freigeber2Id">Freigeber 2</label>
-        <select class="form-select" id="freigeber2Id" name="freigeber2Id" required>
-          <option value="">— wählen —</option>
-          <% personen.forEach((p) => { %>
-            <option value="<%= p.churchtools_person_id %>" <%= values.freigeber2Id === p.churchtools_person_id ? 'selected' : '' %>><%= p.vorname %> <%= p.nachname %></option>
-          <% }) %>
-        </select>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label" for="stellvertreter2Id">Stellvertreter 2</label>
-        <select class="form-select" id="stellvertreter2Id" name="stellvertreter2Id" required>
-          <option value="">— wählen —</option>
-          <% personen.forEach((p) => { %>
-            <option value="<%= p.churchtools_person_id %>" <%= values.stellvertreter2Id === p.churchtools_person_id ? 'selected' : '' %>><%= p.vorname %> <%= p.nachname %></option>
-          <% }) %>
-        </select>
-      </div>
-
-      <button type="submit" class="btn btn-primary">Speichern</button>
+      <button type="submit" class="btn btn-primary mt-3">Speichern</button>
     </form>
 <%- include('../_seite_ende') %>

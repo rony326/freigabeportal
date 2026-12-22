@@ -137,12 +137,14 @@
               <div class="row g-2 mb-3">
                 <div class="col-12 col-sm-6">
                   <label class="form-label" for="betrag">Betrag</label>
-                  <div class="<%= ki.betrag ? 'input-group' : '' %>">
+                  <div class="<%= (ki.betrag || (locals.waehrungen || []).length > 1) ? 'input-group' : '' %>">
+                  <% if ((locals.waehrungen || []).length > 1) { %><select class="form-select flex-grow-0" style="width: auto" id="waehrung" name="waehrung" aria-label="Währung"><% waehrungen.forEach((w) => { %><option value="<%= w.code %>"<%= w.code === (values.waehrung || 'CHF') ? ' selected' : '' %>><%= w.code %></option><% }) %></select><% } %>
                   <input type="text" inputmode="decimal" class="form-control<%= ff.betrag ? ' is-invalid' : '' %><%= kiKlasse('betrag') %>" id="betrag" name="betrag" value="<%= values.betrag || '' %>" placeholder="z.B. 123.45" required<%- ffAttr(ff, 'betrag') %><%- kiAttr('betrag') %>>
 <% if (ki.betrag) { %><%- include('_ki_bestaetigen', { feld: 'betrag', bestaetigt: Boolean(haken.betrag) }) %><% } %>
                 </div>
 <% if (ki.betrag && !ff.betrag) { %><div class="form-text ki-hinweis" id="betrag-ki-hinweis" data-ki-hinweis="betrag"<%= haken.betrag ? ' hidden' : '' %>>Automatisch erkannt – bitte prüfen und mit dem Haken bestätigen oder korrigieren.</div><% } %>
 <% if (ff.betrag) { %><div class="invalid-feedback d-block" id="betrag-fehler"><%= ff.betrag %></div><% } %>
+<% if (ff.waehrung) { %><div class="invalid-feedback d-block" id="waehrung-fehler"><%= ff.waehrung %></div><% } %>
                 </div>
                 <div class="col-12 col-sm-6">
                   <label class="form-label" for="zahlungsziel">Zahlungsziel</label>

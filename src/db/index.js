@@ -54,6 +54,9 @@ const JOBS_TABLE_MIGRATIONS = [
   { column: 'qr_betrag', ddl: 'ALTER TABLE jobs ADD COLUMN qr_betrag TEXT' },
   { column: 'qr_waehrung', ddl: 'ALTER TABLE jobs ADD COLUMN qr_waehrung TEXT' },
   { column: 'qr_creditor_name', ddl: 'ALTER TABLE jobs ADD COLUMN qr_creditor_name TEXT' },
+  // Fremdwährungen (docs/waehrungen.md): NULL = CHF. kurs_zu_chf ist der bei der Kontierung eingefrorene Kurs (CHF je 1 Einheit).
+  { column: 'waehrung', ddl: 'ALTER TABLE jobs ADD COLUMN waehrung TEXT' },
+  { column: 'kurs_zu_chf', ddl: 'ALTER TABLE jobs ADD COLUMN kurs_zu_chf REAL' },
   { column: 'qr_erkannt_am', ddl: 'ALTER TABLE jobs ADD COLUMN qr_erkannt_am TEXT' },
   { column: 'typ', ddl: 'ALTER TABLE jobs ADD COLUMN typ TEXT' },
   { column: 'rechnungsposition', ddl: 'ALTER TABLE jobs ADD COLUMN rechnungsposition TEXT' },
@@ -1127,6 +1130,19 @@ function migrateKommentareSchema(db) {
   );`);
 }
 
+// Währungen (docs/waehrungen.md): vom Admin gepflegte feste Kurse (CHF je 1 Einheit). CHF ist fest und steht nicht in der Tabelle.
+// EUR ist vorbereitet, aber inaktiv und ohne Kurs, bis die Administration ihn setzt. Audit-Trigger: migrateSecuritySchema.
+function migrateWaehrungenSchema(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS waehrungen (
+    code TEXT PRIMARY KEY CHECK (length(code) = 3 AND code = upper(code) AND code != 'CHF'),
+    kurs REAL CHECK (kurs IS NULL OR kurs > 0),
+    aktiv INTEGER NOT NULL DEFAULT 0,
+    geaendert_am TEXT,
+    geaendert_von TEXT
+  )`);
+  db.exec(`INSERT OR IGNORE INTO waehrungen (code, kurs, aktiv) VALUES ('EUR', NULL, 0)`);
+}
+
 // Hinzuziehungen (docs/kommentare.md): Wer in einem Kommentar per @Name erwähnt wird und den Vorgang bisher nicht sehen durfte,
 // bekommt Lesezugriff auf genau diesen einen Vorgang (PDF, Details, Verlauf, Kommentare), ohne Aktionen. Eine Zeile je Person und
 // Vorgang, unveränderlich (kein Widerruf); Audit-Trigger: migrateSecuritySchema.
@@ -1466,6 +1482,7 @@ export function openDatabase(dbPath) {
   migrateKommentarMailTyp(db);
   migrateKommentareSchema(db);
   migrateHinzuziehungenSchema(db);
+  migrateWaehrungenSchema(db);
   migrateRapporteSchema(db);
   migrateRapportChecks(db);
   migrateBetrugserkennungChecks(db);

@@ -26,6 +26,7 @@ import {
   getEffectiveFreigeber2Id,
   markJobAufgesplittet,
   setJobBetrag,
+  setJobWaehrung,
   setJobKreditor,
   setJobRechnungsangaben,
   setJobTyp,
@@ -39,6 +40,7 @@ import {
 import { getKontoById, listKonten, kontoErlaubtFuerTyp } from '../db/kontenRepo.js';
 import { listKreditorenWaehlbar, getKreditorById, istKreditorVollstaendig, ZAHLUNGSARTEN, ZAHLUNGSART_LABEL } from '../db/kreditorenRepo.js';
 import { findKreditorIbanByIban } from '../db/kreditorIbanRepo.js';
+import { listWaehlbareWaehrungen, waehlbarerKurs } from '../db/waehrungenRepo.js';
 import { brauchtManuelleIbanPruefung, ibanEndungPasst, ermittleBefunde, befundeHash } from '../services/betrugspruefung.js';
 import { speichereBestaetigung } from '../db/auffaelligkeitenRepo.js';
 import { sendeAuffaelligkeitenWarnung, bestaetigungsKommentar } from '../services/auffaelligkeitenWarnung.js';
@@ -129,7 +131,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
   const LIEFERANT_NUR_ADMIN_HINWEIS = 'Neue Lieferanten legt die Administration an.';
   const darfLieferantenAnlegen = (person) => personHasPermission(db, config, person, 'kreditoren_verwalten');
 
-  const lieferantAnsicht = (req) => ({ darfLieferantAnlegen: darfLieferantenAnlegen(req.currentPerson), ZAHLUNGSARTEN, ZAHLUNGSART_LABEL });
+  // Enthält auch die wählbaren Währungen (docs/waehrungen.md), weil jede Kontierungsansicht diese Locals bekommt.
+  const lieferantAnsicht = (req) => ({ darfLieferantAnlegen: darfLieferantenAnlegen(req.currentPerson), ZAHLUNGSARTEN, ZAHLUNGSART_LABEL, waehrungen: listWaehlbareWaehrungen(db) });
 
   const loadAuthorizedJob = (req, res, optionen) => ladeKontierbarenJob(db, config, req, res, optionen);
   const ladeKontenFuerJob = (req, job) => ladeKontenFuerJobService(db, req, job);
@@ -162,6 +165,21 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
   // wie in der normalen Kontierung.
   const normalisiereTyp = (typ) => (typ === 'gutschrift' ? 'gutschrift' : 'rechnung');
 
+  // Währung der Kontierung (docs/waehrungen.md): Auswahl aus aktiven Währungen mit Kurs; Vorbelegung = gespeicherte Währung, sonst QR-Währung (wenn wählbar), sonst CHF.
+  function vorbelegteWaehrung(job) {
+    const wahl = listWaehlbareWaehrungen(db).map((w) => w.code);
+    if (job.waehrung && wahl.includes(job.waehrung)) return job.waehrung;
+    return job.qr_waehrung && wahl.includes(job.qr_waehrung) ? job.qr_waehrung : 'CHF';
+  }
+
+  // Gesendete Währung prüfen: fehlt das Feld (ältere Formulare), gilt die Vorbelegung; sonst muss sie wählbar sein.
+  // @returns {{waehrung:string, kurs:number}|{fehler:string}}
+  function leseWaehrung(roh, job) {
+    const code = typeof roh === 'string' && roh.trim() ? roh.trim().toUpperCase() : vorbelegteWaehrung(job);
+    const kurs = waehlbarerKurs(db, code);
+    return kurs === null ? { fehler: `Die Währung «${code.slice(0, 3)}» ist nicht wählbar. Die Administration pflegt die Währungen.` } : { waehrung: code, kurs };
+  }
+
   // View-Local `split`: der Aufsplitten-Assistent in der rechten Spalte der Kontierungsseite (views/_aufsplitten_assistent.ejs).
   // Ohne `abweichend` der Ausgangszustand (geschlossen, vorbelegt aus dem Vorgang); `abweichend` trägt die Eingaben eines
   // abgesendeten Formulars. Muss bei jedem Rendern von views/kontierung.ejs gesetzt sein.
@@ -174,6 +192,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       offen: Boolean(abweichend.offen),
       schritt: abweichend.schritt || 1,
       gesamtbetrag: abweichend.gesamtbetrag ?? (job.betrag || job.qr_betrag || job.betrag_vorschlag || ''),
+      waehrung: abweichend.waehrung ?? vorbelegteWaehrung(job),
       versandkosten: abweichend.versandkosten || '',
       teile: abweichend.teile ?? [
         { kontoId: '', betrag: '', interessenskonflikt: false },
@@ -220,6 +239,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
         // Vorrang: kontierter Betrag → QR-Code → Betrag aus dem n8n-Upload (betrag_vorschlag); gleiche Reihenfolge wie die Listen
         // (services/vorabAngaben.js).
         betrag: job.betrag || (qrInfo && qrInfo.betrag) || job.betrag_vorschlag || '',
+        waehrung: vorbelegteWaehrung(job),
         // Zahlungsziel/Rechnungsnummer: bei einem neuen Vorgang ggf. schon von n8n vorbefüllt (services/eingangVorbefuellung.js),
         // sonst aus einer früheren Kontierung. KI-Werte (services/kiBestaetigung.js) brauchen beim Speichern einen Haken oder eine Änderung.
         zahlungsziel: job.zahlungsziel || '',
@@ -343,6 +363,9 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       const begruendung = text(req.body.begruendung, 'Begründung', MAX_LAENGE.text, 'begruendung');
       const absender = text(req.body.absender, 'Absender', MAX_LAENGE.einzeilig, 'absender');
       const betrag = text(req.body.betrag, 'Betrag', MAX_LAENGE.betrag, 'betrag');
+      const waehrungWahl = leseWaehrung(req.body.waehrung, job);
+      const waehrung = waehrungWahl.waehrung ?? vorbelegteWaehrung(job);
+      const kursZuChf = waehrungWahl.kurs ?? 1;
       const zahlungsziel = text(req.body.zahlungsziel, 'Zahlungsziel', MAX_LAENGE.kennung, 'zahlungsziel');
       // Massgeblich ist der Formularwert: Er ersetzt beim Speichern eine von n8n vorbefüllte Rechnungsnummer (ebenso Betrag,
       // Zahlungsziel, Lieferant). Duplikat-Check und Betrugserkennung unten prüfen diesen Wert, nicht den Upload. Ist er
@@ -353,7 +376,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       const jobTyp = typ === 'gutschrift' ? 'gutschrift' : 'rechnung';
       const ibanEndung = normalizeIban(typeof req.body.ibanEndung === 'string' ? req.body.ibanEndung : '');
       const pruefBemerkung = (typeof req.body.pruefBemerkung === 'string' ? req.body.pruefBemerkung.trim() : '').slice(0, PRUEF_BEMERKUNG_MAX);
-      const values = { kontoId, interessenskonflikt, begruendung, absender, betrag, zahlungsziel, rechnungsnummer, kreditorId, typ: jobTyp, ibanEndung, pruefBemerkung, bestaetigt: hakenAusBody(req.body) };
+      const values = { kontoId, interessenskonflikt, begruendung, absender, betrag, waehrung, zahlungsziel, rechnungsnummer, kreditorId, typ: jobTyp, ibanEndung, pruefBemerkung, bestaetigt: hakenAusBody(req.body) };
 
       const renderSeite = (status, { fehler = neueFehler(), auffaelligkeiten = null } = {}) => {
         // Offene KI-Bestätigungen als eigenes Banner unter «Quelle», nicht in der roten Fehlerliste (views/_ki_banner.ejs).
@@ -559,6 +582,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       if (hatKonflikt && !begruendung) {
         errors.add('begruendung', 'Bei einem Interessenskonflikt ist eine Begründung Pflicht.');
       }
+      if (waehrungWahl.fehler) errors.add('waehrung', waehrungWahl.fehler);
       if (!betrag) {
         errors.add('betrag', 'Bitte einen Betrag angeben.');
       } else if (!BETRAG_PATTERN.test(betrag)) {
@@ -603,7 +627,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       // berechneten Befunde wird nichts gespeichert und keine Mail verschickt. Ändert sich ein
       // Befund (anderer Betrag, neue Rechnung im Zeitfenster …), passt der Hash nicht mehr und das
       // Popup erscheint erneut.
-      const befunde = ermittleBefunde(db, { job, kreditor, betrag, typ: jobTyp, ibanEndung: ibanManuellNoetig ? ibanEndung : null, rechnungsnummer });
+      const befunde = ermittleBefunde(db, { job, kreditor, betrag, typ: jobTyp, ibanEndung: ibanManuellNoetig ? ibanEndung : null, rechnungsnummer, waehrung, kurs: kursZuChf });
       const hash = befunde.length > 0 ? befundeHash(befunde) : null;
       if (hash && req.body.auffaelligkeitenHash !== hash) {
         protokolliereAngezeigteAuffaelligkeiten(job.id, req.currentPerson, befunde);
@@ -643,6 +667,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
           lieferant: kreditor ? kreditor.name : null,
           kreditorId: kreditor ? kreditor.id : null,
           typ: jobTyp,
+          waehrung,
+          kursZuChf,
         });
         if (eskaliertAnAdmin) {
           createFreigabe(db, {
@@ -756,7 +782,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
         // Rechnungsnummer-Prüfung nicht schon angeschlagen hat, damit es nur eine Warnung gibt.
         const doppelrechnungen = duplikate.length > 0
           ? []
-          : findMoeglicheDoppelrechnungen(db, { job, kreditorId: kreditor.id, betrag: values.betrag, zahlungsziel: values.zahlungsziel });
+          : findMoeglicheDoppelrechnungen(db, { job, kreditorId: kreditor.id, betrag: values.betrag, zahlungsziel: values.zahlungsziel, waehrung });
         if (doppelrechnungen.length > 0) {
           const dupJobIds = doppelrechnungen.map((d) => `#${d.id}`).join(', ');
           const betragText = String(values.betrag).replace(',', '.');
@@ -1123,6 +1149,8 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       };
       const liste = (wert, feld, max) => [].concat(wert ?? []).map((eintrag) => text(eintrag, feld, max));
       const gesamtbetrag = text(req.body.gesamtbetrag, 'Gesamtbetrag', MAX_LAENGE.betrag, 1);
+      const splitWaehrung = leseWaehrung(req.body.waehrung, job);
+      const waehrung = splitWaehrung.waehrung ?? vorbelegteWaehrung(job);
       const versandkosten = text(req.body.versandkosten, 'Versandkosten', MAX_LAENGE.betrag, 1);
       const kontoIds = liste(req.body.teilKontoId, 'Konto', MAX_LAENGE.kennung);
       const betraege = liste(req.body.teilBetrag, 'Betrag', MAX_LAENGE.betrag);
@@ -1152,6 +1180,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
 
       const errors = [...new Set(eingabeFehler)];
       const fehlerInSchritt1 = (meldung) => { errors.push(meldung); startSchritt = 1; };
+      if (splitWaehrung.fehler) fehlerInSchritt1(splitWaehrung.fehler);
       if (uploadErr) {
         errors.push(uploadErr.code === 'LIMIT_FILE_SIZE' ? 'Ein Beleg darf höchstens 20 MB gross sein.' : 'Fehler beim Datei-Upload.');
       }
@@ -1282,13 +1311,13 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       }
 
       if (errors.length > 0) {
-        return renderAufsplittenForm(req, res, 400, job, konten, alleKonten, gesamtbetrag, teileEingabe, begruendung, errors, typ, { schritt: startSchritt, rechnungsangaben, versandkosten, kreditorId: kreditorIdEingabe, lieferantFehler, ibanEndung, pruefBemerkung });
+        return renderAufsplittenForm(req, res, 400, job, konten, alleKonten, gesamtbetrag, teileEingabe, begruendung, errors, typ, { waehrung, schritt: startSchritt, rechnungsangaben, versandkosten, kreditorId: kreditorIdEingabe, lieferantFehler, ibanEndung, pruefBemerkung });
       }
 
       // Prüf-Popup wie bei der Kontierung (Spec B6), aber einmal für die ganze Rechnung: gegen den
       // gewählten Lieferanten, verglichen wird der Gesamtbetrag (auch gegen den QR-Betrag). Ein
       // Hash; ohne passende Bestätigung wird nichts angelegt und keine Mail verschickt.
-      const befunde = ermittleBefunde(db, { job, kreditor: jobKreditor, betrag: gesamtbetrag, typ, ibanEndung: ibanManuellNoetig ? ibanEndung : null, rechnungsnummer: rechnungsangaben.rechnungsnummer });
+      const befunde = ermittleBefunde(db, { job, kreditor: jobKreditor, betrag: gesamtbetrag, typ, ibanEndung: ibanManuellNoetig ? ibanEndung : null, rechnungsnummer: rechnungsangaben.rechnungsnummer, waehrung, kurs: splitWaehrung.kurs ?? 1 });
       const hash = befunde.length > 0 ? befundeHash(befunde) : null;
       if (hash && req.body.auffaelligkeitenHash !== hash) {
         protokolliereAngezeigteAuffaelligkeiten(job.id, req.currentPerson, befunde);
@@ -1301,6 +1330,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
           label: `Einen Beleg für Zeile ${index + 1} hast du noch nicht gespeichert. Bitte wähle ihn hier nochmals aus, bevor du speicherst.`,
         }));
         return renderAufsplittenForm(req, res, 200, job, konten, alleKonten, gesamtbetrag, teileEingabe, begruendung, [], typ, {
+          waehrung,
           schritt: 3,
           rechnungsangaben,
           versandkosten,
@@ -1331,7 +1361,7 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       } catch (err) {
         if (!(err instanceof PdfWorkerFehler)) throw err;
         antworteSpaeterErneut(res, err, 'Aufsplitten');
-        return renderAufsplittenForm(req, res, 503, job, konten, alleKonten, gesamtbetrag, teileEingabe, begruendung, [PDF_VORUEBERGEHEND_MELDUNG], typ, { schritt: 3, rechnungsangaben, versandkosten, kreditorId: kreditorIdEingabe, ibanEndung, pruefBemerkung });
+        return renderAufsplittenForm(req, res, 503, job, konten, alleKonten, gesamtbetrag, teileEingabe, begruendung, [PDF_VORUEBERGEHEND_MELDUNG], typ, { waehrung, schritt: 3, rechnungsangaben, versandkosten, kreditorId: kreditorIdEingabe, ibanEndung, pruefBemerkung });
       }
 
       let ergebnis;
@@ -1339,6 +1369,9 @@ export function createKontierungRouter({ db, config, mailer, csrfProtection = (r
       db.exec('BEGIN');
       try {
         setJobBetrag(db, job.id, job.betrag);
+        setJobWaehrung(db, job.id, { waehrung, kursZuChf: splitWaehrung.kurs ?? 1 });
+        job.waehrung = waehrung === 'CHF' ? null : waehrung;
+        job.kurs_zu_chf = waehrung === 'CHF' ? null : (splitWaehrung.kurs ?? 1);
         setJobTyp(db, job.id, typ);
         // Vor erzeugeTeilJobs: createSplitJob übernimmt rechnungsnummer/zahlungsziel vom Elternjob-Objekt – hier die
         // geprüften Werte aus dem Assistenten.

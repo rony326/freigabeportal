@@ -107,6 +107,7 @@ export async function pruefeUndFinalisiereSplitGruppe(db, parentJobId, config = 
         kontoNummer: position.konto_kontonummer,
         kontoBezeichnung: position.konto_bezeichnung,
         betrag: position.betrag,
+        waehrung: position.waehrung ?? 'CHF',
         typ: position.typ,
         position: position.position,
         kkHinweis: position.kkHinweis,

@@ -57,7 +57,9 @@ Die Regeln stehen auch unten auf der Seite.
   Kreditkarten-Abrechnungen) und **Rapporte** (`typ = 'rapport'`). Die Teile einer Splitgruppe
   bzw. einer Kreditkarten-Abrechnung zählen je auf ihrem Konto. Spesen zählen mit.
 - **Beträge:** `jobs.betrag` als Zahl; ohne Betrag zählt 0 (Hinweis «N Rechnungen ohne
-  Betrag»). Rechnungen mit QR-Währung EUR werden nicht umgerechnet (Hinweis).
+  Betrag»). Fremdwährungen werden mit dem bei der Kontierung eingefrorenen Kurs in CHF umgerechnet
+  (Hinweis; siehe [waehrungen.md](waehrungen.md)). Alte Belege mit QR-Währung EUR, aber ohne Währung am
+  Beleg, werden nicht umgerechnet (Hinweis).
 - **Budget-Jahr** = Kalenderjahr des Zeitraum-Endes. Die Budget-Tabelle zählt «freigegeben» nur
   innerhalb dieses Jahres (Schnitt mit dem Zeitraum), damit die Ausschöpfung zum Jahresbudget
   passt. Geht der Zeitraum über mehrere Jahre, sagt die Seite das.

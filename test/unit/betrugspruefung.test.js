@@ -396,3 +396,46 @@ test('ibanBefund prüft unabhängig von der Zahlungsart und mit denselben Texten
   assert.match(anderer.text, /bei «Andere AG» hinterlegt, nicht bei «Karten Bank»/);
   db.close();
 });
+
+// ---------- Fremdwährungen (docs/waehrungen.md) ----------
+
+test('Währung weicht vom QR-Code ab → waehrung_qr (rot); der Betragsvergleich entfällt', () => {
+  const db = setup();
+  const k = getKreditorById(db, kreditorOhneIbanPflicht(db, { name: 'Muster AG' }));
+  const j = job(db, { qr_waehrung: 'CHF', qr_betrag: '100.00' });
+  const befunde = ermittleBefunde(db, { job: j, kreditor: k, betrag: '50.00', typ: 'rechnung', waehrung: 'EUR', kurs: 0.93 });
+  assert.deepEqual(codes(befunde), ['waehrung_qr']);
+  assert.equal(befunde[0].schwere, 'rot');
+  assert.match(befunde[0].text, /QR-Code: CHF · kontiert: EUR/);
+});
+
+test('Gleiche Währung wie im QR-Code: kein Währungsbefund, Betragsabweichung in der Währung des Belegs', () => {
+  const db = setup();
+  const k = getKreditorById(db, kreditorOhneIbanPflicht(db, { name: 'Muster AG' }));
+  const j = job(db, { qr_waehrung: 'EUR', qr_betrag: '100.00' });
+  const befunde = ermittleBefunde(db, { job: j, kreditor: k, betrag: '90.00', typ: 'rechnung', waehrung: 'EUR', kurs: 0.93 });
+  assert.deepEqual(codes(befunde), ['betrag_qr']);
+  assert.match(befunde[0].text, /EUR 100\.00/);
+});
+
+test('Durchschnitt rechnet in CHF-Gegenwert: 1000 EUR (Kurs 0.93) sind gegen 1000-CHF-Rechnungen nicht ungewöhnlich hoch', () => {
+  const db = setup();
+  const kid = kreditorMitIban(db, { name: 'Muster Druck AG' });
+  const k = getKreditorById(db, kid);
+  for (let i = 0; i < 6; i += 1) fruehereRechnung(db, kid, '1000.00', { tageZurueck: 60 + i });
+  const j = job(db);
+  assert.deepEqual(codes(ermittleBefunde(db, { job: j, kreditor: k, betrag: '1000.00', typ: 'rechnung', waehrung: 'EUR', kurs: 0.93 })), []);
+  // 3300 EUR = 3069 CHF sind dagegen ein Ausreisser, und der Text nennt auch den Gegenwert in CHF.
+  const hoch = ermittleBefunde(db, { job: j, kreditor: k, betrag: '3300.00', typ: 'rechnung', waehrung: 'EUR', kurs: 0.93 });
+  assert.deepEqual(codes(hoch), ['betrag_hoch']);
+  assert.match(hoch[0].text, /umgerechnet CHF 3'069\.00/);
+});
+
+test('Gleicher Betrag in anderer Währung ist kein «gleicher Betrag kurz hintereinander»', () => {
+  const db = setup();
+  const k = getKreditorById(db, kreditorMitIban(db, { name: 'Muster Druck AG' }));
+  fruehereRechnung(db, k.id, '480.00', { tageZurueck: 10 });
+  const j = job(db);
+  assert.deepEqual(codes(ermittleBefunde(db, { job: j, kreditor: k, betrag: '480.00', typ: 'rechnung', waehrung: 'EUR', kurs: 0.93 })), []);
+  assert.deepEqual(codes(ermittleBefunde(db, { job: j, kreditor: k, betrag: '480.00', typ: 'rechnung' })), ['gleicher_betrag']);
+});

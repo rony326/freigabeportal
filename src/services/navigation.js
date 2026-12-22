@@ -24,6 +24,8 @@ export const SYMBOLE = [
   'check-lg',
   // Beleg öffnen (Belegnummer eingeben)
   'search',
+  // Währungen (Admin)
+  'currency-exchange',
 ];
 
 // flag: Schlüssel in adminNav bzw. Portal-Option (null = immer sichtbar)
@@ -73,6 +75,7 @@ const ADMIN = [
     { label: 'Benachrichtigungen', href: '/admin/benachrichtigungen', symbol: 'envelope-at', flag: 'benachrichtigungen' },
     { label: 'Erscheinungsbild', href: '/admin/erscheinungsbild', symbol: 'palette', flag: 'erscheinungsbild' },
     { label: 'Module', href: '/admin/module', symbol: 'grid-3x3-gap', flag: 'module' },
+    { label: 'Währungen', href: '/admin/waehrungen', symbol: 'currency-exchange', flag: 'module' },
     { label: 'Zeitstempel', href: '/admin/zeitstempel', symbol: 'clock-history', flag: 'zeitstempel' },
     { label: 'Ersteinrichtung', href: '/admin/ersteinrichtung', symbol: 'list-check', flag: 'ersteinrichtung' },
     { label: 'Gruppenrechte', href: '/admin/gruppenrechte', symbol: 'key', flag: 'gruppenrechte' },

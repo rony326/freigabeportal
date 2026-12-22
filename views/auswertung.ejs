@@ -210,6 +210,7 @@
         <li>Aufgesplittete Rechnungen und Kreditkarten-Abrechnungen zählen mit ihren Teilen, je auf dem Konto des Teils.</li>
         <li>Die Ausschöpfung rechnet freigegebene und zurzeit in Freigabe stehende Rechnungen zusammen.</li>
         <li>«Zurzeit in Freigabe» und «länger offen» enthalten auch Belege im Pool (noch ohne Konto); in der Budget-Tabelle fehlen sie.</li>
+        <% if (kennzahlen.umgerechnet) { %><li>Enthält <%= kennzahlen.umgerechnet %> <%= kennzahlen.umgerechnet === 1 ? 'Rechnung' : 'Rechnungen' %> in Fremdwährung, mit dem Kurs der Kontierung in CHF umgerechnet.</li><% } %>
         <% if (kennzahlen.inEur) { %><li>Enthält <%= kennzahlen.inEur %> <%= kennzahlen.inEur === 1 ? 'Rechnung' : 'Rechnungen' %> in EUR, nicht umgerechnet.</li><% } %>
         <% if (kennzahlen.ohneBetrag) { %><li><%= kennzahlen.ohneBetrag %> <%= kennzahlen.ohneBetrag === 1 ? 'Rechnung hat' : 'Rechnungen haben' %> keinen erfassten Betrag und <%= kennzahlen.ohneBetrag === 1 ? 'zählt' : 'zählen' %> mit CHF 0.</li><% } %>
         <% if (!zugang.alle) { %><li>Du siehst nur die Konten, bei denen du Freigeber 1 oder Stellvertretung bist.</li><% } %>

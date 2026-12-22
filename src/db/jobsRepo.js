@@ -145,7 +145,7 @@ export function findJobsByKreditorUndRechnungsnummer(db, kreditorId, rechnungsnu
 // (Eltern- und Geschwisterjobs) zählen nicht.
 export const DOPPELRECHNUNG_FENSTER_TAGE = 14;
 
-export function findMoeglicheDoppelrechnungen(db, { job, kreditorId, betrag, zahlungsziel, tage = DOPPELRECHNUNG_FENSTER_TAGE }) {
+export function findMoeglicheDoppelrechnungen(db, { job, kreditorId, betrag, zahlungsziel, waehrung = 'CHF', tage = DOPPELRECHNUNG_FENSTER_TAGE }) {
   const betragZahl = Number(String(betrag ?? '').replace(',', '.'));
   if (!kreditorId || !zahlungsziel || !betrag || !Number.isFinite(betragZahl) || !job?.eingang_am) return [];
   const familie = job.aufgesplittet_von ?? job.id;
@@ -154,12 +154,13 @@ export function findMoeglicheDoppelrechnungen(db, { job, kreditorId, betrag, zah
       `SELECT * FROM jobs
        WHERE kreditor_id = ? AND zahlungsziel = ? AND betrag IS NOT NULL
          AND abs(CAST(betrag AS REAL) - ?) < 0.005
+         AND COALESCE(waehrung, 'CHF') = ?
          AND abs(julianday(eingang_am) - julianday(?)) <= ?
          AND status != 'geloescht' AND id != ?
          AND id != ? AND (aufgesplittet_von IS NULL OR aufgesplittet_von != ?)
        ORDER BY id`
     )
-    .all(kreditorId, zahlungsziel, betragZahl, job.eingang_am, tage, job.id, familie, familie);
+    .all(kreditorId, zahlungsziel, betragZahl, waehrung || 'CHF', job.eingang_am, tage, job.id, familie, familie);
 }
 
 /**
@@ -323,6 +324,12 @@ export function setJobBetrag(db, jobId, betrag) {
   db.prepare('UPDATE jobs SET betrag = ? WHERE id = ?').run(betrag || null, jobId);
 }
 
+// Währung und eingefrorener Kurs des Belegs (Aufsplitten: vor createSplitJob, damit die Teile sie erben). CHF = NULL.
+export function setJobWaehrung(db, jobId, { waehrung, kursZuChf }) {
+  const fremd = waehrung && waehrung !== 'CHF';
+  db.prepare('UPDATE jobs SET waehrung = ?, kurs_zu_chf = ? WHERE id = ?').run(fremd ? waehrung : null, fremd ? kursZuChf : null, jobId);
+}
+
 // Beim Aufsplitten gewählter Lieferant: am Elternjob gespeichert, bevor die Kinder ihn über
 // createSplitJob übernehmen.
 // (Kreditor und Lieferantenname gemeinsam setzen.)
@@ -341,8 +348,10 @@ export function setJobTyp(db, jobId, typ) {
 }
 
 // Speichert die Formularfelder der Kontierung auf einmal (leere Werte werden NULL, der Typ fällt auf 'rechnung' zurück).
-export function updateKontierungMetadaten(db, jobId, { absender, betrag, zahlungsziel, rechnungsnummer, lieferant, kreditorId, typ }) {
-  db.prepare('UPDATE jobs SET absender = ?, betrag = ?, zahlungsziel = ?, rechnungsnummer = ?, lieferant = ?, kreditor_id = ?, typ = ? WHERE id = ?').run(
+// waehrung/kursZuChf (docs/waehrungen.md): CHF wird als NULL gespeichert; der Kurs ist der bei der Kontierung gültige und bleibt eingefroren.
+export function updateKontierungMetadaten(db, jobId, { absender, betrag, zahlungsziel, rechnungsnummer, lieferant, kreditorId, typ, waehrung = null, kursZuChf = null }) {
+  const fremd = waehrung && waehrung !== 'CHF';
+  db.prepare('UPDATE jobs SET absender = ?, betrag = ?, zahlungsziel = ?, rechnungsnummer = ?, lieferant = ?, kreditor_id = ?, typ = ?, waehrung = ?, kurs_zu_chf = ? WHERE id = ?').run(
     absender || null,
     betrag || null,
     zahlungsziel || null,
@@ -350,6 +359,8 @@ export function updateKontierungMetadaten(db, jobId, { absender, betrag, zahlung
     lieferant || null,
     kreditorId || null,
     typ || 'rechnung',
+    fremd ? waehrung : null,
+    fremd ? kursZuChf : null,
     jobId
   );
 }
@@ -997,8 +1008,8 @@ export function createSplitJob(db, parentJob, { pdfPfad, thumbnailPfad, kontoId,
          eingang_am, quelle, absender, dateiname, pdf_pfad, thumbnail_pfad, status,
          konto_id, zugewiesen_an, hinweis_konto_id, betrag, zahlungsziel, rechnungsnummer, lieferant, kreditor_id, aufgesplittet_von,
          qr_iban, qr_referenz, qr_betrag, qr_waehrung, qr_creditor_name, qr_erkannt_am,
-         rechnungsposition, beleg_seitenzahl, typ, beschreibung, kk_eigenbeleg_grund, pdf_dateiname
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         rechnungsposition, beleg_seitenzahl, typ, beschreibung, kk_eigenbeleg_grund, pdf_dateiname, waehrung, kurs_zu_chf
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       parentJob.eingang_am,
@@ -1028,7 +1039,9 @@ export function createSplitJob(db, parentJob, { pdfPfad, thumbnailPfad, kontoId,
       typ ?? null,
       beschreibung ?? null,
       kkEigenbelegGrund ?? null,
-      parentJob.pdf_dateiname ?? null
+      parentJob.pdf_dateiname ?? null,
+      parentJob.waehrung ?? null,
+      parentJob.kurs_zu_chf ?? null
     );
   return Number(result.lastInsertRowid);
 }

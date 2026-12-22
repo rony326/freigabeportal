@@ -59,37 +59,37 @@ const PORTAL = [
 
 const ADMIN = [
   { titel: 'Vorgänge', punkte: [
-    { label: 'Laufende Vorgänge', href: '/admin/vorgaenge', symbol: 'activity', flag: 'vorgaenge' },
-    { label: 'Export-Übersicht', href: '/admin/export', symbol: 'table', flag: 'vorgaenge' },
-    { label: 'Abgelehnte Rechnungen', href: '/admin/abgelehnt', symbol: 'x-circle', flag: 'abgelehnt' },
-    { label: 'Altfälle', href: '/admin/altfaelle', symbol: 'hourglass-split', flag: 'altfaelle' },
+    { label: 'Laufende Vorgänge', href: '/admin/vorgaenge', symbol: 'activity', flag: 'vorgaenge', beschreibung: 'Alle offenen Vorgänge, wer zuständig ist und wer Freigabe 2 macht.' },
+    { label: 'Export-Übersicht', href: '/admin/export', symbol: 'table', flag: 'vorgaenge', beschreibung: 'Abgeschlossene Belege durchsuchen und den Stand des Exports nach Bexio prüfen.' },
+    { label: 'Abgelehnte Rechnungen', href: '/admin/abgelehnt', symbol: 'x-circle', flag: 'abgelehnt', beschreibung: 'Abgelehnte Rechnungen endgültig löschen, mit Begründung und Bestätigung.' },
+    { label: 'Altfälle', href: '/admin/altfaelle', symbol: 'hourglass-split', flag: 'altfaelle', beschreibung: 'Belege ohne Freigabe- oder Zahlungsnachweis prüfen und für die Übergabe entscheiden.' },
   ] },
   { titel: 'Stammdaten', punkte: [
-    { label: 'Konten', href: '/admin/konten', symbol: 'journal-text', flag: 'konten' },
-    { label: 'Kreditoren', href: '/admin/kreditoren', symbol: 'building', flag: 'kreditoren' },
-    { label: 'Kreditkarten', href: '/admin/kreditkarten', symbol: 'credit-card-2-front', flag: 'kreditkarten' },
-    { label: 'Budgets', href: '/admin/budgets', symbol: 'piggy-bank', flag: 'budgets' },
-    { label: 'Personen', href: '/admin/personen', symbol: 'people', flag: 'personen' },
+    { label: 'Konten', href: '/admin/konten', symbol: 'journal-text', flag: 'konten', beschreibung: 'Konten und ihre Freigeber verwalten.' },
+    { label: 'Kreditoren', href: '/admin/kreditoren', symbol: 'building', flag: 'kreditoren', beschreibung: 'Kreditoren verwalten und Absender-Muster zuordnen.' },
+    { label: 'Kreditkarten', href: '/admin/kreditkarten', symbol: 'credit-card-2-front', flag: 'kreditkarten', beschreibung: 'Karten, verantwortliche Personen und wer Belege erfassen darf.' },
+    { label: 'Budgets', href: '/admin/budgets', symbol: 'piggy-bank', flag: 'budgets', beschreibung: 'Ein Budget pro Konto und Kalenderjahr festlegen oder importieren.' },
+    { label: 'Personen', href: '/admin/personen', symbol: 'people', flag: 'personen', beschreibung: 'Synchronisierte Personen, ihr Status und ihre Rechte.' },
   ] },
   { titel: 'Einstellungen', punkte: [
-    { label: 'Benachrichtigungen', trennung: 'Benachrich\u00ADtigungen', href: '/admin/benachrichtigungen', symbol: 'envelope-at', flag: 'benachrichtigungen' },
-    { label: 'Erscheinungsbild', href: '/admin/erscheinungsbild', symbol: 'palette', flag: 'erscheinungsbild' },
-    { label: 'Module', href: '/admin/module', symbol: 'grid-3x3-gap', flag: 'module' },
-    { label: 'Währungen', href: '/admin/waehrungen', symbol: 'currency-exchange', flag: 'module' },
-    { label: 'Zeitstempel', href: '/admin/zeitstempel', symbol: 'clock-history', flag: 'zeitstempel' },
-    { label: 'Ersteinrichtung', href: '/admin/ersteinrichtung', symbol: 'list-check', flag: 'ersteinrichtung' },
-    { label: 'Gruppenrechte', href: '/admin/gruppenrechte', symbol: 'key', flag: 'gruppenrechte' },
+    { label: 'Benachrichtigungen', trennung: 'Benachrich\u00ADtigungen', href: '/admin/benachrichtigungen', symbol: 'envelope-at', flag: 'benachrichtigungen', beschreibung: 'Pro Ereignis: wann die Mail kommt, wer sie bekommt und was drinsteht.' },
+    { label: 'Erscheinungsbild', href: '/admin/erscheinungsbild', symbol: 'palette', flag: 'erscheinungsbild', beschreibung: 'Farben, Logo und Standard-Farbmodus.' },
+    { label: 'Module', href: '/admin/module', symbol: 'grid-3x3-gap', flag: 'module', beschreibung: 'Optionale Bereiche und Einstellungen ein- oder ausschalten.' },
+    { label: 'Währungen', href: '/admin/waehrungen', symbol: 'currency-exchange', flag: 'module', beschreibung: 'Währungen und Umrechnungskurse für Fremdwährungsrechnungen pflegen.' },
+    { label: 'Zeitstempel', href: '/admin/zeitstempel', symbol: 'clock-history', flag: 'zeitstempel', beschreibung: 'RFC3161-Zeitstempel-Server (TSA) einstellen.' },
+    { label: 'Ersteinrichtung', href: '/admin/ersteinrichtung', symbol: 'list-check', flag: 'ersteinrichtung', beschreibung: 'Die Pflichtschritte der Inbetriebnahme Schritt für Schritt abarbeiten.' },
+    { label: 'Gruppenrechte', href: '/admin/gruppenrechte', symbol: 'key', flag: 'gruppenrechte', beschreibung: 'Festlegen, was die Gruppen Superadmin, Manager und Buchhaltung im Admin-Bereich dürfen.' },
   ] },
   { titel: 'Betrieb', punkte: [
-    { label: 'Datenbank-Backup', href: '/admin/backup', symbol: 'database', flag: 'backup' },
-    { label: 'Datei-Quarantäne', href: '/admin/dateiquarantaene', symbol: 'shield-exclamation', flag: 'dateiquarantaene' },
-    { label: 'Mail-Protokoll', href: '/admin/mails', symbol: 'envelope-paper', flag: 'mails' },
-    { label: 'Sync-Übersicht', href: '/admin/sync', symbol: 'arrow-repeat', flag: 'sync' },
-    { label: 'Geplante Jobs', href: '/admin/geplante-jobs', symbol: 'calendar-check', flag: 'geplanteJobs' },
-    { label: 'Audit-Log', href: '/admin/audit-log', symbol: 'card-list', flag: 'auditLog' },
-    { label: 'Betrieb & Nutzung', href: '/admin/betrieb', symbol: 'speedometer2', flag: 'betrieb' },
-    { label: 'Testmodus', href: '/admin/testmodus', symbol: 'cone-striped', flag: 'testmodus' },
-    { label: 'Wartungsmodus', href: '/admin/wartungsmodus', symbol: 'tools', flag: 'wartungsmodus' },
+    { label: 'Datenbank-Backup', href: '/admin/backup', symbol: 'database', flag: 'backup', beschreibung: 'Sicherung erstellen, Backups verwalten, wiederherstellen.' },
+    { label: 'Datei-Quarantäne', href: '/admin/dateiquarantaene', symbol: 'shield-exclamation', flag: 'dateiquarantaene', beschreibung: 'Verwaiste Dateien nach einem Abbruch prüfen, zurückholen oder endgültig löschen.' },
+    { label: 'Mail-Protokoll', href: '/admin/mails', symbol: 'envelope-paper', flag: 'mails', beschreibung: 'Versendete und fehlgeschlagene E-Mails.' },
+    { label: 'Sync-Übersicht', href: '/admin/sync', symbol: 'arrow-repeat', flag: 'sync', beschreibung: 'ChurchTools-Sync-Historie und feststeckende Jobs.' },
+    { label: 'Geplante Jobs', href: '/admin/geplante-jobs', symbol: 'calendar-check', flag: 'geplanteJobs', beschreibung: 'Zeitplan der Cron-Jobs einstellen, manuell auslösen, Verlauf einsehen.' },
+    { label: 'Audit-Log', href: '/admin/audit-log', symbol: 'card-list', flag: 'auditLog', beschreibung: 'Durchsuchbare Gesamtsicht über Freigaben und Löschungen.' },
+    { label: 'Betrieb & Nutzung', href: '/admin/betrieb', symbol: 'speedometer2', flag: 'betrieb', beschreibung: 'Nutzung, Fehler, Fehlermeldungen, Banner und Datenschutzhinweis.' },
+    { label: 'Testmodus', href: '/admin/testmodus', symbol: 'cone-striped', flag: 'testmodus', beschreibung: 'In einer Spielwiese mit Beispieldaten ausprobieren, ohne dass etwas nach aussen wirkt.' },
+    { label: 'Wartungsmodus', href: '/admin/wartungsmodus', symbol: 'tools', flag: 'wartungsmodus', beschreibung: 'Das Portal für Updates und Backups vorübergehend für normale Personen sperren.' },
   ] },
 ];
 
@@ -102,6 +102,7 @@ function baue(definition, pfad, sichtbar, zaehlerFuer = () => undefined) {
         .filter((p) => p.flag === null || sichtbar(p.flag))
         .map((p) => {
           const punkt = { label: p.label, href: p.href, aktiv: istAktiv(pfad, p.href), symbol: p.symbol };
+          if (p.beschreibung) punkt.beschreibung = p.beschreibung;
           if (p.trennung) punkt.trennung = p.trennung;
           const z = zaehlerFuer(p);
           if (z !== undefined) punkt.zaehler = z;

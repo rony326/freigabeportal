@@ -13,6 +13,7 @@
 // 3. schreibende Routen mit `csrfProtection` absichern (csrfSweep.test.js prüft das),
 // 4. Menüeintrag in services/navigation.js, Doku in docs/admin-bereich.md bzw. docs/architektur.md.
 
+import { baueAdminGruppen } from './services/navigation.js';
 import { randomBytes } from 'node:crypto';
 import { parseEmpfaengerListe } from './services/auditNachweisJobs.js';
 import { feldFehlerAttr } from './utils/feldFehler.js';
@@ -355,7 +356,18 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
         }
       } catch { /* Dashboard ohne Hinweis */ }
     }
+    // Statusmarken rechts in der Zeile (Schlüssel: Ziel-Pfad).
+    const pillen = {};
+    if (betriebStatus) {
+      pillen['/admin/betrieb'] = {
+        text: betriebStatus === 'ok' ? 'In Ordnung' : betriebStatus === 'warnung' ? 'Warnung' : 'Fehler',
+        klasse: betriebStatus === 'ok' ? 'einst-pille-aktiv' : betriebStatus === 'warnung' ? 'einst-pille-eingeladen' : 'einst-pille-fehler',
+      };
+    }
     res.render('admin/dashboard', {
+      // Dieselben Gruppen und Einträge wie die Admin-Seitenleiste, nach Rechten gefiltert.
+      uebersicht: baueAdminGruppen({ pfad: '/admin', adminNav: res.locals.adminNav }),
+      pillen,
       einrichtungHinweis,
       betriebStatus,
       zeitstempelUeberfaellig: tsaAktiv ? countZeitstempelUeberfaellig(db, zeitstempelWarnungSchwelle) : 0,

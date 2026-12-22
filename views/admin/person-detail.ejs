@@ -47,32 +47,36 @@
         <% } %>
       </div>
       <div class="col-12 col-xl-7">
-        <%# Rechte nach Bereichen. Gruppenrechte: angehakt und grau (disabled) mit Gruppe. Ein zusätzlich direkt vergebenes Recht geht
-            als verstecktes Feld mit, weil disabled-Felder nicht gesendet werden – sonst ginge es beim Speichern verloren. Feste
-            Rechte (ohne Checkbox) stehen als Textzeile. %>
+        <%# Rechte nach Bereichen. Gruppenrechte: angehakt und deaktiviert (nicht abwählbar, wird nicht gesendet) mit Pille «aus Gruppe». Ein zusätzlich
+            direkt vergebenes Recht geht als verstecktes Feld mit, weil disabled-Felder nicht gesendet werden – sonst ginge es beim Speichern
+            verloren. Feste Rechte (ohne Schalter) stehen als Textzeile. %>
         <% const formularAttr = bearbeitbar ? `method="post" action="/admin/personen/${p.churchtools_person_id}/berechtigungen"` : ''; %>
         <% const festeRechte = p.rechteHerkunft.filter((r) => r.fest); %>
-        <form <%- formularAttr %> class="card personen-rechte">
-          <div class="card-header d-flex justify-content-between fw-semibold"><span>Rechte</span><span class="text-muted small fw-normal"><%= anzahlDirekt %> direkt · <%= anzahlGruppe %> über Gruppe</span></div>
-          <div class="card-body">
-            <% if (bearbeitbar) { %><input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>"><% } %>
-            <% bereiche.forEach((bereich, i) => { %>
-              <div class="small text-uppercase text-muted fw-bold <%= i === 0 ? '' : 'mt-3 ' %>mb-1"><%= bereich.titel %></div>
+        <form <%- formularAttr %> class="personen-rechte">
+          <% if (bearbeitbar) { %><input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>"><% } %>
+          <div class="d-flex justify-content-between align-items-baseline">
+            <h2 class="h5 einst-titel mb-0 ms-0">Rechte</h2>
+            <span class="text-muted small"><%= anzahlDirekt %> direkt · <%= anzahlGruppe %> über Gruppe</span>
+          </div>
+          <% bereiche.forEach((bereich) => { %>
+            <h2 class="h5 einst-titel"><%= bereich.titel %></h2>
+            <div class="einst-gruppe">
               <% bereich.rechte.forEach(({ recht, label, gruppenText, direkt }) => { %>
-                <div class="form-check" data-recht="<%= p.churchtools_person_id %>-<%= recht %>">
-                  <input class="form-check-input" type="checkbox" name="berechtigungen" value="<%= recht %>" id="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"
+                <div class="einst-zeile" data-recht="<%= p.churchtools_person_id %>-<%= recht %>">
+                  <label class="einst-name" for="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"><%= label %><% if (gruppenText) { %><span class="einst-zeile-text"><%= gruppenText %><% if (direkt) { %> (auch direkt)<% } %></span><% } %></label>
+                  <% if (gruppenText) { %><span class="einst-pille">aus Gruppe</span><% if (direkt && bearbeitbar) { %><input type="hidden" name="berechtigungen" value="<%= recht %>"><% } %><% } %>
+                  <label class="einst-schalter form-switch" for="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"><input class="form-check-input" type="checkbox" role="switch" name="berechtigungen" value="<%= recht %>" id="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"
                     <%= gruppenText || direkt ? 'checked' : '' %>
-                    <% if (gruppenText) { %>disabled title="<%= gruppenText %>"<% } else if (!bearbeitbar) { %>disabled<% } %>>
-                  <label class="form-check-label" for="berechtigung-<%= p.churchtools_person_id %>-<%= recht %>"><%= label %></label><% if (gruppenText) { %><span class="text-muted small ms-1"><%= gruppenText %><% if (direkt) { %> (auch direkt)<% } %></span><% if (direkt && bearbeitbar) { %><input type="hidden" name="berechtigungen" value="<%= recht %>"><% } %><% } %>
+                    <% if (gruppenText) { %>disabled title="<%= gruppenText %>"<% } else if (!bearbeitbar) { %>disabled<% } %>></label>
                 </div>
               <% }) %>
-            <% }) %>
-            <% festeRechte.forEach((r) => { %>
-              <div class="small text-muted mt-3" data-festes-recht="<%= p.churchtools_person_id %>-<%= r.recht %>"><%= r.label %> – <%= r.quellen.join(', ') %></div>
-            <% }) %>
-          </div>
+            </div>
+          <% }) %>
+          <% festeRechte.forEach((r) => { %>
+            <p class="einst-fuss" data-festes-recht="<%= p.churchtools_person_id %>-<%= r.recht %>"><%= r.label %> – <%= r.quellen.join(', ') %></p>
+          <% }) %>
           <% if (bearbeitbar) { %>
-          <div class="card-footer d-flex justify-content-end gap-2">
+          <div class="d-flex justify-content-end gap-2 mt-3">
             <a href="/admin/personen" class="btn btn-outline-secondary btn-sm">Zurück</a>
             <button type="submit" class="btn btn-primary btn-sm">Speichern</button>
           </div>

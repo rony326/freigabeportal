@@ -54,7 +54,7 @@
             <div class="card-body">
               <h2 class="h5 card-title d-flex align-items-center gap-2"><span class="benachrichtigung-nummer"><%= ++nummer %></span> Wann</h2>
               <% if (istZusammenfassung) { %>
-                <p class="text-muted small">Standard für alle, die in „Meine Benachrichtigungen“ keine eigene Wahl getroffen haben.</p>
+                <p class="text-muted small">Standard für alle, die in «Meine Benachrichtigungen» keine eigene Wahl getroffen haben.</p>
                 <div class="row g-2 mb-2">
                   <div class="col-12 col-md-6">
                     <label class="form-label" for="zeit_mail_standard_benachrichtigung">Standard</label>
@@ -356,8 +356,8 @@
               <tbody>
                 <% digestLog.forEach((eintrag) => { %>
                   <tr>
-                    <td><%= eintrag.gestartet_am %></td>
-                    <td><%= eintrag.beendet_am %></td>
+                    <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+                    <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
                     <td><%= eintrag.status %></td>
                     <td><%= eintrag.details || '' %></td>
                   </tr>

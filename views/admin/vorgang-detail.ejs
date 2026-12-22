@@ -20,7 +20,7 @@
       <dt class="col-sm-3">Art</dt><dd class="col-sm-9"><%= vorgang.artLabel %></dd>
       <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9"><%- include('../_vorab_wert', { angabe: vorgang.betragAngabe }) %></dd>
       <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= vorgang.kontoLabel %></dd>
-      <dt class="col-sm-3">Eingang / seit</dt><dd class="col-sm-9"><%= vorgang.eingangAm %> / <%= vorgang.seit %></dd>
+      <dt class="col-sm-3">Eingang / seit</dt><dd class="col-sm-9"><%= include('../_datum', { wert: vorgang.eingangAm }) %> / <%= include('../_datum', { wert: vorgang.seit }) %></dd>
       <dt class="col-sm-3">Aktuell zuständig</dt>
       <dd class="col-sm-9"><%= vorgang.zustaendig.name %><% if (vorgang.zustaendig.vertretungName) { %> (vertreten durch <%= vorgang.zustaendig.vertretungName %>)<% } %><% if (vorgang.haengt) { %> <span class="badge text-bg-danger">hängt</span><% if (vorgang.haengtGrund) { %><div class="text-danger small mt-1"><%= vorgang.haengtGrund %><% if (vorgang.status !== 'kenntnisnahme') { %> Mit «Umhängen» geht der Vorgang an eine Person, die ihn bearbeiten darf.<% } %></div><% } %><% } %></dd>
       <% if (vorgang.prognoseF2) { %>
@@ -43,7 +43,7 @@
               <tr>
                 <td><%= e.name %></td>
                 <td>
-                  <% if (e.status === 'bestaetigt') { %>Zur Kenntnis genommen (<%= e.bestaetigtAm.slice(0, 10) %>)
+                  <% if (e.status === 'bestaetigt') { %>Zur Kenntnis genommen (<%= include('../_datum', { wert: e.bestaetigtAm }) %>)
                   <% } else if (e.status === 'offen') { %><span class="badge text-bg-warning">offen</span>
                   <% } else { %><%= e.status === 'ersetzt' ? 'Ersetzt' : 'Entfernt' %><% if (e.entferntVon) { %> von <%= e.entferntVon %><% } %><% if (e.begruendung) { %>: <%= e.begruendung %><% } %><% } %>
                 </td>

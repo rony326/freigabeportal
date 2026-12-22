@@ -42,7 +42,7 @@ export const EREIGNIS_LABEL = {
 
 // Schweizer Organisation, fest eingetragen statt aus der Zeitzone des Server-Betriebssystems abgeleitet — das Hosting bei
 // Infomaniak läuft in UTC, und "lokale Zeit" meint hier immer Europe/Zurich, egal wo der Prozess gerade läuft.
-const LOKALE_ZEITZONE = 'Europe/Zurich';
+export const LOKALE_ZEITZONE = 'Europe/Zurich';
 
 // Voller Name der Person oder 'Unbekannt'.
 export function personName(db, personId) {
@@ -54,18 +54,21 @@ export function personName(db, personId) {
 // Formatierung läuft von Hand über formatToParts statt über einen Locale-Text, damit die Ausgabe (TT.MM.JJJJ HH:MM)
 // deterministisch ist und nicht von den Intl-Locale-Daten der Maschine abhängt, die die Seite rendert.
 export function formatZeitpunkt(iso, lokaleZeit) {
-  if (!lokaleZeit) return iso;
+  if (!iso) return '';
+  const zeit = new Date(iso);
+  if (Number.isNaN(zeit.getTime())) return String(iso);
   const teile = new Intl.DateTimeFormat('de-CH', {
-    timeZone: LOKALE_ZEITZONE,
+    timeZone: lokaleZeit ? LOKALE_ZEITZONE : 'UTC',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-  }).formatToParts(new Date(iso));
+  }).formatToParts(zeit);
   const teil = (typ) => teile.find((t) => t.type === typ).value;
-  return `${teil('day')}.${teil('month')}.${teil('year')} ${teil('hour')}:${teil('minute')}`;
+  // Ohne Lokalzeit-Option bleibt die Zeit in UTC, aber lesbar und mit Kennzeichnung statt als roher ISO-Text.
+  return `${teil('day')}.${teil('month')}.${teil('year')} ${teil('hour')}:${teil('minute')}${lokaleZeit ? '' : ' UTC'}`;
 }
 
 // Für Listen und Kacheln: immer Ortszeit, fehlender Wert als Strich, Unlesbares unverändert.

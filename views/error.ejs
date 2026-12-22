@@ -7,7 +7,11 @@
     <div class="seitenkopf">
       <h1 class="seitenkopf-titel"><%= feTitel %></h1>
     </div>
-    <p class="alert alert-<%= locals.hinweisArt === 'warning' ? 'warning' : 'danger' %>"><%= message %></p>
+    <% if (feStatus === 404) { %>
+      <p class="text-body-secondary"><%= message %></p>
+    <% } else { %>
+      <p class="alert alert-<%= locals.hinweisArt === 'warning' ? 'warning' : 'danger' %>"><%= message %></p>
+    <% } %>
     <% if (locals.anmelden) { %>
       <p><a href="/auth/login" class="btn btn-primary">Anmelden</a></p>
     <% } %>

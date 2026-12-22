@@ -87,15 +87,16 @@ export function auffaelligkeitenTitel(html) {
   return [...modal[1].matchAll(/<strong>([\s\S]*?)<\/strong>/g)].map((m) => ohneTags(m[1])).filter(Boolean);
 }
 
-// Status je Beleg auf «Abgeschlossene Rechnungen» (/meine-abgeschlossenen), aus Tabelle oder Kacheln.
+// Status je Beleg auf «Abgeschlossene Rechnungen» (/meine-abgeschlossenen), aus Tabelle oder Kacheln (data-status der Statusmarke,
+// nicht der sichtbare Text, der für Einreichende umformuliert ist).
 // @returns {Map<number,string>} z. B. 12 → 'abgeschlossen' | 'abgeholt' | 'archiviert'
 export function abgeschlossenStatus(html) {
   const text = String(html ?? '');
   const status = new Map();
-  for (const m of text.matchAll(/<tr id="abgeschlossen-row-(\d+)">\s*<td>[\s\S]*?<\/td>\s*<td>([^<]*)<\/td>/g)) {
+  for (const m of text.matchAll(/<tr id="abgeschlossen-row-(\d+)">\s*<td>[\s\S]*?<\/td>\s*<td>\s*<span data-status="([^"]*)"/g)) {
     status.set(Number(m[1]), entschluesseln(m[2]).trim());
   }
-  for (const m of text.matchAll(/id="abgeschlossen-kachel-(\d+)">[\s\S]*?<dt>Status<\/dt><dd><span[^>]*>([^<]*)<\/span>/g)) {
+  for (const m of text.matchAll(/id="abgeschlossen-kachel-(\d+)">[\s\S]*?<dt>Status<\/dt><dd><span data-status="([^"]*)"/g)) {
     if (!status.has(Number(m[1]))) status.set(Number(m[1]), entschluesseln(m[2]).trim());
   }
   return status;

@@ -14,7 +14,7 @@
       <dt class="col-sm-3">Art</dt><dd class="col-sm-9"><%= vorgang.artLabel %></dd>
       <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9"><%- include('_vorab_wert', { angabe: vorgang.betragAngabe }) %></dd>
       <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= vorgang.kontoLabel %></dd>
-      <dt class="col-sm-3">Eingang / seit</dt><dd class="col-sm-9"><%= vorgang.eingangAm %> / <%= vorgang.seit %></dd>
+      <dt class="col-sm-3">Eingang / seit</dt><dd class="col-sm-9"><%= include('_datum', { wert: vorgang.eingangAm }) %> / <%= include('_datum', { wert: vorgang.seit }) %></dd>
       <dt class="col-sm-3">Aktuell zuständig</dt><dd class="col-sm-9"><%= vorgang.zustaendig.name %><% if (vorgang.zustaendig.vertretungName) { %> (vertreten durch <%= vorgang.zustaendig.vertretungName %>)<% } %></dd>
       <% if (pdfUrl) { %>
         <dt class="col-sm-3">Beleg</dt><dd class="col-sm-9"><a href="<%= pdfUrl %>" target="_blank" rel="noopener">PDF öffnen</a></dd>

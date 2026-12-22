@@ -14,8 +14,8 @@
           <% if (v.ueberfaellig) { %><span class="badge text-bg-warning ms-1">überfällig</span><% } %>
         </div>
         <dl class="kachel-angaben small mb-0">
-          <dt>Eingang</dt><dd><%= v.eingangAm.slice(0, 10) %></dd>
-          <dt>Seit</dt><dd><%= (v.seit || '').slice(0, 10) %></dd>
+          <dt>Eingang</dt><dd><%= include('../_datum', { wert: v.eingangAm }) %></dd>
+          <dt>Seit</dt><dd><%= include('../_datum', { wert: v.seit }) %></dd>
           <dt>Art</dt><dd><%= v.artLabel %></dd>
           <dt>Konto</dt><dd><%= v.kontoLabel %></dd>
           <dt>Zuständig</dt><dd><%= v.zustaendig.name %><% if (v.zustaendig.vertretungName) { %><br><small class="text-body-secondary">vertreten durch <%= v.zustaendig.vertretungName %></small><% } %></dd>

@@ -14,7 +14,7 @@
         <% } %>
         <p><strong>Konto:</strong> <%= konto.kontonummer %> — <%= konto.bezeichnung %></p>
         <p><strong>Betrag:</strong> <%= job.betrag %></p>
-        <p><strong>Auslage-Datum:</strong> <%= job.auslage_datum %></p>
+        <p><strong>Auslage-Datum:</strong> <%= include('_datum', { wert: job.auslage_datum }) %></p>
         <p><strong>Verwendungszweck:</strong> <%= job.beschreibung %></p>
         <p><strong>Eingereicht von:</strong> <%= eingereichtePerson ? `${eingereichtePerson.vorname} ${eingereichtePerson.nachname}` : 'Unbekannt' %></p>
 

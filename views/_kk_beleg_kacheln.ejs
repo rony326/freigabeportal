@@ -12,7 +12,7 @@
         <div class="fw-semibold text-break"><%= b.beschreibung || '—' %></div>
         <div class="kachel-betrag"><%= b.betrag || '—' %></div>
         <dl class="kachel-angaben small mb-0">
-          <dt>Kaufdatum</dt><dd><%= b.kaufdatum || '—' %></dd>
+          <dt>Kaufdatum</dt><dd><%= include('_datum', { wert: b.kaufdatum }) || '—' %></dd>
           <dt>Karte</dt><dd><%= b.karte_bezeichnung || '—' %></dd>
           <dt>Status</dt><dd><%- include('_kk_beleg_status', { b }) %></dd>
         </dl>

@@ -22,8 +22,8 @@
                 <td><%= eintrag.id %></td>
                 <td><code><%= eintrag.dateiname %></code><br><small><%= eintrag.groesse %> Bytes</small></td>
                 <td><code class="small"><%= eintrag.sha256 %></code></td>
-                <td><%= eintrag.verschoben_am %></td>
-                <td><%= eintrag.status %><% if (eintrag.entschieden_am) { %><br><small><%= eintrag.entschieden_am %>: <%= eintrag.begruendung %></small><% } %></td>
+                <td><%- include('../_zeitpunkt', { wert: eintrag.verschoben_am }) %></td>
+                <td><%= eintrag.status %><% if (eintrag.entschieden_am) { %><br><small><%- include('../_zeitpunkt', { wert: eintrag.entschieden_am }) %>: <%= eintrag.begruendung %></small><% } %></td>
                 <td>
                   <% if (eintrag.status === 'quarantaene') { %>
                     <form method="post" action="/admin/dateiquarantaene/<%= eintrag.id %>/wiederherstellen" class="mb-2">

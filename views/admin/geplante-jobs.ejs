@@ -149,8 +149,8 @@
         <tbody>
           <% syncLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am || '' %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.fehler_details || (eintrag.anzahl_upserted != null ? `Upserted: ${eintrag.anzahl_upserted}, Deaktiviert: ${eintrag.anzahl_deaktiviert}` : '') %></td>
             </tr>
@@ -178,8 +178,8 @@
         <tbody>
           <% poolErinnerungenLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -206,8 +206,8 @@
         <tbody>
           <% pdfBereinigungLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -240,8 +240,8 @@
         <tbody>
           <% zeitstempelNachholenLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -274,8 +274,8 @@
         <tbody>
           <% splitGruppenNachholenLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -302,8 +302,8 @@
         <tbody>
           <% freigabe2ErinnerungenLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -330,8 +330,8 @@
         <tbody>
           <% rapportErinnerungenLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -358,8 +358,8 @@
         <tbody>
           <% kkBelegErinnerungenLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>
@@ -387,8 +387,8 @@
         <tbody>
           <% mailZustellungLog.forEach((eintrag) => { %>
             <tr>
-              <td><%= eintrag.gestartet_am %></td>
-              <td><%= eintrag.beendet_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.gestartet_am }) %></td>
+              <td><%- include('../_zeitpunkt', { wert: eintrag.beendet_am }) %></td>
               <td><%= eintrag.status %></td>
               <td><%= eintrag.details || '' %></td>
             </tr>

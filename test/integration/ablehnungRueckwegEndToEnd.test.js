@@ -56,7 +56,7 @@ async function loginAs(app, client, { id, vorname, nachname, email, gruppen }) {
   return agent;
 }
 
-test('Kontierung → Freigabe 2 Ablehnen → Meine abgelehnten Jobs → Überarbeiten → erneute Kontierung/Freigabe 2 → abgeschlossen mit vollständigem Verlauf', async () => {
+test('Kontierung → Freigabe 2 Ablehnen → Meine abgelehnten Rechnungen → Überarbeiten → erneute Kontierung/Freigabe 2 → abgeschlossen mit vollständigem Verlauf', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
   const jobsDir = mkdtempSync(join(tmpdir(), 'ablehnung-e2e-test-'));

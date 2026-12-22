@@ -7,12 +7,12 @@
       <tbody>
         <% jobs.forEach((job) => { %>
           <tr id="spesen-meine-row-<%= job.id %>">
-            <td><%- include('_zeitpunkt', { wert: job.eingang_am }) %></td>
+            <td class="text-nowrap"><%- include('_zeitpunkt', { wert: job.eingang_am }) %></td>
             <td><%= job.kontonummer || '—' %></td>
             <td><%= job.betrag %></td>
             <td><%= job.beschreibung %> <%- include('_kommentar_marke', { jobId: job.id }) %></td>
             <td>
-              <%= job.status %>
+              <% const st = typeof statusAnzeige === 'function' ? statusAnzeige(job) : { text: job.status, farbe: '' }; %><span class="einst-pille<%= st.farbe ? ' einst-pille-' + st.farbe : '' %>"><%= st.text %></span>
               <% if (job.status === 'abgelehnt' && job.ablehnungsgrund) { %>
                 — <%= job.ablehnungsgrund %>
               <% } %>
@@ -23,7 +23,7 @@
             <td>
               <% if (['abgeschlossen', 'abgeholt', 'archiviert'].includes(job.status)) { %>
                 <% if (job.zeitstempel_gesetzt_am) { %>
-                  ✓ gesetzt am <%= job.zeitstempel_gesetzt_am %>
+                  ✓ gesetzt am <%= (typeof zeitpunktAnzeige === 'function' ? zeitpunktAnzeige(job.zeitstempel_gesetzt_am) : job.zeitstempel_gesetzt_am) %>
                 <% } else { %>
                   <%= locals.testmodus ? 'im Testmodus übersprungen' : 'ausstehend' %>
                 <% } %>

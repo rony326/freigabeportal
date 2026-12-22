@@ -104,6 +104,7 @@ import { testmodusWeiche } from './middleware/testmodusWeiche.js';
 import { createTestmodusRouter } from './routes/admin/testmodus.js';
 import { createTestmodusInstanzRouter } from './routes/testmodusInstanz.js';
 import { zeitpunktAnzeige } from './services/auditLog.js';
+import { datum, statusAnzeige } from './services/anzeige.js';
 import { createPublicRateLimiter, createSessionRateLimiter, createMachineRateLimiter, createThumbnailRateLimiter, createSpesenRateLimiter, createFehlerMeldenRateLimiter, nurPost } from './middleware/rateLimit.js';
 import { getVersionInfo } from './utils/version.js';
 import { auditContext, auditRequestContext } from './services/auditContext.js';
@@ -146,6 +147,8 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   // nicht, und bei jeder Anfrage git aufzurufen wäre Verschwendung.
   app.locals.version = getVersionInfo(join(__dirname, '..'));
   app.locals.zeitpunktAnzeige = zeitpunktAnzeige;
+  app.locals.datum = datum;
+  app.locals.statusAnzeige = statusAnzeige;
   app.locals.belegName = belegName;
   app.locals.feldFehlerAttr = feldFehlerAttr;
   // Versions-Parameter für /js/portal.js und /css/portal.css (aus dem Dateistand beim Start): neue

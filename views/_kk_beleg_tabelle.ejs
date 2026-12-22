@@ -6,7 +6,7 @@
         <% belege.forEach((b) => { %>
           <tr>
             <td><% if (b.thumbnail_pfad) { %><a href="/kreditkarte/belege/<%= b.id %>/datei" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="/kreditkarte/belege/<%= b.id %>/thumbnail" alt="Beleg" style="max-height:48px"></a><% } else if (b.pdf_pfad) { %><a href="/kreditkarte/belege/<%= b.id %>/datei" target="_blank" rel="noopener">PDF</a><% } %></td>
-            <td><%= b.kaufdatum || '—' %></td>
+            <td class="text-nowrap"><%= include('_datum', { wert: b.kaufdatum }) || '—' %></td>
             <td><%= b.karte_bezeichnung || '—' %></td>
             <td class="text-end"><%= b.betrag || '—' %></td>
             <td><%= b.beschreibung || '—' %></td>

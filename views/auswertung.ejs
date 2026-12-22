@@ -162,7 +162,7 @@
                   <td class="fw-medium"><% if (darfVorgaenge && e.art === 'person' && e.personId) { %><a href="/admin/vorgaenge?person=<%= encodeURIComponent(e.personId) %>"><%= e.name %></a><% } else { %><%= e.name %><% } %></td>
                   <td><%= e.stufe %></td>
                   <td class="text-end"><%= e.anzahl %></td>
-                  <td class="text-end fw-semibold<%= e.aeltesteTage > schwelleTage ? ' text-warning-emphasis' : '' %>"><%= formatTage(e.aeltesteTage) %></td>
+                  <td class="text-end text-nowrap fw-semibold<%= e.aeltesteTage > schwelleTage ? ' text-warning-emphasis' : '' %>"><%= formatTage(e.aeltesteTage) %></td>
                 </tr>
               <% }) %>
             </tbody>

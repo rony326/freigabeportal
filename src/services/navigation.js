@@ -72,7 +72,7 @@ const ADMIN = [
     { label: 'Personen', href: '/admin/personen', symbol: 'people', flag: 'personen' },
   ] },
   { titel: 'Einstellungen', punkte: [
-    { label: 'Benachrichtigungen', href: '/admin/benachrichtigungen', symbol: 'envelope-at', flag: 'benachrichtigungen' },
+    { label: 'Benachrichtigungen', trennung: 'Benachrich\u00ADtigungen', href: '/admin/benachrichtigungen', symbol: 'envelope-at', flag: 'benachrichtigungen' },
     { label: 'Erscheinungsbild', href: '/admin/erscheinungsbild', symbol: 'palette', flag: 'erscheinungsbild' },
     { label: 'Module', href: '/admin/module', symbol: 'grid-3x3-gap', flag: 'module' },
     { label: 'Währungen', href: '/admin/waehrungen', symbol: 'currency-exchange', flag: 'module' },

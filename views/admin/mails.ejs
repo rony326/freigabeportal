@@ -18,7 +18,7 @@
         <tbody>
           <% mails.forEach((mail) => { %>
             <tr>
-              <td><%= mail.versucht_am %></td>
+              <td><%- include('../_zeitpunkt', { wert: mail.versucht_am }) %></td>
               <td><%= mail.empfaenger %></td>
               <td><%= mail.betreff %></td>
               <td><%= mail.typ %>

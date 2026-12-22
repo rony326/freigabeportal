@@ -10,7 +10,7 @@
           <dt>Konto</dt><dd><%= job.kontonummer || '—' %></dd>
           <dt>Status</dt>
           <dd>
-            <span class="badge text-bg-secondary"><%= job.status %></span>
+            <% const st = typeof statusAnzeige === 'function' ? statusAnzeige(job) : { text: job.status, farbe: '' }; %><span class="einst-pille<%= st.farbe ? ' einst-pille-' + st.farbe : '' %>"><%= st.text %></span>
             <% if (job.status === 'abgelehnt' && job.ablehnungsgrund) { %>
               — <%= job.ablehnungsgrund %>
             <% } %>
@@ -21,7 +21,7 @@
           <dt>Zeitstempel</dt>
           <dd>
             <% if (['abgeschlossen', 'abgeholt', 'archiviert'].includes(job.status)) { %>
-              <%= job.zeitstempel_gesetzt_am ? `✓ gesetzt am ${job.zeitstempel_gesetzt_am}` : (locals.testmodus ? 'im Testmodus übersprungen' : 'ausstehend') %>
+              <%= job.zeitstempel_gesetzt_am ? `✓ gesetzt am ${(typeof zeitpunktAnzeige === 'function' ? zeitpunktAnzeige(job.zeitstempel_gesetzt_am) : job.zeitstempel_gesetzt_am)}` : (locals.testmodus ? 'im Testmodus übersprungen' : 'ausstehend') %>
             <% } else { %>—<% } %>
           </dd>
         </dl>

@@ -23,7 +23,7 @@
           <article class="list-group-item" id="mail-<%= m.id %>">
             <div class="d-flex flex-wrap gap-2 justify-content-between">
               <strong class="text-break"><%= m.betreff %></strong>
-              <small class="text-muted"><%= m.versucht_am %></small>
+              <small class="text-muted"><%- include('_zeitpunkt', { wert: m.versucht_am }) %></small>
             </div>
             <div class="small text-muted text-break">An: <%= m.empfaenger %> · <%= m.typ %> · <%= m.status %></div>
             <pre class="mb-0 mt-2 testmodus-mailtext"><%= m.text %></pre>

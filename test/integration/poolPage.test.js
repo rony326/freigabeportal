@@ -326,7 +326,7 @@ test('GET /pool lists a job awaiting this person\'s Freigabe 2 under "Meine Frei
   db.close();
 });
 
-test('GET /pool lists a job the current person can rework under "Meine abgelehnten Jobs"', async () => {
+test('GET /pool lists a job the current person can rework under "Meine abgelehnten Rechnungen"', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
   seedBuchhaltungPerson(db, '50');
@@ -444,14 +444,14 @@ test('GET /pool renders the footer', async () => {
   db.close();
 });
 
-test('GET /pool hides the "Meine abgelehnten Jobs" section entirely when this person has no abgelehnt jobs', async () => {
+test('GET /pool hides the "Meine abgelehnten Rechnungen" section entirely when this person has no abgelehnt jobs', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
   seedBuchhaltungPerson(db);
   const app = buildTestApp(db);
   const res = await request(app).get('/pool').set('x-test-person-id', '50');
   assert.equal(res.status, 200);
-  assert.doesNotMatch(res.text, /Meine abgelehnten Jobs/);
+  assert.doesNotMatch(res.text, /Meine abgelehnten Rechnungen/);
   // No jobs exist anywhere for this person either — every section is empty.
   assert.match(res.text, /Alles erledigt\./);
   db.close();

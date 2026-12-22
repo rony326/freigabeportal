@@ -117,7 +117,7 @@ export function createErscheinungsbildRouter({ db, config, csrfProtection = (req
       if (!HEX_COLOR_PATTERN.test(secondaryColor || '')) errors.push('Sekundärfarbe muss ein gültiger Hex-Farbwert sein (z.B. #4d7ea8).');
       if (!VALID_THEME_DEFAULTS.has(themeDefault)) errors.push('Ungültiger Standard-Farbmodus.');
       if (!VALID_LOGO_AUSRICHTUNGEN.has(logoAusrichtung)) errors.push('Ungültige Logo-Ausrichtung.');
-      if (footerText.length > 200) errors.push('Footer-Text darf höchstens 200 Zeichen lang sein.');
+      if (footerText.length > 200) errors.push('Die Fusszeile darf höchstens 200 Zeichen lang sein.');
       if (seitenTitel.length > 60) errors.push('Seitentitel darf höchstens 60 Zeichen lang sein.');
       const dateien = Object.fromEntries(LOGOS.map(({ feld }) => [feld, req.files?.[feld]?.[0]]));
       for (const { feld, label } of LOGOS) {

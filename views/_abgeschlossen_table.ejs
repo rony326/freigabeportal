@@ -8,10 +8,10 @@
         <% jobs.forEach((job) => { %>
           <tr id="abgeschlossen-row-<%= job.id %>">
             <td><%- include('_beleg_nr', { jobId: job.id }) %> <%- include('_beleg_name', { job }) %> <% if (job.typ === 'rapport') { %><span class="badge text-bg-info">Rapport</span> <% } %><%- include('_kommentar_marke', { jobId: job.id }) %></td>
-            <td><%= job.status %></td>
+            <td><% const st = typeof statusAnzeige === 'function' ? statusAnzeige(job) : { text: job.status, farbe: '' }; %><span data-status="<%= job.status %>" class="einst-pille<%= st.farbe ? ' einst-pille-' + st.farbe : '' %>"><%= st.text %></span></td>
             <td>
               <% if (job.zeitstempel_gesetzt_am) { %>
-                ✓ gesetzt am <%= job.zeitstempel_gesetzt_am %>
+                ✓ gesetzt am <%= (typeof zeitpunktAnzeige === 'function' ? zeitpunktAnzeige(job.zeitstempel_gesetzt_am) : job.zeitstempel_gesetzt_am) %>
               <% } else { %>
                 <%= locals.testmodus ? 'im Testmodus übersprungen' : 'ausstehend' %>
               <% } %>

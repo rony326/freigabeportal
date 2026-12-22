@@ -91,7 +91,7 @@
     <% } %>
 
     <% if (meineAbgelehnten.length > 0) { %>
-      <h2 class="h5 mt-4">Meine abgelehnten Jobs <span class="abschnitt-zahl"><%= meineAbgelehnten.length %></span></h2>
+      <h2 class="h5 mt-4">Meine abgelehnten Rechnungen <span class="abschnitt-zahl"><%= meineAbgelehnten.length %></span></h2>
       <%- jobListe({ jobs: meineAbgelehnten, idPrefix: 'abgelehnt', linkPrefix: '/abgelehnt', aktionLabel: 'Ansehen' }) %>
     <% } %>
 

@@ -35,12 +35,12 @@
               <% if (job.quelle === 'spesen') { %>
                 <% if (spesenabrechnungTitel) { %><dt>Titel</dt><dd><%= spesenabrechnungTitel %></dd><% } %>
                 <dt>Verwendungszweck</dt><dd><%= job.beschreibung %></dd>
-                <dt>Auslage-Datum</dt><dd><%= job.auslage_datum %></dd>
+                <dt>Auslage-Datum</dt><dd><%= include('_datum', { wert: job.auslage_datum }) %></dd>
               <% } else { %>
                 <% /* Nur Anzeige: kontierte Angaben sind in Freigabe 2 nicht änderbar; eine falsche Angabe geht per Ablehnung
                      zur Überarbeitung zurück an die Kontierung (docs/rechnungs-workflow.md, Abschnitt 3). */ %>
                 <% if (job.rechnungsnummer) { %><dt>Rechnungsnummer</dt><dd><%= job.rechnungsnummer %></dd><% } %>
-                <% if (job.zahlungsziel) { %><dt>Zahlungsziel</dt><dd><%= job.zahlungsziel %></dd><% } %>
+                <% if (job.zahlungsziel) { %><dt>Zahlungsziel</dt><dd><%= include('_datum', { wert: job.zahlungsziel }) || job.zahlungsziel %></dd><% } %>
               <% } %>
               <dt>Freigeber 1</dt><dd><%= freigeber1Person.vorname %> <%= freigeber1Person.nachname %></dd>
               <dt>Interessenskonflikt Freigeber 1</dt><dd><%= freigabe1.interessenskonflikt ? 'Ja' : 'Nein' %></dd>

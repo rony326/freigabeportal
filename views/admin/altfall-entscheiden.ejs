@@ -15,7 +15,7 @@
       <% if (m.lieferant) { %><dt class="col-sm-3">Lieferant</dt><dd class="col-sm-9"><%= m.lieferant %></dd><% } %>
       <% if (m.rechnungsnummer) { %><dt class="col-sm-3">Rechnungsnummer</dt><dd class="col-sm-9"><%= m.rechnungsnummer %></dd><% } %>
       <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9"><%= m.betrag || '—' %><%= m.typ === 'gutschrift' ? ' (Gutschrift)' : '' %></dd>
-      <% if (m.zahlungsziel) { %><dt class="col-sm-3">Zahlungsziel</dt><dd class="col-sm-9"><%= m.zahlungsziel %></dd><% } %>
+      <% if (m.zahlungsziel) { %><dt class="col-sm-3">Zahlungsziel</dt><dd class="col-sm-9"><%= include('../_datum', { wert: m.zahlungsziel }) || m.zahlungsziel %></dd><% } %>
       <% if (m.konto_kontonummer) { %><dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= m.konto_kontonummer %> — <%= m.konto_bezeichnung %></dd><% } %>
       <% if (m.beschreibung) { %><dt class="col-sm-3">Beschreibung</dt><dd class="col-sm-9"><%= m.beschreibung %></dd><% } %>
     </dl>

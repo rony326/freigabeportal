@@ -173,7 +173,7 @@ test('Kommentar ist auf allen sechs Seiten sichtbar (Rolle mit Zugriff), mit Ank
 test('Erwähnungshilfe: Autocomplete-Daten mit allen aktiven Personen, ohne JS bleibt der Freitext', async () => {
   const u = umgebung();
   const res = await u.als('1').get(`/kontierung/${u.jobA}`);
-  assert.match(res.text, /Tippe „@“/);
+  assert.match(res.text, /Tippe «@»/);
   const m = res.text.match(/data-erwaehnbar="([^"]+)"/);
   assert.ok(m, 'Personenliste für das Autocomplete steckt im Formular');
   const liste = JSON.parse(m[1].replaceAll('&#34;', '"').replaceAll('&quot;', '"'));

@@ -32,7 +32,7 @@
                   <% if (e.bestaetigtAm) { %>
                     <span class="text-success">zur Kenntnis genommen am <%- include('_zeitpunkt', { wert: e.bestaetigtAm }) %></span>
                   <% } else if (e.entferntAm) { %>
-                    <span class="text-body-secondary"><%= e.ersetztDurch ? `ersetzt durch ${e.ersetztDurch}` : 'entfernt' %> am <%- include('_zeitpunkt', { wert: e.entferntAm }) %><% if (e.entferntVon) { %> von <%= e.entferntVon %><% } %><% if (e.begruendung) { %> („<%= e.begruendung %>“)<% } %></span>
+                    <span class="text-body-secondary"><%= e.ersetztDurch ? `ersetzt durch ${e.ersetztDurch}` : 'entfernt' %> am <%- include('_zeitpunkt', { wert: e.entferntAm }) %><% if (e.entferntVon) { %> von <%= e.entferntVon %><% } %><% if (e.begruendung) { %> («<%= e.begruendung %>»)<% } %></span>
                   <% } else { %>
                     <span class="badge text-bg-warning">offen</span>
                   <% } %>

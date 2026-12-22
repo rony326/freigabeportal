@@ -18,7 +18,7 @@
       <dt class="col-sm-3">Rechnungsnummer</dt><dd class="col-sm-9"><%= beleg.rechnungsnummer || '—' %></dd>
       <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9"><%= beleg.betrag || '—' %></dd>
       <dt class="col-sm-3">Konto</dt><dd class="col-sm-9"><%= beleg.kontoLabel %></dd>
-      <% if (beleg.zahlungsziel) { %><dt class="col-sm-3">Zahlungsziel</dt><dd class="col-sm-9"><%= beleg.zahlungsziel %></dd><% } %>
+      <% if (beleg.zahlungsziel) { %><dt class="col-sm-3">Zahlungsziel</dt><dd class="col-sm-9"><%= include('../_datum', { wert: beleg.zahlungsziel }) || beleg.zahlungsziel %></dd><% } %>
       <% if (beleg.eingereichtVon) { %><dt class="col-sm-3">Eingereicht von</dt><dd class="col-sm-9"><%= beleg.eingereichtVon %></dd><% } %>
       <% if (archiviert) { %><dt class="col-sm-3">Beleg</dt><dd class="col-sm-9 text-body-secondary">Im Archiv (lokale PDF gelöscht, siehe Archivquittung)</dd><% } else if (pdfUrl) { %><dt class="col-sm-3">Beleg</dt><dd class="col-sm-9"><a href="<%= pdfUrl %>" target="_blank" rel="noopener">PDF öffnen</a></dd><% } %>
     </dl>

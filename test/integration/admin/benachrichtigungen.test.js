@@ -509,7 +509,7 @@ test('Zusatzempfänger: unbekannte Person bekommt Badge „unbekannt“, inaktiv
 test('Sync-Seite verweist für die Empfänger auf Benachrichtigungen', async (t) => {
   const { als } = umgebung(t);
   const seite = await als().get('/admin/sync');
-  assert.match(seite.text, /Wer bei einem Sync-Fehler eine Mail bekommt, legt eine Superadmin-Person unter „Benachrichtigungen“ fest\./);
+  assert.match(seite.text, /Wer bei einem Sync-Fehler eine Mail bekommt, legt eine Superadmin-Person unter «Benachrichtigungen» fest\./);
   assert.match(seite.text, /href="\/admin\/benachrichtigungen\/sync-fehler">Empfänger einstellen → Benachrichtigungen</);
   assert.doesNotMatch(seite.text, /name="syncFehlerEmpfaenger"/);
 });

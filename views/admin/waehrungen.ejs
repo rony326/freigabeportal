@@ -16,7 +16,7 @@
                 <td><%= w.code %></td>
                 <td><input type="text" inputmode="decimal" class="form-control" name="kurs_<%= w.code %>" id="kurs_<%= w.code %>" value="<%= w.kurs === null ? '' : w.kurs %>" placeholder="z.B. 0.9350" aria-label="Kurs <%= w.code %>"></td>
                 <td><div class="form-check"><input class="form-check-input" type="checkbox" name="aktiv_<%= w.code %>" id="aktiv_<%= w.code %>" value="1"<%= w.aktiv ? ' checked' : '' %>><label class="form-check-label" for="aktiv_<%= w.code %>">wählbar</label></div></td>
-                <td class="text-muted small"><%= w.geaendert_am ? w.geaendert_am.slice(0, 10) : '–' %></td>
+                <td class="text-muted small"><%= include('../_datum', { wert: w.geaendert_am }) || '–' %></td>
               </tr>
             <% }) %>
           </tbody>

@@ -68,12 +68,12 @@
       <div class="mb-3">
         <label class="form-label" for="seitenTitel">Seitentitel</label>
         <input type="text" class="form-control" id="seitenTitel" name="seitenTitel" value="<%= seitenTitel %>" maxlength="60" placeholder="Freigabeportal">
-        <div class="form-text">Erscheint im Browser-Tab-Titel jeder Seite (z.B. „Aufgaben — &lt;Seitentitel&gt;“). Leer lassen für „Freigabeportal“.</div>
+        <div class="form-text">Erscheint im Browser-Tab-Titel jeder Seite (z.B. «Aufgaben — &lt;Seitentitel&gt;»). Leer lassen für «Freigabeportal».</div>
       </div>
       <div class="mb-3">
-        <label class="form-label" for="footerText">Footer-Text</label>
+        <label class="form-label" for="footerText">Fusszeile</label>
         <input type="text" class="form-control" id="footerText" name="footerText" value="<%= footerText %>" maxlength="200" placeholder="z.B. Kirchenname oder Kontakt-Mail">
-        <div class="form-text">Wird im Footer als „© <%= new Date().getFullYear() %> …“ angezeigt. Leer lassen für kein Text.</div>
+        <div class="form-text">Wird in der Fusszeile als «© <%= new Date().getFullYear() %> …» angezeigt. Leer lassen für keinen Text.</div>
       </div>
       <button type="submit" class="btn btn-primary">Speichern</button>
       <% if (gespeichert) { %>

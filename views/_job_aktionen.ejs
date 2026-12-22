@@ -14,7 +14,7 @@
     </form>
   <% } %>
   <% if (job.pool_rueckgesendet_bemerkung) { %>
-    <div class="text-muted small mt-1">Rückläufer von <%= job.rueckgesendetVonName %>: „<%= job.pool_rueckgesendet_bemerkung %>“</div>
+    <div class="text-muted small mt-1">Rückläufer von <%= job.rueckgesendetVonName %>: «<%= job.pool_rueckgesendet_bemerkung %>»</div>
   <% } %>
 <% } else { %>
   <a href="<%= linkPrefix %>/<%= job.id %>" class="btn btn-outline-primary btn-sm<%= locals.kachelAnsicht ? ' stretched-link' : '' %>"><%= aktionLabel %></a>

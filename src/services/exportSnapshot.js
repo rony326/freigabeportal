@@ -36,6 +36,8 @@ export function belegMetadaten(job, konto) {
     quelle: job.quelle ?? null, eingang_am: job.eingang_am ?? null, absender: job.absender ?? null,
     dateiname: job.dateiname ?? null, lieferant: job.lieferant ?? null, rechnungsnummer: job.rechnungsnummer ?? null,
     betrag: job.betrag ?? null, typ, betrag_signiert: betragSigniert(job.betrag, typ),
+    // Fremdwährungen (docs/waehrungen.md): betrag/betrag_signiert bleiben in Originalwährung; Kurs = bei der Kontierung eingefrorene CHF je 1 Einheit.
+    waehrung: job.waehrung || 'CHF', kurs_zu_chf: job.waehrung && job.waehrung !== 'CHF' ? (job.kurs_zu_chf ?? null) : 1,
     zahlungsziel: job.zahlungsziel ?? null,
     // Ein unbekanntes Rechnungsdatum darf nicht durch das Zahlungsziel ersetzt werden.
     rechnungsdatum: job.rechnungsdatum || null,

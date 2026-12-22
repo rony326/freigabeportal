@@ -16,7 +16,8 @@ import { ermittleZustaendigkeit } from './vorgangZustaendigkeit.js';
 const ZEITZONE = 'Europe/Zurich';
 const FREIGEGEBEN = "j.status IN ('abgeschlossen','abgeholt','archiviert')";
 const KEIN_RAPPORT = "(j.typ IS NULL OR j.typ <> 'rapport')";
-const BETRAG = "(CASE WHEN j.typ = 'gutschrift' THEN -1 ELSE 1 END) * COALESCE(CAST(j.betrag AS REAL), 0)";
+// CHF-Gegenwert: Fremdwährungen mit dem bei der Kontierung eingefrorenen Kurs (docs/waehrungen.md); ohne Währung = CHF.
+const BETRAG = "(CASE WHEN j.typ = 'gutschrift' THEN -1 ELSE 1 END) * COALESCE(CAST(j.betrag AS REAL), 0) * COALESCE(j.kurs_zu_chf, 1)";
 const IN_FREIGABE = ['zugewiesen', 'freigabe2'];
 const OFFEN = ['unzugewiesen', ...IN_FREIGABE];
 const ENGPASS_STATUS = ['unzugewiesen', 'zugewiesen', 'freigabe2', 'abgelehnt'];
@@ -190,7 +191,7 @@ function personenNamen(db) {
 export function kennzahlen(db, { von, bis, kontoIds, schwelleTage, heute = zuerichHeute() }) {
   const freigegeben = freigegebeneJobs(db, { von, bis, kontoIds });
   const kf = kontoFilter(kontoIds);
-  const offene = db.prepare(`SELECT j.status, j.eingang_am, j.betrag, j.qr_waehrung, ${BETRAG} AS wert FROM jobs j
+  const offene = db.prepare(`SELECT j.status, j.eingang_am, j.betrag, j.qr_waehrung, j.waehrung, ${BETRAG} AS wert FROM jobs j
     WHERE j.status IN (${platzhalter(OFFEN)}) AND ${KEIN_RAPPORT}${kf.sql}`).all(...OFFEN, ...kf.params);
   const alter = offene.map((j) => tageZwischen(zuerichDatum(j.eingang_am), heute));
   const lange = alter.filter((t) => t > schwelleTage);
@@ -202,7 +203,9 @@ export function kennzahlen(db, { von, bis, kontoIds, schwelleTage, heute = zueri
     medianTage: runde(median(dauer), 1),
     langeOffen: { anzahl: lange.length, aeltesteTage: lange.length ? Math.max(...lange) : null },
     ohneBetrag: gezaehlt.filter((j) => j.betrag === null || j.betrag === undefined || j.betrag === '').length,
-    inEur: gezaehlt.filter((j) => j.qr_waehrung === 'EUR').length,
+    // Alte Belege mit Fremdwährung im QR-Code, aber ohne eigene Währung: nicht umgerechnet. Neue Fremdwährungsbelege: mit Kurs umgerechnet.
+    inEur: gezaehlt.filter((j) => !j.waehrung && j.qr_waehrung === 'EUR').length,
+    umgerechnet: gezaehlt.filter((j) => j.waehrung && j.waehrung !== 'CHF').length,
   };
 }
 

@@ -67,7 +67,8 @@
           </div>
           <div class="mb-3">
             <label class="form-label" for="gesamtbetrag">Gesamtbetrag</label>
-            <div class="<%= ki.betrag ? 'input-group' : '' %>">
+            <div class="<%= (ki.betrag || (locals.waehrungen || []).length > 1) ? 'input-group' : '' %>">
+              <% if ((locals.waehrungen || []).length > 1) { %><select class="form-select flex-grow-0" style="width: auto" id="split-waehrung" name="waehrung" aria-label="Währung"><% waehrungen.forEach((w) => { %><option value="<%= w.code %>"<%= w.code === split.waehrung ? ' selected' : '' %>><%= w.code %></option><% }) %></select><% } %>
               <input type="text" inputmode="decimal" class="form-control<%= kiKlasse('betrag') %>" id="gesamtbetrag" name="gesamtbetrag" value="<%= split.gesamtbetrag %>" placeholder="z.B. 200.00" required<%- kiAttr('betrag', 'split-gesamtbetrag-hinweis') %>>
               <% if (ki.betrag) { %><%- include('_ki_bestaetigen', { praefix: 'split-', feld: 'betrag', bestaetigt: Boolean(haken.betrag) }) %><% } %>
             </div>

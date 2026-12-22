@@ -98,6 +98,7 @@ export const SEITEN = [
   { name: 'Admin Ersteinrichtung', view: 'admin/ersteinrichtung', pfad: '/admin/ersteinrichtung' },
   { name: 'Admin Zeitstempel', view: 'admin/zeitstempel-form', pfad: '/admin/zeitstempel' },
   { name: 'Admin Module', view: 'admin/module-form', pfad: '/admin/module' },
+  { name: 'Admin Währungen', view: 'admin/waehrungen', pfad: '/admin/waehrungen' },
   { name: 'Admin Gruppenrechte', view: 'admin/gruppenrechte', pfad: '/admin/gruppenrechte' },
   { name: 'Admin Wartungsmodus', view: 'admin/wartungsmodus', pfad: '/admin/wartungsmodus' },
   { name: 'Admin Budgets', view: 'admin/budgets', pfad: '/admin/budgets' },

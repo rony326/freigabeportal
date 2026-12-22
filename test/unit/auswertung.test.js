@@ -205,6 +205,18 @@ test('kontoIds-Filter wirkt auf alle Funktionen', () => {
   db.close();
 });
 
+test('Fremdwährung wird mit dem eingefrorenen Kurs in CHF umgerechnet und gezählt; ohne Kurs (alt) zählt als EUR nicht umgerechnet', () => {
+  const { db, a } = setup();
+  job(db, { konto_id: a, betrag: '100', waehrung: 'EUR', kurs_zu_chf: 0.9 });
+  job(db, { konto_id: a, betrag: '10', typ: 'gutschrift', waehrung: 'EUR', kurs_zu_chf: 0.9 });
+  job(db, { konto_id: a, betrag: '50' });
+  const k = kennzahlen(db, { ...JAHR, kontoIds: null, schwelleTage: 14, heute: '2026-11-07' });
+  assert.equal(k.freigegeben.betrag, 131);
+  assert.equal(k.umgerechnet, 2);
+  assert.equal(k.inEur, 0);
+  db.close();
+});
+
 test('ohneBetrag und inEur werden gezählt', () => {
   const { db, a } = setup();
   job(db, { konto_id: a, betrag: null });

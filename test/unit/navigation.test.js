@@ -19,7 +19,7 @@ test('Admin-Gruppen in Reihenfolge Vorgänge, Stammdaten, Einstellungen, Betrieb
   assert.deepEqual(gruppen.map((g) => g.punkte.map((p) => p.label)), [
     ['Laufende Vorgänge', 'Export-Übersicht', 'Abgelehnte Rechnungen', 'Altfälle'],
     ['Konten', 'Kreditoren', 'Kreditkarten', 'Personen'],
-    ['Benachrichtigungen', 'Erscheinungsbild', 'Module', 'Zeitstempel', 'Ersteinrichtung', 'Gruppenrechte'],
+    ['Benachrichtigungen', 'Erscheinungsbild', 'Module', 'Währungen', 'Zeitstempel', 'Ersteinrichtung', 'Gruppenrechte'],
     ['Datenbank-Backup', 'Datei-Quarantäne', 'Mail-Protokoll', 'Sync-Übersicht', 'Geplante Jobs', 'Audit-Log', 'Betrieb & Nutzung', 'Testmodus', 'Wartungsmodus'],
   ]);
   assert.ok(gruppen.flatMap((g) => g.punkte).every((p) => p.symbol && !p.aktiv));

@@ -78,3 +78,15 @@ test('nach der Kontierung gelten die kontierten Werte, nichts ist mehr ungeprüf
   });
   db.close();
 });
+
+test('Fremdwährung steht vor dem Betrag (kontiert und QR), CHF bleibt ohne Zusatz', () => {
+  const db = openDatabase(':memory:');
+  const id = neuerJob(db);
+  setQrDaten(db, id, { qrIban: QR_IBAN, qrReferenz: null, qrBetrag: '50.00', qrWaehrung: 'EUR', qrCreditorName: 'X' });
+  assert.equal(vorabAngaben(db, getJobById(db, id)).betrag.wert, 'EUR 50.00');
+  updateKontierungMetadaten(db, id, { betrag: '50.00', waehrung: 'EUR', kursZuChf: 0.93 });
+  assert.equal(vorabAngaben(db, getJobById(db, id)).betrag.wert, 'EUR 50.00');
+  updateKontierungMetadaten(db, id, { betrag: '50.00' });
+  assert.equal(vorabAngaben(db, getJobById(db, id)).betrag.wert, '50.00');
+  db.close();
+});

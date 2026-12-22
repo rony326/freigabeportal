@@ -64,6 +64,7 @@ import { createAuditLogRouter } from './routes/admin/auditLog.js';
 import { createGeplanteJobsRouter } from './routes/admin/geplanteJobs.js';
 import { createBackupRouter } from './routes/admin/backup.js';
 import { createModuleRouter } from './routes/admin/module.js';
+import { createWaehrungenRouter } from './routes/admin/waehrungen.js';
 import { wartungsmodusSperre } from './middleware/wartungsmodus.js';
 import { createWartungsmodusRouter } from './routes/admin/wartungsmodus.js';
 import { createGruppenrechteRouter } from './routes/admin/gruppenrechte.js';
@@ -390,6 +391,7 @@ export function createApp({ db, config, mailer: injectedMailer = null, tsaVersuc
   app.use('/admin/geplante-jobs', requirePermission(db, config, 'geplante_jobs_verwalten'), createGeplanteJobsRouter({ db, config, mailer, csrfProtection }));
   if (testmodus) app.use('/admin/backup', imTestmodusGesperrt('Backups sind im Testmodus nicht verfügbar.'));
   else app.use('/admin/backup', requirePermission(db, config, 'backup_verwalten'), createBackupRouter({ db, config, csrfProtection }));
+  app.use('/admin/waehrungen', requirePermission(db, config, 'module_verwalten'), createWaehrungenRouter({ db, csrfProtection }));
   app.use('/admin/module', requirePermission(db, config, 'module_verwalten'), createModuleRouter({ db, csrfProtection }));
   app.use('/admin/wartungsmodus', requirePermission(db, config, 'wartungsmodus_schalten'), createWartungsmodusRouter({ db, csrfProtection }));
   app.use('/admin/gruppenrechte', requirePermission(db, config, 'gruppenrechte_verwalten'), createGruppenrechteRouter({ db, config, csrfProtection }));

@@ -142,7 +142,7 @@ export function migrateSecuritySchema(db) {
     export_nachweise: 'id', archiv_quittungen: 'export_id', bexio_versand: 'id',
     kreditkarten: 'id', kreditkarte_erfasser: 'kreditkarte_id', kk_belege: 'id',
     altfall_entscheidungen: 'id', banner: 'id', betrieb_fehlermeldungen: 'id',
-    kommentare: 'id', vorgang_hinzuziehungen: 'id', kenntnisnahmen: 'id', konto_budgets: 'konto_id', kontierung_auffaelligkeiten: 'id',
+    kommentare: 'id', vorgang_hinzuziehungen: 'id', waehrungen: 'code', kenntnisnahmen: 'id', konto_budgets: 'konto_id', kontierung_auffaelligkeiten: 'id',
   };
   // Inhalte, die nach Ablauf der Aufbewahrung nicht im (unveränderlichen) Audit-Log bleiben dürfen.
   // (Kennwörter, Geheimnisse und Token in admin_config werden unten ebenfalls als '[redacted]' protokolliert.)

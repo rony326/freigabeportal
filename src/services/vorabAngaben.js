@@ -41,8 +41,10 @@ export function vorabAngaben(db, job) {
   }
 
   let betrag = LEER;
-  if (kontiert) betrag = { wert: job.betrag, ungeprueft: false };
-  else if (job.qr_betrag) betrag = { wert: job.qr_betrag, ungeprueft: false };
+  // Fremdwährung (docs/waehrungen.md) steht vor dem Betrag, CHF bleibt wie bisher ohne Zusatz.
+  const mitWaehrung = (code, wert) => (code && code !== 'CHF' ? `${code} ${wert}` : wert);
+  if (kontiert) betrag = { wert: mitWaehrung(job.waehrung, job.betrag), ungeprueft: false };
+  else if (job.qr_betrag) betrag = { wert: mitWaehrung(job.qr_waehrung, job.qr_betrag), ungeprueft: false };
   else if (job.betrag_vorschlag) betrag = { wert: job.betrag_vorschlag, ungeprueft: true };
 
   const rechnungsnummer = job.rechnungsnummer ? { wert: job.rechnungsnummer, ungeprueft: !kontiert } : LEER;

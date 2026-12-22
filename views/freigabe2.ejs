@@ -18,7 +18,7 @@
             <%- include('_iban_alter_hinweis', { hinweis: locals.ibanAlterHinweis }) %>
             <div class="entscheidung">
               <%# Währung nur, wo sie feststeht: aus dem QR-Code der Rechnung; Spesen werden immer in Franken ausbezahlt. %>
-              <% const fWaehrung = job.qr_waehrung || (job.quelle === 'spesen' ? 'CHF' : null); %>
+              <% const fWaehrung = job.waehrung || job.qr_waehrung || (job.quelle === 'spesen' ? 'CHF' : null); %>
               <div class="entscheidung-label">Betrag</div>
               <div class="entscheidung-betrag"><%= job.betrag || '—' %><% if (job.betrag && fWaehrung) { %> <span class="entscheidung-waehrung"><%= fWaehrung %></span><% } %><% if (job.typ === 'gutschrift') { %> <span class="badge text-bg-secondary fs-6 fw-normal align-middle">Gutschrift</span><% } %></div>
               <% if (job.quelle === 'spesen') { %>

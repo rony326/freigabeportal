@@ -14,7 +14,7 @@ import { DEFAULTS, getConfigValue } from '../db/adminConfigRepo.js';
 // Sortierreihenfolge der Befund-Codes innerhalb derselben Schwere im Prüf-Popup.
 const CODE_REIHENFOLGE = [
   'iban_anderer_kreditor', 'iban_fremd', 'iban_manuell_fremd', 'zahlungsart_ohne_iban',
-  'name', 'betrag_qr', 'betrag_hoch', 'neuer_kreditor', 'gleicher_betrag',
+  'name', 'waehrung_qr', 'betrag_qr', 'betrag_hoch', 'neuer_kreditor', 'gleicher_betrag',
 ];
 
 // „Frühere kontierte Rechnungen“: alles ab Kontierung/Freigabe 1 (freigabe2, abgeschlossen, abgeholt,
@@ -91,7 +91,7 @@ function schwelle(db, key) {
 function fruehereRechnungen(db, kreditorId, jobId) {
   const platzhalter = FRUEHERE_RECHNUNGEN_AUSGESCHLOSSENE_STATUS.map(() => '?').join(', ');
   const rows = db.prepare(`
-    SELECT j.id, j.betrag, j.rechnungsnummer, j.eingang_am,
+    SELECT j.id, j.betrag, j.waehrung, j.kurs_zu_chf, j.rechnungsnummer, j.eingang_am,
       (SELECT MAX(f.zeitpunkt) FROM freigaben f WHERE f.job_id = j.id AND f.rolle = 'freigeber1') AS freigabe1_am
     FROM jobs j
     WHERE j.kreditor_id = ? AND j.id != ? AND (j.typ IS NULL OR j.typ = 'rechnung')
@@ -101,6 +101,9 @@ function fruehereRechnungen(db, kreditorId, jobId) {
     .map((row) => ({
       id: row.id,
       rappen: rappen(row.betrag),
+      waehrung: row.waehrung || 'CHF',
+      // CHF-Gegenwert mit dem bei der Kontierung eingefrorenen Kurs, für Durchschnitt und Schwellen (Fremdwährungen, docs/waehrungen.md).
+      chfRp: Math.round((rappen(row.betrag) ?? 0) * (row.kurs_zu_chf || 1)),
       rechnungsnummer: row.rechnungsnummer,
       // Freigabe 1 (rolle 'freigeber1', auch bei Stellvertretung/Eskalation/Aufsplitten). Altfälle
       // ohne Freigabe-Zeile fallen auf den Eingang zurück.
@@ -140,10 +143,10 @@ export function ibanBefund(db, kreditor, qrIbanRoh) {
  * @returns {Befund[]} sortiert: rot vor gelb, dann CODE_REIHENFOLGE.
  * `rechnungsnummer` (optional) ist die im Formular eingegebene Nummer; ohne Angabe gilt die des Jobs.
  */
-export function ermittleBefunde(db, { job, kreditor, betrag, typ, ibanEndung = null, rechnungsnummer = job.rechnungsnummer }) {
+export function ermittleBefunde(db, { job, kreditor, betrag, typ, ibanEndung = null, rechnungsnummer = job.rechnungsnummer, waehrung: gewaehlteWaehrung = null, kurs = 1 }) {
   const befunde = [];
   const name = kreditor.name;
-  const waehrung = job.qr_waehrung || 'CHF';
+  const waehrung = gewaehlteWaehrung || job.waehrung || job.qr_waehrung || 'CHF';
   const fmt = (r) => formatBetrag(r, waehrung);
   const qrIban = job.qr_iban ? normalizeIban(job.qr_iban) : null;
 
@@ -166,16 +169,23 @@ export function ermittleBefunde(db, { job, kreditor, betrag, typ, ibanEndung = n
       text: `Zahlungsempfänger im QR-Code: «${job.qr_creditor_name}» · Lieferant: «${name}»` });
   }
 
+  if (job.qr_waehrung && job.qr_waehrung !== waehrung) {
+    befunde.push({ code: 'waehrung_qr', schwere: 'rot', titel: 'Währung weicht vom QR-Code ab',
+      text: `QR-Code: ${job.qr_waehrung} · kontiert: ${waehrung}` });
+  }
+
   const betragRp = rappen(betrag);
   if (betragRp !== null) {
     // Ein Splitkind erbt den QR-Betrag der ganzen Rechnung (createSplitJob): verglichen mit seinem
     // Teilbetrag gäbe das bei jeder Kontierung eines Kindes einen falschen Befund. Der Gesamtbetrag
     // wurde beim Aufsplitten bereits gegen den QR-Betrag geprüft.
-    const qrRp = job.aufgesplittet_von ? null : rappen(job.qr_betrag);
+    // Bei abweichender Währung vergleichen die Beträge nichts; dann meldet der Befund «waehrung_qr» die Abweichung.
+    const qrWaehrungGleich = !job.qr_waehrung || job.qr_waehrung === waehrung;
+    const qrRp = job.aufgesplittet_von || !qrWaehrungGleich ? null : rappen(job.qr_betrag);
     if (qrRp !== null && qrRp !== betragRp) {
       befunde.push({ code: 'betrag_qr', schwere: 'gelb', titel: 'Betrag weicht ab', text: `QR-Code: ${fmt(qrRp)} · kontiert: ${fmt(betragRp)}` });
     }
-    if (typ === 'rechnung') befunde.push(...betragsBefunde(db, { job, kreditor, betragRp, rechnungsnummer, fmt }));
+    if (typ === 'rechnung') befunde.push(...betragsBefunde(db, { job, kreditor, betragRp, rechnungsnummer, fmt, waehrung, kurs }));
   }
 
   return befunde.sort((a, b) => (a.schwere === b.schwere ? 0 : a.schwere === 'rot' ? -1 : 1)
@@ -184,8 +194,11 @@ export function ermittleBefunde(db, { job, kreditor, betrag, typ, ibanEndung = n
 
 // E/F/G — nur für Typ Rechnung.
 // Betragsprüfungen (ungewöhnlich hoch, neuer Lieferant mit hohem Betrag, gleicher Betrag kurz hintereinander); Schwellen aus admin_config (pruefung_*).
-function betragsBefunde(db, { job, kreditor, betragRp, rechnungsnummer, fmt }) {
+function betragsBefunde(db, { job, kreditor, betragRp: betragOrigRp, rechnungsnummer, fmt, waehrung = 'CHF', kurs = 1 }) {
   const befunde = [];
+  // Schwellen und Durchschnitt gelten in CHF-Gegenwert; angezeigt wird der Betrag in der Währung des Belegs.
+  const betragRp = Math.round(betragOrigRp * kurs);
+  const fmtChf = (r) => formatBetrag(r, 'CHF');
   const jetzt = Date.now();
   const frueher = fruehereRechnungen(db, kreditor.id, job.id);
 
@@ -196,24 +209,24 @@ function betragsBefunde(db, { job, kreditor, betragRp, rechnungsnummer, fmt }) {
     const letzte12 = frueher.filter((r) => r.zeitpunkt >= vor12Monaten.getTime());
     const basis = letzte12.length >= minAnzahl ? letzte12 : frueher;
     if (basis.length > 0 && basis.length >= minAnzahl) {
-      const schnitt = basis.reduce((summe, r) => summe + r.rappen, 0) / basis.length;
+      const schnitt = basis.reduce((summe, r) => summe + r.chfRp, 0) / basis.length;
       if (schnitt > 0 && betragRp >= schwelle(db, 'pruefung_betrag_faktor') * schnitt
         && betragRp >= schwelle(db, 'pruefung_betrag_minimum') * 100) {
         befunde.push({ code: 'betrag_hoch', schwere: 'gelb', titel: 'Ungewöhnlich hoher Betrag',
-          text: `${Math.round(betragRp / schnitt)}-mal so hoch wie der Durchschnitt der letzten ${basis.length} Rechnungen (${fmt(Math.round(schnitt))})` });
+          text: `${Math.round(betragRp / schnitt)}-mal so hoch wie der Durchschnitt der letzten ${basis.length} Rechnungen (${fmtChf(Math.round(schnitt))}${waehrung === 'CHF' ? '' : `, Betrag umgerechnet ${fmtChf(betragRp)}`})` });
       }
     }
   }
 
   if (frueher.length === 0 && betragRp > schwelle(db, 'pruefung_neuer_kreditor_betrag') * 100) {
     befunde.push({ code: 'neuer_kreditor', schwere: 'gelb', titel: 'Neuer Lieferant, hoher Betrag',
-      text: `Erste Rechnung von «${kreditor.name}» über ${fmt(betragRp)}.` });
+      text: `Erste Rechnung von «${kreditor.name}» über ${fmt(betragOrigRp)}${waehrung === 'CHF' ? '' : ` (umgerechnet ${fmtChf(betragRp)})`}.` });
   }
 
   if (kreditor.zahlungsart !== 'dauerauftrag' && kreditor.zahlungsart !== 'lastschrift') {
     const tage = schwelle(db, 'pruefung_gleicher_betrag_tage');
     const gleiche = frueher
-      .filter((r) => r.rappen === betragRp && r.zeitpunkt >= jetzt - tage * TAG_MS && !gleicheNummer(r.rechnungsnummer, rechnungsnummer))
+      .filter((r) => r.waehrung === waehrung && r.rappen === betragOrigRp && r.zeitpunkt >= jetzt - tage * TAG_MS && !gleicheNummer(r.rechnungsnummer, rechnungsnummer))
       .sort((a, b) => b.zeitpunkt - a.zeitpunkt);
     if (gleiche.length > 0) {
       befunde.push({ code: 'gleicher_betrag', schwere: 'gelb', titel: 'Gleicher Betrag kurz hintereinander',

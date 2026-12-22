@@ -5128,3 +5128,109 @@ test('Gestaltung: the search fields for Konto and Lieferant take over the label 
   assert.match(res.text, /input\.setAttribute\('aria-label', beschriftung\.textContent\.trim\(\)\)/);
   db.close();
 });
+
+// ---------- Fremdwährungen (docs/waehrungen.md) ----------
+
+test('Währungsauswahl: ohne aktive Fremdwährung kein Feld; mit EUR steht sie zur Wahl, QR-EUR ist vorgewählt', async () => {
+  const { setzeWaehrung } = await import('../../src/db/waehrungenRepo.js');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedKontoAndPersonen(db);
+  const id = createJob(db, { eingangAm: '2026-08-15T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  claimJob(db, id, '1');
+  setQrDaten(db, id, { qrIban: null, qrReferenz: null, qrBetrag: '50.00', qrWaehrung: 'EUR', qrCreditorName: 'X' });
+  const app = buildTestApp(db, createStubMailer());
+  const ohne = await request(app).get(`/kontierung/${id}`).set('x-test-person-id', '1');
+  assert.doesNotMatch(ohne.text, /name="waehrung"/);
+  setzeWaehrung(db, { code: 'EUR', kurs: 0.93, aktiv: true });
+  const mit = await request(app).get(`/kontierung/${id}`).set('x-test-person-id', '1');
+  assert.match(mit.text, /<select[^>]*name="waehrung"/);
+  assert.match(mit.text, /<option value="EUR" selected>EUR<\/option>/);
+  assert.match(mit.text, /<option value="CHF">CHF<\/option>/);
+  db.close();
+});
+
+test('POST /kontierung/:id in EUR: speichert Währung und eingefrorenen Kurs; spätere Kursänderung ändert den Beleg nicht', async () => {
+  const { setzeWaehrung } = await import('../../src/db/waehrungenRepo.js');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedKontoAndPersonen(db);
+  setzeWaehrung(db, { code: 'EUR', kurs: 0.93, aktiv: true });
+  const kreditorId = kreditorOhneIbanPflicht(db, { name: 'Muster AG', kontoId: 1 });
+  const id = createJob(db, { eingangAm: '2026-09-06T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  claimJob(db, id, '1');
+  const app = buildTestApp(db, { async sendMail() {} });
+  const body = { aktion: 'kontieren', kontoId: '1', absender: 'Muster AG', kreditorId: String(kreditorId), rechnungsnummer: 'RE-1', betrag: '100.00', zahlungsziel: '2026-10-01', typ: 'rechnung', interessenskonflikt: '', waehrung: 'EUR' };
+  const res = await request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form').send(body);
+  assert.equal(res.status, 302);
+  const job = getJobById(db, id);
+  assert.equal(job.waehrung, 'EUR');
+  assert.equal(job.kurs_zu_chf, 0.93);
+  assert.equal(job.betrag, '100.00');
+  setzeWaehrung(db, { code: 'EUR', kurs: 0.8, aktiv: true });
+  assert.equal(getJobById(db, id).kurs_zu_chf, 0.93);
+  db.close();
+});
+
+test('POST /kontierung/:id: unbekannte oder inaktive Währung wird abgelehnt, nichts gespeichert; CHF bleibt NULL', async () => {
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedKontoAndPersonen(db);
+  const kreditorId = kreditorOhneIbanPflicht(db, { name: 'Muster AG', kontoId: 1 });
+  const id = createJob(db, { eingangAm: '2026-09-06T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  claimJob(db, id, '1');
+  const app = buildTestApp(db, { async sendMail() {} });
+  const body = { aktion: 'kontieren', kontoId: '1', absender: 'Muster AG', kreditorId: String(kreditorId), rechnungsnummer: 'RE-1', betrag: '100.00', zahlungsziel: '2026-10-01', typ: 'rechnung', interessenskonflikt: '' };
+  for (const waehrung of ['EUR', 'XYZ', "'; DROP"]) {
+    const res = await request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form').send({ ...body, waehrung });
+    assert.equal(res.status, 400, waehrung);
+    assert.equal(getJobById(db, id).betrag, null);
+  }
+  const ok = await request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form').send({ ...body, waehrung: 'CHF' });
+  assert.equal(ok.status, 302);
+  assert.equal(getJobById(db, id).waehrung, null);
+  db.close();
+});
+
+test('POST /kontierung/:id: QR-Währung CHF, kontiert in EUR → Prüf-Popup «Währung weicht vom QR-Code ab», erst nach Bestätigung gespeichert', async () => {
+  const { setzeWaehrung } = await import('../../src/db/waehrungenRepo.js');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  seedKontoAndPersonen(db);
+  setzeWaehrung(db, { code: 'EUR', kurs: 0.93, aktiv: true });
+  const kreditorId = kreditorOhneIbanPflicht(db, { name: 'Muster AG', kontoId: 1 });
+  const id = createJob(db, { eingangAm: '2026-09-06T08:00:00.000Z', quelle: 'scanner', absender: null, dateiname: 'a.pdf', pdfPfad: '/tmp/a.pdf' });
+  claimJob(db, id, '1');
+  setQrDaten(db, id, { qrIban: null, qrReferenz: null, qrBetrag: '100.00', qrWaehrung: 'CHF', qrCreditorName: 'Muster AG' });
+  const app = buildTestApp(db, { async sendMail() {} });
+  const body = { aktion: 'kontieren', kontoId: '1', absender: 'Muster AG', kreditorId: String(kreditorId), rechnungsnummer: 'RE-1', betrag: '100.00', zahlungsziel: '2026-10-01', typ: 'rechnung', interessenskonflikt: '', waehrung: 'EUR' };
+  const popup = await request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form').send(body);
+  assert.equal(popup.status, 200);
+  assert.match(popup.text, /Währung weicht vom QR-Code ab/);
+  assert.equal(getJobById(db, id).betrag, null);
+  const hash = popup.text.match(/name="auffaelligkeitenHash"[^>]*value="([0-9a-f]{64})"/)[1];
+  const ok = await request(app).post(`/kontierung/${id}`).set('x-test-person-id', '1').type('form').send({ ...body, auffaelligkeitenHash: hash });
+  assert.equal(ok.status, 302);
+  assert.equal(getJobById(db, id).waehrung, 'EUR');
+  db.close();
+});
+
+test('POST /kontierung/:id/aufsplitten in EUR: Teilbelege erben Währung und Kurs', async () => {
+  const { setzeWaehrung } = await import('../../src/db/waehrungenRepo.js');
+  const db = openDatabase(':memory:');
+  seedDefaults(db);
+  setzeWaehrung(db, { code: 'EUR', kurs: 0.93, aktiv: true });
+  const jobsDir = mkdtempSync(join(tmpdir(), 'split-test-'));
+  const { id, kontoId } = seedJobMitDateien(db, jobsDir, { betrag: '200.00' });
+  const res = await request(buildTestAppMitDateien(db, createStubMailer(), jobsDir)).post(`/kontierung/${id}/aufsplitten`).set('x-test-person-id', '1').type('form')
+    .send({ kreditorId: splitLieferant(db), waehrung: 'EUR', gesamtbetrag: '200.00', rechnungsnummer: 'RE-1', zahlungsziel: '2026-09-01', teilKontoId: [String(kontoId), String(kontoId)], teilBetrag: ['120.00', '80.00'] });
+  assert.equal(res.status, 302);
+  const kinder = listSplitKinder(db, id);
+  assert.equal(kinder.length, 2);
+  for (const k of kinder) {
+    assert.equal(k.waehrung, 'EUR');
+    assert.equal(k.kurs_zu_chf, 0.93);
+  }
+  db.close();
+  rmSync(jobsDir, { recursive: true, force: true });
+});

@@ -172,6 +172,7 @@ sequenceDiagram
   | `nachweis_status` | `snapshot`, `altfall_nachbestaetigt` oder `altfall_nur_archiv`; Belege ohne ausreichenden Nachweis erscheinen gar nicht (Admin → Vorgänge → Altfälle) |
   | `zahlung` | Bestätigte Zahlung: `{art, freigegeben, herkunft, iban, kontoinhaber, referenz, betrag, waehrung, iban_abgleich, hinweise, bestaetigt_von, bestaetigt_am}` — **nur bei `freigegeben: true` darf n8n zahlen**, siehe [export-und-zahlungsintegritaet.md](export-und-zahlungsintegritaet.md#exportvertrag) |
   | `altfall` | nur bei Altfall-Entscheidung: Person, Begründung, Zeitpunkt und Herkunft der Werte |
+  | `waehrung`, `kurs_zu_chf` | Währung des Belegs (`"CHF"` oder ein Code wie `"EUR"`, immer vorhanden) und der bei der Kontierung eingefrorene Kurs (CHF je 1 Einheit, `1` bei CHF). `betrag` und `betrag_signiert` sind in dieser **Originalwährung**; siehe [waehrungen.md](waehrungen.md) |
   | `qr_iban`, `qr_referenz`, `qr_betrag`, `qr_waehrung`, `qr_creditor_name` | beim Eingang gescannte QR-Bill-Werte, wie bei Freigabe 2 eingefroren, sonst `null` — kein Zahlungsauftrag |
   | `qr_erkannt_am` | Zeitpunkt der QR-Erkennung, `null` falls keine QR-Bill erkannt wurde |
   | `download_url` | signierte, 15 Minuten gültige Download-URL |

@@ -18,6 +18,7 @@ nachvollziehen wollen, ohne den Code zu lesen.
 | [datenmodell.md](datenmodell.md) | Alle Datenbanktabellen, ER-Diagramm, wichtige Constraints |
 | [rechnungs-workflow.md](rechnungs-workflow.md) | Der zentrale Prozess: Status-Modell einer Rechnung, Kontierung, Gutschriften, Freigabe 1/2, Ablehnung, Aufsplitten, Splitgruppen-Export, Löschung |
 | [rechnungs-workflow.md#9-rapporte-status-kenntnisnahme](rechnungs-workflow.md#9-rapporte-status-kenntnisnahme) | Rapporte (nur zur Kenntnis): Markierung in der Kontierung, Bestätigung durch alle Empfänger:innen, Erinnerung/Eskalation, Admin-Eingriff, Archivierung über eigene n8n-Endpunkte |
+| [waehrungen.md](waehrungen.md) | Fremdwährungen: feste Kurse im Admin-Bereich, Währung und eingefrorener Kurs am Beleg, Prüfungen, Auswertung, n8n-Felder |
 | [kommentare.md](kommentare.md) | Kommentare an Rechnungen: Sichtrecht, @Erwähnungen, Mails und Links, Unveränderlichkeit, Marke „neu“, Abschnitt auf dem finalen PDF, Konflikt bei Freigabe 2 |
 | [spesen-einreichung.md](spesen-einreichung.md) | Zweite Domäne neben Lieferantenrechnungen: Spesen/Auslagen-Einreichung durch die Person selbst, eigene Freigabe-1-Seite |
 | [auswertung.md](auswertung.md) | Seite Auswertung: Kennzahlen, Budget pro Konto, Durchlaufzeit, wo Rechnungen liegen, Lieferanten, Zählregeln, CSV-Export; Budgets pflegen und aus Excel/CSV importieren; Rechte `auswertung_einsehen`, `budgets_verwalten` |

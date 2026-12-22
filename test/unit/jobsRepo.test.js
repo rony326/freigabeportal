@@ -2747,3 +2747,30 @@ test('Spesen kommen nie in den Pool; abgelehnte hängen auch nicht, zugewiesene 
   assert.equal(getJobById(db, rechnungAbgelehnt).status, 'unzugewiesen');
   db.close();
 });
+
+test('Fremdwährung: Doppelrechnung nur bei gleicher Währung; Kontierung speichert Währung und Kurs, CHF wird NULL; Teilbelege erben sie', () => {
+  const db = openDatabase(':memory:');
+  const kreditorId = seedKreditorMitKonto(db, seedKonto(db));
+  const bestehend = doppelJob(db, { eingangAm: '2026-10-10T08:00:00.000Z', kreditorId });
+  const neu = getJobById(db, doppelJob(db, { eingangAm: '2026-10-20T08:00:00.000Z', kreditorId }));
+  const args = { job: neu, kreditorId, betrag: '120.00', zahlungsziel: '2026-11-30' };
+  assert.deepEqual(findMoeglicheDoppelrechnungen(db, args).map((j) => j.id), [bestehend]);
+  assert.deepEqual(findMoeglicheDoppelrechnungen(db, { ...args, waehrung: 'EUR' }), []);
+
+  updateKontierungMetadaten(db, bestehend, { betrag: '120.00', zahlungsziel: '2026-11-30', kreditorId, waehrung: 'EUR', kursZuChf: 0.93 });
+  assert.deepEqual(findMoeglicheDoppelrechnungen(db, { ...args, waehrung: 'EUR' }).map((j) => j.id), [bestehend]);
+  assert.deepEqual(findMoeglicheDoppelrechnungen(db, args), []);
+
+  const eltern = getJobById(db, bestehend);
+  assert.equal(eltern.waehrung, 'EUR');
+  assert.equal(eltern.kurs_zu_chf, 0.93);
+  const kind = getJobById(db, createSplitJob(db, eltern, { pdfPfad: '/tmp/k.pdf', kontoId: null, betrag: '60.00' }));
+  assert.equal(kind.waehrung, 'EUR');
+  assert.equal(kind.kurs_zu_chf, 0.93);
+
+  updateKontierungMetadaten(db, bestehend, { betrag: '120.00', zahlungsziel: '2026-11-30', kreditorId, waehrung: 'CHF', kursZuChf: 1 });
+  const chf = getJobById(db, bestehend);
+  assert.equal(chf.waehrung, null);
+  assert.equal(chf.kurs_zu_chf, null);
+  db.close();
+});

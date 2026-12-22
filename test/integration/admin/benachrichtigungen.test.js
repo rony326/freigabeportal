@@ -636,3 +636,12 @@ test('Links in Mails: nur mit dem Recht für Benachrichtigungen, nicht für Buch
   const { als } = umgebung(t);
   assert.equal((await als('1').get('/admin/benachrichtigungen/links')).status, 403);
 });
+
+test('Block «Wann» ist eine Einstellungsliste: Zeit-Feld mit Einheit und Zusammenfassung mit Auswahlzeilen', async (t) => {
+  const { als } = umgebung(t);
+  const reminder = (await als().get('/admin/benachrichtigungen/reminder')).text;
+  assert.match(reminder, /<div class="einst-gruppe">[\s\S]*?<input type="number" class="form-control einst-feld-schmal" id="zeit_reminder_stunden" name="zeit_reminder_stunden" value="24"[^>]*required[\s\S]*?<span class="einst-einheit">Stunden<\/span>/);
+  const zusammenfassung = (await als().get('/admin/benachrichtigungen/zusammenfassung')).text;
+  assert.match(zusammenfassung, /<select class="form-select einst-feld-breit" id="zeit_mail_digest_wochentag" name="zeit_mail_digest_wochentag"/);
+  assert.match(zusammenfassung, /id="zeit_mail_digest_wochentag"[^>]*>\s*<option value="\d" selected>/);
+});

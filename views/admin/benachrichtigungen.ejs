@@ -50,69 +50,38 @@
         <form method="post" action="/admin/benachrichtigungen/<%= ereignis.id %>" id="ereignisForm"<% if (errors.length > 0) { %> data-ungespeichert<% } %>>
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
 
-          <section class="card mb-3">
-            <div class="card-body">
-              <h2 class="h5 card-title d-flex align-items-center gap-2"><span class="benachrichtigung-nummer"><%= ++nummer %></span> Wann</h2>
+          <section class="mb-3">
+              <h2 class="h5 d-flex align-items-center gap-2"><span class="benachrichtigung-nummer"><%= ++nummer %></span> Wann</h2>
               <% if (istZusammenfassung) { %>
-                <p class="text-muted small">Standard für alle, die in «Meine Benachrichtigungen» keine eigene Wahl getroffen haben.</p>
-                <div class="row g-2 mb-2">
-                  <div class="col-12 col-md-6">
-                    <label class="form-label" for="zeit_mail_standard_benachrichtigung">Standard</label>
-                    <select class="form-select" id="zeit_mail_standard_benachrichtigung" name="zeit_mail_standard_benachrichtigung">
-                      <% standardWahl.forEach(([wert, text]) => { %>
-                        <option value="<%= wert %>"<%= werte.zeit.mail_standard_benachrichtigung === wert ? ' selected' : '' %>><%= text %></option>
-                      <% }) %>
-                    </select>
-                  </div>
-                  <div class="col-12 col-md-6">
-                    <label class="form-label" for="zeit_mail_digest_wochentag">Wochentag der wöchentlichen Zusammenfassung</label>
-                    <select class="form-select" id="zeit_mail_digest_wochentag" name="zeit_mail_digest_wochentag">
-                      <% wochentagNamen.forEach((name, idx) => { %>
-                        <option value="<%= idx + 1 %>"<%= Number(werte.zeit.mail_digest_wochentag) === idx + 1 ? ' selected' : '' %>><%= name %></option>
-                      <% }) %>
-                    </select>
-                  </div>
+                <p class="einst-fuss einst-fuss-oben">Standard für alle, die in «Meine Benachrichtigungen» keine eigene Wahl getroffen haben.</p>
+                <div class="einst-gruppe">
+                  <%- include('../_einst_zeile', { typ: 'auswahl', name: 'zeit_mail_standard_benachrichtigung', id: 'zeit_mail_standard_benachrichtigung', label: 'Standard', wert: werte.zeit.mail_standard_benachrichtigung,
+                    optionen: standardWahl.map(([wert, text]) => ({ wert, label: text })) }) %>
+                  <%- include('../_einst_zeile', { typ: 'auswahl', name: 'zeit_mail_digest_wochentag', id: 'zeit_mail_digest_wochentag', label: 'Wochentag der wöchentlichen Zusammenfassung', wert: werte.zeit.mail_digest_wochentag,
+                    optionen: wochentagNamen.map((name, idx) => ({ wert: idx + 1, label: name })) }) %>
+                  <%- include('../_einst_zeile', { typ: 'feld', name: 'zeit_mail_batching_stunde', id: 'zeit_mail_batching_stunde', label: 'Versandzeit – Stunde', wert: werte.zeit.mail_batching_stunde, eingabe: 'number', attribute: { min: '0', max: '23', required: true } }) %>
+                  <%- include('../_einst_zeile', { typ: 'feld', name: 'zeit_mail_batching_minute', id: 'zeit_mail_batching_minute', label: 'Versandzeit – Minute', wert: werte.zeit.mail_batching_minute, eingabe: 'number', attribute: { min: '0', max: '59', required: true } }) %>
                 </div>
-                <div class="row g-2">
-                  <div class="col-6 col-md-3">
-                    <label class="form-label" for="zeit_mail_batching_stunde">Versandzeit – Stunde</label>
-                    <input type="number" min="0" max="23" class="form-control" id="zeit_mail_batching_stunde" name="zeit_mail_batching_stunde" value="<%= werte.zeit.mail_batching_stunde %>" required>
-                  </div>
-                  <div class="col-6 col-md-3">
-                    <label class="form-label" for="zeit_mail_batching_minute">Versandzeit – Minute</label>
-                    <input type="number" min="0" max="59" class="form-control" id="zeit_mail_batching_minute" name="zeit_mail_batching_minute" value="<%= werte.zeit.mail_batching_minute %>" required>
-                  </div>
-                </div>
-                <p class="text-muted small mt-2 mb-0">Die Versandzeit gilt für tägliche und wöchentliche Zusammenfassungen. Erinnerungen, Eskalationen, Warnungen und Sicherheitsmeldungen gehen immer sofort raus.</p>
+                <p class="einst-fuss">Die Versandzeit gilt für tägliche und wöchentliche Zusammenfassungen. Erinnerungen, Eskalationen, Warnungen und Sicherheitsmeldungen gehen immer sofort raus.</p>
               <% } else { %>
-                <% if (ereignis.schalter) { %>
-                  <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" role="switch" id="schalter" name="schalter" value="1"<%= werte.aktiv ? ' checked' : '' %>>
-                    <label class="form-check-label" for="schalter"><%= ereignis.schalter.label %></label>
-                  </div>
-                <% } %>
-                <% if (ereignis.zeitKeys.length > 0) { %>
-                  <div class="row g-2 mb-2">
-                    <% ereignis.zeitKeys.forEach(({ key, label, einheit }) => { const dezimal = einheit === 'Faktor' || einheit === 'CHF'; %>
-                      <div class="col-12 col-md-6">
-                        <label class="form-label" for="zeit_<%= key %>"><%= label %></label>
-                        <div class="input-group">
-                          <% if (einheit === 'CHF') { %><span class="input-group-text">CHF</span><% } %>
-                          <input <% if (dezimal) { %>type="text" inputmode="decimal"<% } else { %>type="number" min="1" step="1"<% } %> class="form-control" id="zeit_<%= key %>" name="zeit_<%= key %>" value="<%= werte.zeit[key] %>" required>
-                          <% if (einheit === 'Stunden' || einheit === 'Tage') { %><span class="input-group-text"><%= einheit %></span><% } %>
-                          <% if (einheit === 'Faktor') { %><span class="input-group-text">× Durchschnitt</span><% } %>
-                        </div>
-                      </div>
-                    <% }) %>
-                  </div>
+                <% if (ereignis.schalter || ereignis.zeitKeys.length > 0) { %>
+                <div class="einst-gruppe">
+                  <% if (ereignis.schalter) { %>
+                    <%- include('../_einst_zeile', { typ: 'schalter', name: 'schalter', id: 'schalter', label: ereignis.schalter.label, checked: !!werte.aktiv }) %>
+                  <% } %>
+                  <% ereignis.zeitKeys.forEach(({ key, label, einheit }) => { const dezimal = einheit === 'Faktor' || einheit === 'CHF'; %>
+                    <%- include('../_einst_zeile', { typ: 'feld', name: 'zeit_' + key, id: 'zeit_' + key, label: label, wert: werte.zeit[key],
+                      eingabe: dezimal ? 'text' : 'number', einheit: einheit === 'Faktor' ? '× Durchschnitt' : einheit,
+                      attribute: dezimal ? { inputmode: 'decimal', required: true } : { min: '1', step: '1', required: true } }) %>
+                  <% }) %>
+                </div>
                 <% } %>
                 <% if (ereignis.sofort) { %>
-                  <p class="text-muted small mb-0">Wird sofort verschickt, auch wenn jemand Zusammenfassungen gewählt hat.</p>
+                  <p class="einst-fuss">Wird sofort verschickt, auch wenn jemand Zusammenfassungen gewählt hat.</p>
                 <% } else { %>
-                  <p class="text-muted small mb-0">Wird sofort verschickt oder gebündelt, je nachdem, was die empfangende Person gewählt hat (siehe <a href="/admin/benachrichtigungen/zusammenfassung">Zusammenfassung &amp; Versandzeit</a>).</p>
+                  <p class="einst-fuss">Wird sofort verschickt oder gebündelt, je nachdem, was die empfangende Person gewählt hat (siehe <a href="/admin/benachrichtigungen/zusammenfassung">Zusammenfassung &amp; Versandzeit</a>).</p>
                 <% } %>
               <% } %>
-            </div>
           </section>
 
           <% if (hatWer) { %>
@@ -265,16 +234,12 @@
               <% } else { %>
                 <form method="post" action="/admin/benachrichtigungen/chat/einstellungen">
                   <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                  <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" role="switch" id="chat_aktiv" name="chat_aktiv" value="1"<%= chatBlock.aktiv ? ' checked' : '' %> aria-describedby="chatAktivHilfe">
-                    <label class="form-check-label" for="chat_aktiv">Benachrichtigungen im CT-Chat anbieten</label>
+                  <div class="einst-gruppe">
+                    <%- include('../_einst_zeile', { typ: 'schalter', name: 'chat_aktiv', id: 'chat_aktiv', label: 'Benachrichtigungen im CT-Chat anbieten', checked: !!chatBlock.aktiv, attribute: { 'aria-describedby': 'chatAktivHilfe' } }) %>
+                    <%- include('../_einst_zeile', { typ: 'schalter', name: 'chat_links_aktiv', id: 'chat_links_aktiv', label: 'Links im Chat senden (aus: nur Verweise ohne anklickbaren Link)', checked: !!chatBlock.links, attribute: { 'aria-describedby': 'chatLinksHilfe' } }) %>
                   </div>
-                  <p class="text-muted small" id="chatAktivHilfe">Der Chat ist eine Ergänzung zur Mail. Jede Person entscheidet selbst unter «Meine Benachrichtigungen», ob sie ihn nutzt; bis sie den Chat angenommen hat, bekommt sie weiter Mails.</p>
-                  <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" role="switch" id="chat_links_aktiv" name="chat_links_aktiv" value="1"<%= chatBlock.links ? ' checked' : '' %> aria-describedby="chatLinksHilfe">
-                    <label class="form-check-label" for="chat_links_aktiv">Links im Chat senden (aus: nur Verweise ohne anklickbaren Link)</label>
-                  </div>
-                  <p class="text-muted small" id="chatLinksHilfe">Aus: Statt der Adresse steht ein Verweis, zum Beispiel «Menü «Belege» → «Beleg öffnen», Nummer 123». Dieser Schalter gilt nur für den Chat und ist unabhängig von «Links in Mails».</p>
+                  <p class="einst-fuss" id="chatAktivHilfe">Der Chat ist eine Ergänzung zur Mail. Jede Person entscheidet selbst unter «Meine Benachrichtigungen», ob sie ihn nutzt; bis sie den Chat angenommen hat, bekommt sie weiter Mails.</p>
+                  <p class="einst-fuss mb-3" id="chatLinksHilfe">Aus: Statt der Adresse steht ein Verweis, zum Beispiel «Menü «Belege» → «Beleg öffnen», Nummer 123». Dieser Schalter gilt nur für den Chat und ist unabhängig von «Links in Mails».</p>
                   <fieldset class="mb-3">
                     <legend class="h6">Standard für Personen ohne eigene Wahl</legend>
                     <p class="text-muted small mb-2">In diesen Bereichen kommen Benachrichtigungen im Chat, sobald eine Person ihn angenommen hat. Standardmässig bleibt es bei der Mail.</p>

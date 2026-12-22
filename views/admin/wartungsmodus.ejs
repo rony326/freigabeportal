@@ -2,21 +2,29 @@
     <div class="seitenkopf">
       <h1 class="seitenkopf-titel">Wartungsmodus</h1>
     </div>
-    <p class="text-muted">Für Updates und Backups: Solange der Wartungsmodus aktiv ist, sehen normale Personen nur eine Wartungsseite, es gehen keine Mails raus (sie bleiben in der Warteschlange und werden nach dem Ausschalten zugestellt) und das Portal nimmt keine Rechnungen an (n8n bekommt «später erneut versuchen» und liefert nach). Geplante Jobs pausieren, nur die Datenbank-Sicherung läuft weiter. Wer das Recht «Wartungsmodus schalten» hat, kann weiterarbeiten.</p>
-    <p>Aktueller Zustand:
-      <% if (aktiv) { %><span class="badge text-bg-warning">Wartungsmodus aktiv</span><% } else { %><span class="badge text-bg-success">Normalbetrieb</span><% } %>
-    </p>
     <form method="post" action="/admin/wartungsmodus" class="col-12 col-md-8 col-lg-6">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <% if (!aktiv) { %>
-        <div class="mb-3">
-          <label class="form-label" for="hinweis">Hinweis für die Wartungsseite (optional)</label>
-          <input type="text" class="form-control" id="hinweis" name="hinweis" maxlength="200" value="<%= hinweis %>">
-          <div class="form-text">Zum Beispiel «Update bis ca. 14:00». Maximal 200 Zeichen.</div>
+      <h2 class="h5 einst-titel">Zustand</h2>
+      <div class="einst-gruppe">
+        <div class="einst-zeile">
+          <span class="einst-name">Aktueller Zustand</span>
+          <% if (aktiv) { %><span class="einst-pille einst-pille-eingeladen">Wartungsmodus aktiv</span><% } else { %><span class="einst-pille einst-pille-aktiv">Normalbetrieb</span><% } %>
         </div>
+        <% if (!aktiv) { %>
+          <%- include('../_einst_zeile', { typ: 'feld', name: 'hinweis', id: 'hinweis', label: 'Hinweis für die Wartungsseite (optional)', breit: true, wert: hinweis,
+            text: 'Zum Beispiel «Update bis ca. 14:00». Maximal 200 Zeichen.', attribute: { maxlength: 200 } }) %>
+        <% } else if (hinweis) { %>
+          <div class="einst-zeile">
+            <span class="einst-name">Hinweis auf der Wartungsseite</span>
+            <em><%= hinweis %></em>
+          </div>
+        <% } %>
+      </div>
+      <p class="einst-fuss">Für Updates und Backups: Solange der Wartungsmodus aktiv ist, sehen normale Personen nur eine Wartungsseite, es gehen keine Mails raus (sie bleiben in der Warteschlange und werden nach dem Ausschalten zugestellt) und das Portal nimmt keine Rechnungen an (n8n bekommt «später erneut versuchen» und liefert nach). Geplante Jobs pausieren, nur die Datenbank-Sicherung läuft weiter. Wer das Recht «Wartungsmodus schalten» hat, kann weiterarbeiten.</p>
+      <div class="mt-3">
+      <% if (!aktiv) { %>
         <button type="submit" name="aktion" value="einschalten" class="btn btn-warning">Wartungsmodus einschalten</button>
       <% } else { %>
-        <% if (hinweis) { %><p>Hinweis auf der Wartungsseite: <em><%= hinweis %></em></p><% } %>
         <button type="submit" name="aktion" value="ausschalten" class="btn btn-primary">Wartungsmodus ausschalten</button>
       <% } %>
       <% if (gespeichert) { %>
@@ -25,5 +33,6 @@
           <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Schliessen"></button>
         </div>
       <% } %>
+      </div>
     </form>
 <%- include('../_seite_ende') %>

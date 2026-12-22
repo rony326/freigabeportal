@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Alle 14 Vorschläge und die 24 Fundstellen aus dem Design-Durchgang vom 2026-12-22 umsetzen und als Version 1.4.22 ausliefern.
+**Goal:** (inkl. Task 8, Rückmeldung des Nutzers zu «Meine Benachrichtigungen») Alle 14 Vorschläge und die 24 Fundstellen aus dem Design-Durchgang vom 2026-12-22 umsetzen und als Version 1.4.22 ausliefern.
 
 **Architecture:** Reine Darstellungsänderungen in EJS-Views, `public/css/portal.css` und kleinen JS-Ergänzungen; neue gemeinsame Bausteine (Akzent-Token, Partial `views/_einst_zeile.ejs`, Datums-/Statushelfer in `app.locals`). Keine Datenbankänderungen, keine neuen Routen ausser, falls nötig, keiner. Fachlogik bleibt unverändert.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Version wird in Task 8 auf `1.4.22` gehoben (`package.json`, `package-lock.json`, Fusszeile findet sich per `grep -rn "1.4.21" --include=*.js --include=*.ejs --include=*.json .`), vorher in keinem Task.
+- Version wird in Task 9 auf `1.4.22` gehoben (`package.json`, `package-lock.json`, Fusszeile findet sich per `grep -rn "1.4.21" --include=*.js --include=*.ejs --include=*.json .`), vorher in keinem Task.
 - Texte auf Deutsch, Du-Form, Schweizer Rechtschreibung (ss, kein ß), «…» als einzige Anführungszeichen, kleines «dich/du».
 - Jedes POST-Formular hat `_csrf`; keine Inline-Skripte oder -Event-Handler (CSP mit Nonce); `csrfSweep.test.js`, `csp`-Tests und `duForm.test.js` müssen grün bleiben.
 - Fachverhalten, Feldnamen, Routen und Formular-Parameter bleiben unverändert (Tests prüfen Markup-Attribute teils mit Regex, z. B. `name="…" value="…"[^>]*checked`: Attributreihenfolge an bestehenden Stellen beibehalten).
@@ -123,7 +123,30 @@
 - [ ] **Step 3:** Vorschlag 12: Spesen-Positionen als Kasten mit Kopf «Position N», leises ✕ (Bestätigung nur bei Daten), laufendes «Total CHF …» (`tabular-nums`), sanftes Einblenden neuer Positionen (nur Opazität bei reduzierter Bewegung), Fokus ins erste Feld. Server-seitige Verarbeitung/Feldnamen unverändert.
 - [ ] **Step 4:** Suite, `npm run test:verhalten` falls Spesen-Szenarien betroffen, Responsive «Spesen einreichen», «Admin Konten», «Audit-Log»; Commit `feat: Filter einklappbar, einheitliche Knöpfe, Spesen-Positionen`.
 
-### Task 8: Dokumentation, Version 1.4.22, Gesamtprüfung
+### Task 8: «Meine Benachrichtigungen» ohne doppelte Auswahl (Rückmeldung des Nutzers)
+
+**Problem (Nutzer):** Mit aktivem Chat steht oben die alte Mail-Auswahl («Mail: Wie oft?» als Radio-Liste, eigenes Formular `POST /`) und darunter «Zusammenfassung Mail/Chat» mit Uhrzeit/Wochentag: verwirrend, was was bewirkt. Es muss genau EINE Stelle je Kanal für «Wie oft» geben, und Uhrzeit/Wochentag erscheinen nur, wenn sie wirken.
+
+**Files:**
+- Modify: `src/routes/meineBenachrichtigungen.js`, `views/meine-benachrichtigungen.ejs`, `public/css/portal.css`
+- Test: `test/integration/meineBenachrichtigungenChat.test.js`, `test/integration/meineBenachrichtigungen.test.js` (nachführen), ggf. `test/responsive/server.js` unverändert
+
+**Entscheid (verbindlich):**
+- Ist der Chat NICHT verfügbar (`chat === null`), bleibt die Seite exakt wie heute (Radio-Liste, `POST /`).
+- Ist der Chat verfügbar, gibt es nur EIN Formular (`POST /meine-benachrichtigungen/kanaele`). Die obere Radio-Karte entfällt. Aufbau: (1) «Wohin soll was kommen?» (Schalter Mail/Chat je Bereich), (2) «Wie oft? · Mail» und (3) «Wie oft? · Chat» je als Gruppe mit Auswahl «Wie oft» (Standard der Gemeinde (<Bezeichnung>) / Sofort / Täglich / Wöchentlich), darunter Zeilen «Uhrzeit» und «Wochentag», die NUR sichtbar sind, wenn die Auswahl «Täglich» oder «Wöchentlich» ist (bzw. «Standard», wenn der Gemeindestandard täglich/wöchentlich ist), (4) «Ruhezeit im Chat». Ein Speichern-Knopf unten. Der Chat-Status/Aktivieren-Block bleibt als eigene kleine Gruppe über «Wohin?».
+- Die Auswahl «Wie oft» für Mail heisst `name="benachrichtigung"` mit den Werten `standard|sofort|taeglich|woechentlich` (wie bisher in `POST /`), die für Chat weiter `chat_taktung`. `POST /kanaele` speichert die Mail-Taktung über dieselbe Logik wie `POST /` (gemeinsame Funktion extrahieren: `setzeBenachrichtigung` + `setzeKanalTakt('mail')` in einer Transaktion, Uhrzeit/Wochentag aus dem Formular statt des alten Wertes) und stellt bei Wechsel auf «sofort» Wartendes sofort zu (`stelleWartendeSofortZu`, Redirect mit `zugestellt=`/`flushFehler=1` wie in `POST /`).
+- Sichtbarkeit ohne JavaScript per CSS: `.einst-gruppe:has(option[value="sofort"]:checked, option[data-sofort]:checked) .einst-zeile-zeit { display: none; }`; die Option «Standard» trägt `data-sofort`, wenn der Gemeindestandard «sofort» ist. Zeilen sind per Server-Rendering im Ausgangszustand korrekt, `:has` hält sie live aktuell. (Verborgene Felder werden trotzdem gesendet und gespeichert; das ist gewollt, sie bleiben erhalten.)
+- Erklärungstexte unter den Gruppen, knapp und konkret (Du-Form): Mail: «Sofort: jede Nachricht einzeln. Täglich oder Wöchentlich: eine Zusammenfassung zur gewählten Zeit. Erinnerungen, Eskalationen und Sicherheitsmeldungen kommen immer sofort.» Chat analog, plus «Zeiten in der Ruhezeit warten bis zu deren Ende». Der Hinweis «Standard verwenden (…)» steht im Auswahltext. Die bestehenden Hinweise (geteilte Adresse, `zeigeHinweis`, keine Adresse) bleiben oben als `alert`.
+- Validierung: ungültiger Wert für `benachrichtigung` → 422 wie `POST /`; ein fehlender Wert (alte Clients) lässt die Mail-Taktung unverändert.
+
+- [ ] **Step 1:** Tests zuerst: (a) Chat verfügbar → Seite hat genau ein Feld `name="benachrichtigung"` (Auswahl, kein Radio), kein zweites Mail-Taktungsfeld, keine Radio-Karte; (b) Speichern über `/kanaele` mit `benachrichtigung=taeglich` setzt `personen.benachrichtigung` und `person_kanal_takt` (mail) gleich, `mail_uhrzeit` bleibt erhalten/wird gesetzt; (c) Wechsel auf `sofort` stellt wartende Digest-Mails sofort zu; (d) 422 bei ungültigem Wert, Eingabe bleibt erhalten; (e) Chat nicht verfügbar → Seite unverändert (bestehende Tests).
+- [ ] **Step 2:** Route: gemeinsame Funktion für die Mail-Taktung, `POST /kanaele` erweitern; View umbauen (siehe Entscheid); CSS für `.einst-zeile-zeit`-Sichtbarkeit.
+- [ ] **Step 3:** Bestehende Tests nachführen (u. a. die Prüfung `doesNotMatch name="mail_taktung"` in meineBenachrichtigungenChat.test.js entfällt bzw. wird durch (a) ersetzt), Suite und `node test/responsive/run.js --seite="Meine Benachrichtigungen"` (hell/dunkel, 0 Verstösse). Screenshot der Seite prüfen (Server per `starteResponsiveServer`; Dora hat aktiven Chat).
+- [ ] **Step 4:** Commit `feat: Meine Benachrichtigungen mit einer Auswahl je Kanal`.
+
+---
+
+### Task 9: Dokumentation, Version 1.4.22, Gesamtprüfung
 
 **Files:**
 - Modify: `package.json`, `package-lock.json`, Fusszeilen-Version (alle Fundstellen von «1.4.21» ausser historischen Einträgen in `CHANGELOG.md` und `docs/releases/`), `CHANGELOG.md`, `README.md` (Versionsangabe), `docs/README.md` (Release-Tabelle), neue `docs/releases/v1.4.22.md`, betroffene Doku (`docs/admin-bereich.md`, `docs/code-landkarte.md`)

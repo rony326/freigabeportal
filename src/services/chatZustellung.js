@@ -14,7 +14,10 @@
 // - Dauerhafte Fehler (ChatTransportFehler.dauerhaft, z. B. Raum verlassen): sofort 'fehlgeschlagen', Raum auf
 //   'nicht_eingeladen' zurückgesetzt. Ist der Raum beim Versand nicht (mehr) aktiv, wird der Transport gar nicht aufgerufen.
 // - Endzustand 'fehlgeschlagen' führt genau einmal zur Rückfall-Mail (gleiche Transaktion, Schutz über rueckfall_mail_id),
-//   damit nie eine Benachrichtigung nur im Chat verloren geht.
+//   damit nie eine Benachrichtigung nur im Chat verloren geht. Geht dieselbe Benachrichtigung ohnehin als Mail hinaus
+//   (rueckfall_noetig = 0), entfällt die Rückfall-Mail; nur der Audit-Eintrag entsteht.
+// - Nach 'versendet' werden mail_betreff/mail_text/mail_empfaenger geleert (Datensparsamkeit); chat_log selbst wird nach der
+//   Aufbewahrungsfrist von mail_log bereinigt (pruneChatLogOlderThan).
 // - Chat beim Versand ausgeschaltet (admin_config `chat_aktiv` ≠ '1') oder kein Transport registriert: sofort 'fehlgeschlagen'
 //   mit Rückfall-Mail, ohne Versuch zu zählen -- statt stundenlang zu wiederholen.
 // - Mehrere gleichzeitig fällige Zeilen einer Person (z. B. nach dem Ende der Ruhezeit) gehen als eine Sammelnachricht
@@ -31,6 +34,7 @@ import { chatSammeltext, renderChatText } from './chatTexte.js';
 import { SPERRE_MS, inTransaktion, reiheMailEin, wartezeitNachVersuch } from './mailZustellung.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
 import { currentAuditActor } from './auditContext.js';
+import { schreibeChatAudit } from './chatAudit.js';
 
 const STANDARD_MAX_VERSUCHE = 6;
 const MAX_ZEILEN_PRO_LAUF = 200;
@@ -74,7 +78,7 @@ function personZu(db, personId) {
  * Legt eine Chat-Benachrichtigung in die Outbox. `mail` sind Betreff/Text/Empfänger der gleichwertigen Mail für den Rückfall.
  * @returns {{id: number, status: string}}
  */
-export function reiheChatEin(db, { person, typ, jobId = null, variablen = {}, mail, geplant = false, jetzt = Date.now() }) {
+export function reiheChatEin(db, { person, typ, jobId = null, variablen = {}, mail, geplant = false, rueckfallNoetig = true, jetzt = Date.now() }) {
   const status = geplant ? 'geplant' : 'eingereiht';
   const id = fuegeChatLogEin(db, {
     personId: person.churchtools_person_id,
@@ -85,6 +89,7 @@ export function reiheChatEin(db, { person, typ, jobId = null, variablen = {}, ma
     eingereihtAm: iso(jetzt),
     naechsterVersuchAm: fruehesterChatZeitpunkt(person, typ, jetzt).toISOString(),
     mail,
+    rueckfallNoetig,
   });
   return { id, status };
 }
@@ -97,10 +102,11 @@ export function rueckfallAufMail(db, zeile, { grund = null } = {}) {
   return inTransaktion(db, () => {
     const aktuell = getChatLog(db, zeile.id);
     if (!aktuell || aktuell.rueckfall_mail_id != null) return null;
-    const mailId = reiheMailEin(db, {
+    // Die Person bekommt dieselbe Benachrichtigung bereits per Mail: keine zweite Mail, nur der Audit-Eintrag.
+    const mailId = aktuell.rueckfall_noetig === 0 ? null : reiheMailEin(db, {
       typ: aktuell.typ, jobId: aktuell.job_id, empfaenger: aktuell.mail_empfaenger, betreff: aktuell.mail_betreff, text: aktuell.mail_text,
     });
-    db.prepare('UPDATE chat_log SET rueckfall_mail_id = ? WHERE id = ? AND rueckfall_mail_id IS NULL').run(mailId, aktuell.id);
+    if (mailId != null) db.prepare('UPDATE chat_log SET rueckfall_mail_id = ? WHERE id = ? AND rueckfall_mail_id IS NULL').run(mailId, aktuell.id);
     const actor = currentAuditActor();
     db.prepare(`INSERT INTO audit_ereignisse (zeitpunkt, person_id, person_name, objekt, objekt_id, aktion, nachher)
       VALUES (?, ?, ?, 'chat', ?, 'chat_zustellung_fehlgeschlagen', ?)`).run(
@@ -179,13 +185,14 @@ async function stelleGruppeZu(db, transport, ids, jetzt, { status = 'eingereiht'
         status: 'nicht_eingeladen', raum_id: null, aktiv_seit: null,
         letzter_fehler: `Chat-Zustellung abgelehnt (${fehler.code}); der Chat muss neu aktiviert werden.`, letzter_fehler_am: iso(jetzt),
       });
+      schreibeChatAudit(db, personId, 'chat_raum_zurueckgesetzt', { grund: fehler.code });
     }
     return zeilen.map((z) => {
       const versuche = z.versuche + 1;
       if (!fehler) {
         db.prepare(
           `UPDATE chat_log SET status = 'versendet', versuche = ?, versendet_am = ?, fehler_details = NULL, naechster_versuch_am = NULL,
-             sperre_token = NULL, sperre_bis = NULL WHERE id = ? AND sperre_token = ?`
+             mail_betreff = '', mail_text = '', mail_empfaenger = '', sperre_token = NULL, sperre_bis = NULL WHERE id = ? AND sperre_token = ?`
         ).run(versuche, iso(jetzt), z.id, token);
         return { id: z.id, status: 'versendet' };
       }

@@ -30,6 +30,7 @@ function neueDb({ chat = true, mail = true, raum = 'aktiv' } = {}) {
   setConfigValue(db, 'chat_aktiv', '1');
   speichereChatRaum(db, '7', { status: raum, raum_id: '!raum7:memory', aktiv_seit: '2026-12-01T00:00:00Z' });
   if (chat) setzeKanalWahl(db, '7', 'Rechnungen', 'chat', true);
+  registriereChatTransport(createMemoryTransport()); // Chat gilt nur mit registriertem Transport; Tests können ihn ersetzen
   if (!mail) setzeKanalWahl(db, '7', 'Rechnungen', 'mail', false);
   return db;
 }
@@ -91,9 +92,9 @@ test('(b) Mail + Chat: je eine Zeile, beide zugestellt', async () => {
   assert.equal(mails(db)[0].status, 'versendet');
   assert.equal(chats(db).length, 1);
   assert.equal(chats(db)[0].status, 'versendet');
-  assert.equal(chats(db)[0].mail_empfaenger, 'm7@example.org');
-  assert.equal(chats(db)[0].mail_betreff, mails(db)[0].betreff);
-  assert.equal(chats(db)[0].mail_text, mails(db)[0].text);
+  // Mail und Chat gewählt: kein Rückfall nötig; nach dem Versand sind die Rückfall-Felder geleert.
+  assert.equal(chats(db)[0].rueckfall_noetig, 0);
+  assert.deepEqual([chats(db)[0].mail_betreff, chats(db)[0].mail_text, chats(db)[0].mail_empfaenger], ['', '', '']);
   assert.equal(mailer.sent.length, 1);
   assert.equal(t.gesendet.length, 1);
   db.close();
@@ -125,17 +126,19 @@ test('(c) nur Chat, aktiv: keine mail_log-Zeile, status chat, sendNotification s
   await warte(() => chats(db)[0].status === 'versendet');
   assert.equal(mailer.sent.length, 0);
 
-  // Ohne Transport bleibt die Zeile eingereiht (der Job holt sie).
+  // Ohne registrierten Transport (Chat nicht konfiguriert) geht die Benachrichtigung per Mail, ohne chat_log-Zeile.
   registriereChatTransport(null);
   const ohne = await sendNotification(db, mailer, zuweisung());
   await ruhe();
-  assert.equal(ohne.status, 'chat');
-  assert.equal(chats(db)[2].status, 'eingereiht');
+  assert.equal(ohne.status, 'versendet');
+  assert.equal(chats(db).length, 2);
+  assert.equal(mails(db).length, 1);
+  db.prepare('DELETE FROM mail_log').run();
   // Hintergrundvariante wirft nicht und stellt ebenfalls zu.
   registriereChatTransport(t);
   const [h] = sendeNotificationsImHintergrund(db, mailer, [zuweisung()]);
   assert.equal(h.status, 'chat');
-  await warte(() => chats(db)[3].status === 'versendet');
+  await warte(() => chats(db)[2].status === 'versendet');
   assert.equal(mails(db).length, 0);
   db.close();
 });

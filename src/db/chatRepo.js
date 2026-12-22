@@ -62,11 +62,11 @@ export function markiereDigestGesendet(db, personId, kanal, isoZeit) {
 // --- Outbox (chat_log); Zustelllogik: services/chatZustellung.js ---
 
 /** Legt eine Chat-Benachrichtigung in chat_log ab. @returns {number} id */
-export function fuegeChatLogEin(db, { personId, typ, jobId = null, text, status, eingereihtAm, naechsterVersuchAm, mail }) {
+export function fuegeChatLogEin(db, { personId, typ, jobId = null, text, status, eingereihtAm, naechsterVersuchAm, mail, rueckfallNoetig = true }) {
   const result = db.prepare(
-    `INSERT INTO chat_log (person_id, typ, job_id, text, status, eingereiht_am, versuche, naechster_versuch_am, mail_betreff, mail_text, mail_empfaenger)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
-  ).run(String(personId), typ, jobId ?? null, text, status, eingereihtAm, naechsterVersuchAm, mail.betreff, mail.text, mail.empfaenger);
+    `INSERT INTO chat_log (person_id, typ, job_id, text, status, eingereiht_am, versuche, naechster_versuch_am, mail_betreff, mail_text, mail_empfaenger, rueckfall_noetig)
+     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`
+  ).run(String(personId), typ, jobId ?? null, text, status, eingereihtAm, naechsterVersuchAm, mail.betreff, mail.text, mail.empfaenger, rueckfallNoetig ? 1 : 0);
   return Number(result.lastInsertRowid);
 }
 
@@ -81,4 +81,13 @@ export function listFaelligeChats(db, jetztIso, limit) {
     `SELECT id, person_id FROM chat_log WHERE status = 'eingereiht' AND naechster_versuch_am <= ? AND (sperre_bis IS NULL OR sperre_bis <= ?)
      ORDER BY naechster_versuch_am, id LIMIT ?`
   ).all(jetztIso, jetztIso, limit).map((z) => ({ ...z }));
+}
+
+/**
+ * Bereinigung nach der Aufbewahrungsfrist (admin_config `mail_log_aufbewahrung_tage`, wie mail_log): löscht abgeschlossene
+ * Zeilen ('versendet', 'fehlgeschlagen') mit `eingereiht_am` vor der Schwelle. Offene Zeilen bleiben immer.
+ * @returns {number} Anzahl gelöschter Zeilen
+ */
+export function pruneChatLogOlderThan(db, isoThreshold) {
+  return Number(db.prepare("DELETE FROM chat_log WHERE eingereiht_am < ? AND status IN ('versendet', 'fehlgeschlagen')").run(isoThreshold).changes);
 }

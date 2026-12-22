@@ -26,7 +26,7 @@
 - Alle neuen POST-Routen CSRF-geschützt (`csrfSweep.test.js`); neue Seiten ohne Inline-Skripte ohne Nonce (CSP).
 - Im Testmodus (`config.testmodus`) kein Aufruf nach aussen.
 - Texte der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss», Du-Form wie im Portal); Code-Kommentare deutsch.
-- Version: Patch-Anhebung auf `1.4.22` in `package.json` und Fusszeile (siehe Task 12). Commits enden mit `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+- Version: bleibt 1.4.21 (R16), keine Versionsanhebung. Commits enden mit `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - Arbeit auf Branch `feature/ct-chat-benachrichtigungen`.
 
 ## Review Focus
@@ -278,14 +278,14 @@
 ### Task 12: Dokumentation, Version, Gesamtprüfung
 
 **Files:**
-- Modify: `docs/geplante-jobs-und-benachrichtigungen.md`, `docs/personen-sync.md`, `docs/datenmodell.md`, `docs/betrieb-und-nutzung.md` (Bot-Konto anlegen, `MATRIX_*`, Einladung), `docs/code-landkarte.md`, `.env.example` (schon Task 1), `package.json` (`1.4.22`), Fusszeilen-Version (per `grep -rn "1.4.21" --include=*.js --include=*.ejs --include=*.json .` finden und nachziehen)
+- Modify: `docs/geplante-jobs-und-benachrichtigungen.md`, `docs/personen-sync.md`, `docs/datenmodell.md`, `docs/betrieb-und-nutzung.md` (Bot-Konto anlegen, `MATRIX_*`, Einladung), `docs/code-landkarte.md`, `.env.example` (schon Task 1), keine Versionsanhebung (bleibt 1.4.21, R16)
 - Test: bestehende Suites
 
 - [ ] **Step 1:** Doku nachführen: neue Tabellen/Spalten, Kanalregeln (Entscheidungstabelle), Ruhezeit, Rückfall, Betriebsablauf «Bot-Konto in CT anlegen, Token in `.env`, `chat_aktiv` einschalten, Testnachricht», bekannte Grenze (undokumentierte Matrix-Nutzung, CT-Update kann sie ändern).
-- [ ] **Step 2:** Version auf `1.4.22` anheben (alle Fundstellen).
+- [ ] **Step 2:** Version bleibt 1.4.21 (R16); keine Anhebung.
 - [ ] **Step 3: Run** `node --test --test-concurrency=2 'test/{unit,integration,sicherheit}/**/*.test.js'` → alles PASS.
 - [ ] **Step 4: Run** `npm run test:responsive` und `npm run test:verhalten` (Playwright-Umgebung laut Memory `reference_browser_pruefungen`) → PASS.
-- [ ] **Step 5: Commit** `docs: CT-Chat-Benachrichtigungen; Version 1.4.22`.
+- [ ] **Step 5: Commit** `docs: CT-Chat-Benachrichtigungen`.
 
 ---
 

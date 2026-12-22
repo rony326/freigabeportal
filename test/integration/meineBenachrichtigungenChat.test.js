@@ -125,6 +125,9 @@ test('Testnachricht: aktiv sendet, nicht aktiv 409', async () => {
   assert.equal(r.status, 302);
   assert.equal(t.gesendet.length, 1);
   assert.match((await get(a)).text, /Testnachricht/);
+  const au = db.prepare("SELECT * FROM audit_ereignisse WHERE aktion = 'chat_test_person'").all();
+  assert.deepEqual(au.map((z) => JSON.parse(z.nachher).ok), [false, true]);
+  assert.equal(au[1].objekt_id, '1');
   db.close();
 });
 

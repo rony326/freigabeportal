@@ -4,6 +4,7 @@ import { setzeCtGuid } from '../db/personenRepo.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
 import { getChatRaum, speichereChatRaum } from '../db/chatRepo.js';
 import { ChatTransportFehler, matrixIdFuer } from './chatTransport.js';
+import { schreibeChatAudit } from './chatAudit.js';
 
 const MAX_AKTIVE_PRO_LAUF = 50;
 const TESTTEXT = 'Testnachricht vom Freigabeportal: Der Chat funktioniert.';
@@ -63,9 +64,11 @@ export async function aktiviereChat(db, config, transport, personId) {
     speichereChatRaum(db, personId, {
       status: 'eingeladen', raum_id: raumId, eingeladen_am: new Date().toISOString(), letzter_fehler: null, letzter_fehler_am: null,
     });
+    schreibeChatAudit(db, personId, 'chat_aktiviert', { status: 'eingeladen' });
     return { status: 'eingeladen' };
   } catch (e) {
     merkeFehler(db, personId, fehlerText(e), { status: 'fehler' });
+    schreibeChatAudit(db, personId, 'chat_aktiviert', { status: 'fehler' });
     return { status: 'fehler' };
   }
 }
@@ -97,6 +100,7 @@ export async function aktualisiereBeitritt(db, config, transport, personId) {
         status: 'nicht_eingeladen', raum_id: null, aktiv_seit: null, letzter_check_am: jetzt,
         letzter_fehler: 'Chat-Raum nicht mehr vorhanden oder verlassen', letzter_fehler_am: jetzt,
       });
+      schreibeChatAudit(db, personId, 'chat_raum_zurueckgesetzt', { grund: m });
       return 'nicht_eingeladen';
     }
     speichereChatRaum(db, personId, { letzter_check_am: jetzt });

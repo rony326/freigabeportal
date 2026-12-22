@@ -740,7 +740,9 @@ damit **nur per Mail**.
 Die Taktung gilt je Kanal (`person_kanal_takt`); der Admin-Wert ist der Standard.
 `IMMER_SOFORT_TYPEN` werden nie gebündelt. Gebündelte Chat-Zeilen (`geplant`) gehen
 zur Digest-Zeit der Person als **eine Sammelnachricht** hinaus; mehrere gleichzeitig
-fällige Zeilen (z. B. nach dem Ende der Ruhezeit) ebenfalls.
+fällige Zeilen (z. B. nach dem Ende der Ruhezeit) ebenfalls. Der Chat-Digest geht zur
+selbst gewählten Uhrzeit hinaus, auch wenn diese in der Ruhezeit liegt: die Person hat
+sie bewusst gewählt.
 
 Die **Ruhezeit gilt nur für den Chat**. Nachrichten, die in die Ruhezeit fallen,
 warten bis zu deren Ende; **nur `sicherheitsalarm` und `iban-aenderung` durchbrechen
@@ -759,8 +761,13 @@ scheitert die Zeile ohne Versuch.
 
 **Mail-Rückfall:** Im Endzustand `fehlgeschlagen` reiht dieselbe Transaktion genau
 einmal die ursprünglich gerenderte Mail ein (`chat_log.rueckfall_mail_id`). Eine
-Benachrichtigung geht so nie nur im Chat verloren. Die Chat-Zeile trägt dafür
+Benachrichtigung geht so nie nur im Chat verloren. Hat die Person für den Bereich
+Mail **und** Chat gewählt, bekommt sie die Mail ohnehin; dann scheitert die Chat-Zeile
+ohne zweite Mail (`chat_log.rueckfall_noetig = 0`, nur Audit-Eintrag). Die Chat-Zeile trägt dafür
 `mail_betreff`, `mail_text` und `mail_empfaenger`. Fehlertexte enthalten nie den Token.
+
+Die Zustellung ist **at-least-once**: Läuft ein Aufruf nach der Annahme durch den Server
+in ein Timeout, wird wiederholt und die Nachricht kann selten doppelt erscheinen.
 
 Der Anstoss kommt aus `reiheBenachrichtigungEin` (`notify.js`): Sofortzeilen werden
 im Hintergrund zugestellt, den Rest (Wiederholungen, Ruhezeit-Ende, Digests, Beitritts-
@@ -779,7 +786,11 @@ werden unbekannte Platzhalter mit 422 abgewiesen). Nur Klartext.
 ### Protokoll (`chat_log`)
 
 Jede Chat-Benachrichtigung steht in `chat_log` (Typ, Vorgangsnummer, Text, Status,
-Versuche, Fehler). Details zum Schema: [datenmodell.md](datenmodell.md#chat_raeume-chat_log-person_kanal_wahl-person_kanal_takt).
+Versuche, Fehler). Nach dem Versand werden die Rückfall-Felder (`mail_betreff`,
+`mail_text`, `mail_empfaenger`) geleert; abgeschlossene Zeilen (`versendet`,
+`fehlgeschlagen`) löscht die nächtliche Bereinigung nach der Aufbewahrungsfrist von
+`mail_log` (`mail_log_aufbewahrung_tage`). Audit: `chat_aktiviert`, `chat_test_person`,
+`chat_raum_zurueckgesetzt`, `chat_zustellung_fehlgeschlagen` (nur IDs, Status, Codes). Details zum Schema: [datenmodell.md](datenmodell.md#chat_raeume-chat_log-person_kanal_wahl-person_kanal_takt).
 
 ### Bekannte Grenze
 

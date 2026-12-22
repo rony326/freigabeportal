@@ -106,7 +106,7 @@ const PERSONEN_TABLE_MIGRATIONS = [
   { column: 'deaktivierungsgrund', ddl: 'ALTER TABLE personen ADD COLUMN deaktivierungsgrund TEXT' },
   // Persönliche Bündelung (services/benachrichtigung.js): 'sofort'|'taeglich'|'woechentlich', NULL = Standard.
   { column: 'benachrichtigung', ddl: 'ALTER TABLE personen ADD COLUMN benachrichtigung TEXT' },
-  // Chat-Benachrichtigungen (db/chatSchema.js): ChurchTools-GUID (Grossbuchstaben) und Ruhezeit HH:MM (Europe/Zurich).
+  // Chat-Benachrichtigungen (db/chatSchema.js): ChurchTools-GUID (wird in Kleinbuchstaben gespeichert) und Ruhezeit HH:MM (Europe/Zurich).
   { column: 'ct_guid', ddl: 'ALTER TABLE personen ADD COLUMN ct_guid TEXT' },
   { column: 'chat_ruhezeit_von', ddl: 'ALTER TABLE personen ADD COLUMN chat_ruhezeit_von TEXT' },
   { column: 'chat_ruhezeit_bis', ddl: 'ALTER TABLE personen ADD COLUMN chat_ruhezeit_bis TEXT' },

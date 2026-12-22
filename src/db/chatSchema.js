@@ -32,7 +32,8 @@ export function migrateChatSchema(db) {
       mail_betreff TEXT NOT NULL,
       mail_text TEXT NOT NULL,
       mail_empfaenger TEXT NOT NULL,
-      rueckfall_mail_id INTEGER
+      rueckfall_mail_id INTEGER,
+      rueckfall_noetig INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX IF NOT EXISTS chat_log_faellig_idx ON chat_log(status, naechster_versuch_am);
     CREATE TABLE IF NOT EXISTS person_kanal_wahl (
@@ -52,6 +53,9 @@ export function migrateChatSchema(db) {
       PRIMARY KEY (person_id, kanal)
     );
     `);
+    // Ältere Datenbanken: Spalte nachziehen (idempotent). 0 = die Person bekommt dieselbe Nachricht schon als Mail.
+    const spalten = new Set(db.prepare('PRAGMA table_info(chat_log)').all().map((c) => c.name));
+    if (!spalten.has('rueckfall_noetig')) db.exec('ALTER TABLE chat_log ADD COLUMN rueckfall_noetig INTEGER NOT NULL DEFAULT 1');
     db.exec('RELEASE chat_schema');
   } catch (err) {
     db.exec('ROLLBACK TO chat_schema; RELEASE chat_schema');

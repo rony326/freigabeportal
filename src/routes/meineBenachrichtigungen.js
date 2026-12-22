@@ -14,6 +14,7 @@ import {
 } from '../services/benachrichtigung.js';
 import { stelleWartendeSofortZu, inTransaktion } from '../services/mailZustellung.js';
 import { chatVerfuegbar, aktiviereChat, sendeTestnachricht, aktualisiereBeitritt } from '../services/chatKonto.js';
+import { schreibeChatAudit } from '../services/chatAudit.js';
 import { holeChatTransport } from '../services/chatZustellung.js';
 import { getChatRaum, listKanalWahl, getKanalTakt, setzeKanalWahl, setzeKanalTakt, setzeRuhezeit } from '../db/chatRepo.js';
 import { taktFuer, chatStandardBereiche, CHAT_AUSGESCHLOSSENE_TYPEN } from '../services/kanalwahl.js';
@@ -169,6 +170,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     const transport = holeChatTransport();
     if (!chatVerfuegbar(db, config) || !transport) return render(res, person, { status: 409, fehler: 'Der Chat ist nicht verfügbar.' });
     const ergebnis = await sendeTestnachricht(db, config, transport, person.churchtools_person_id);
+    schreibeChatAudit(db, person.churchtools_person_id, 'chat_test_person', { ok: ergebnis.ok });
     if (!ergebnis.ok) return render(res, person, { status: 409, fehler: ergebnis.fehler });
     res.redirect('/meine-benachrichtigungen?ok=test');
   }));

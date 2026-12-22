@@ -72,7 +72,7 @@ import {
 import { holeChatTransport, stelleFaelligeChatsZu, stelleChatDigestsZu, faelligeChatDigests } from './chatZustellung.js';
 import { aktualisiereAlleEingeladenen, chatVerfuegbar } from './chatKonto.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
-import { listFaelligeChats } from '../db/chatRepo.js';
+import { listFaelligeChats, pruneChatLogOlderThan } from '../db/chatRepo.js';
 import { logCronLauf, startCronLauf, finishCronLauf, hasRecentRunningCronLauf } from '../db/cronLogRepo.js';
 import { setZeitstempelMitNachweis } from './zeitstempel.js';
 import { speichereTsaNachweis } from './tsaNachweis.js';
@@ -470,6 +470,8 @@ function runPdfBereinigungJobInternal(db, config) {
     const aufbewahrungTage = Number(getConfigValue(db, 'mail_log_aufbewahrung_tage'));
     const mailLogSchwelle = new Date(Date.now() - aufbewahrungTage * 24 * 60 * 60 * 1000).toISOString();
     mailLogGeloescht = pruneMailLogOlderThan(db, mailLogSchwelle);
+    // chat_log trägt (bis zum Versand) die Rückfall-Mail samt Inhalt: dieselbe Aufbewahrungsfrist wie mail_log.
+    mailLogGeloescht += pruneChatLogOlderThan(db, mailLogSchwelle);
   } catch (err) {
     console.error('Bereinigung von mail_log fehlgeschlagen:', err.message);
   }

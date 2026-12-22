@@ -55,8 +55,8 @@ und Rückfall.
 
 ### 1. Zuordnung und Konfiguration
 
-- Neue Spalte `personen.ct_guid` (Text, NULL erlaubt). Befüllt beim Login
-  (`upsertPerson`) und im nächtlichen Personen-Sync aus `data.guid`.
+- Neue Spalte `personen.ct_guid` (Text, NULL erlaubt). Wird im
+  nächtlichen Personen-Sync und beim Aktivieren des Chats geladen (nicht beim Login), aus `data.guid`.
 - Matrix-ID wird nie gespeichert, sondern bei Bedarf abgeleitet:
   `@ct_` + `guid.toLowerCase()` + `:` + `MATRIX_SERVER_NAME`.
 - Ohne `ct_guid` gilt die Person als «Chat nicht erreichbar» → Mail.

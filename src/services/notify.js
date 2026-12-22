@@ -98,6 +98,8 @@ function kanaeleFuer(db, to, typ) {
   try {
     const person = personFuerChat(db, to);
     if (!person) return { person: null, mail: true, chat: false };
+    // Ohne registrierten Chat-Transport (nicht konfiguriert) geht alles per Mail.
+    if (!holeChatTransport()) return { person: null, mail: true, chat: false };
     return { person, ...kanalEntscheidung(db, { person, typ }) };
   } catch (err) {
     console.error('Kanalwahl fehlgeschlagen, Benachrichtigung geht per Mail', err);
@@ -127,6 +129,8 @@ export function reiheBenachrichtigungEin(db, { to, typ, jobId, variablen = {}, g
           jobId: jobId ?? null,
           variablen: { belegArt: belegArtFuerJob(db, jobId), ...variablen },
           mail: { betreff: subject, text, empfaenger: to },
+          // Geht dieselbe Benachrichtigung ohnehin als Mail hinaus, braucht die Chat-Zeile keinen Mail-Rückfall (sonst käme sie doppelt).
+          rueckfallNoetig: !kanaele.mail,
           geplant: chatGeplant,
         });
       } catch (err) {

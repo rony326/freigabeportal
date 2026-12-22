@@ -530,6 +530,9 @@ ohne Foreign Keys), Regeln in
   `versuche`, `naechster_versuch_am`, `sperre_token`/`sperre_bis`, `fehler_details`. Die
   Rückfall-Mail steckt in `mail_betreff`/`mail_text`/`mail_empfaenger`; `rueckfall_mail_id`
   verweist auf die dabei eingereihte `mail_log`-Zeile (Schutz vor doppeltem Rückfall).
+  `rueckfall_noetig` (0/1): 0, wenn dieselbe Benachrichtigung ohnehin als Mail ging (dann
+  kein Rückfall). Nach `versendet` sind die `mail_*`-Felder leer; abgeschlossene Zeilen
+  löscht die nächtliche Bereinigung nach `mail_log_aufbewahrung_tage`.
 - `person_kanal_wahl`: Kanalwahl je Person, Bereich und Kanal (`mail`/`chat`, `aktiv` 0/1).
   Fehlt eine Zeile, gilt für Mail „an“ und für den Chat `chat_standard_bereiche`.
 - `person_kanal_takt`: Taktung je Person und Kanal (`sofort`/`taeglich`/`woechentlich`),

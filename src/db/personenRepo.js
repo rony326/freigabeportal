@@ -138,5 +138,7 @@ const UUID_MUSTER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  */
 export function setzeCtGuid(db, personId, guid) {
   const wert = guid == null ? '' : String(guid).trim().toLowerCase();
-  db.prepare('UPDATE personen SET ct_guid = ? WHERE churchtools_person_id = ?').run(UUID_MUSTER.test(wert) ? wert : null, String(personId));
+  const neu = UUID_MUSTER.test(wert) ? wert : null;
+  // Nur bei Änderung schreiben: der nächtliche Sync soll keine Audit-Einträge ohne Änderung erzeugen.
+  db.prepare('UPDATE personen SET ct_guid = ? WHERE churchtools_person_id = ? AND ct_guid IS NOT ?').run(neu, String(personId), neu);
 }

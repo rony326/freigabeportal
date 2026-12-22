@@ -1,0 +1,43 @@
+// Chat-Texte: Vorlage je Mailtyp (`chat_vorlage_<typ>` in admin_config) mit streng begrenzten Variablen. Im Chat stehen nur Ereignis,
+// Belegart, Vorgangsnummer und Link – nie Beträge, IBAN, Kreditoren, Dateinamen, Namen Dritter oder Kommentartexte.
+import { getConfigValue, getDefaultConfigValue } from '../db/adminConfigRepo.js';
+import { TYP_ZU_KEY_INFIX, renderTemplate } from './mailTemplates.js';
+
+// Einzige Variablen, die in Chat-Texten eingesetzt werden; Platzhalter anderer Variablen bleiben leer.
+export const CHAT_VARIABLEN = ['empfaengerName', 'belegArt', 'vorgangsnummer', 'link', 'portalName', 'stunden'];
+
+const MAX_WERT = 200;
+const RUECKFALL_TEXT = 'Neue Benachrichtigung im %portalName%. %link%';
+
+// true, wenn der Chat anklickbare Adressen enthalten darf (eigener Schalter, unabhängig von mail_links_aktiv); sonst Verweise.
+export function chatLinksAktiv(db) {
+  return getConfigValue(db, 'chat_links_aktiv') === '1';
+}
+
+// Werte ohne Zeilenumbrüche, getrimmt und gekürzt.
+function bereinige(wert) {
+  return String(wert ?? '').replace(/[\r\n]+/g, '').trim().slice(0, MAX_WERT);
+}
+
+/**
+ * Rendert den Chat-Text zu einem Mailtyp.
+ * @param {object} db
+ * @param {string} typ Mailtyp (mail_log.typ)
+ * @param {{jobId?: number|null, variablen?: object}} [optionen] `variablen` wird auf CHAT_VARIABLEN gefiltert; `vorgangsnummer` = jobId
+ * @returns {string}
+ */
+export function renderChatText(db, typ, { jobId = null, variablen = {} } = {}) {
+  const infix = TYP_ZU_KEY_INFIX[typ] ?? String(typ).replace(/-/g, '_');
+  const schluessel = `chat_vorlage_${infix}`;
+  const vorlage = getConfigValue(db, schluessel) || getDefaultConfigValue(schluessel) || RUECKFALL_TEXT;
+  const quelle = {
+    ...variablen,
+    portalName: variablen.portalName ?? (getConfigValue(db, 'seiten_titel') || 'Freigabeportal'),
+    vorgangsnummer: jobId ?? '',
+  };
+  // Die Adresse in `link` wird nicht gekürzt (sonst wäre sie kaputt), nur von Zeilenumbrüchen befreit.
+  const werte = Object.fromEntries(CHAT_VARIABLEN.map((name) => [name, name === 'link' ? String(quelle.link ?? '').replace(/[\r\n]+/g, '').trim() : bereinige(quelle[name])]));
+  // Platzhalter ausserhalb der Whitelist werden vor dem Einsetzen geleert.
+  const bereinigteVorlage = vorlage.replace(/%([a-zA-Z0-9_]+)%/g, (m, key) => (CHAT_VARIABLEN.includes(key) ? m : ''));
+  return renderTemplate(bereinigteVorlage, werte, { links: chatLinksAktiv(db) }).trim();
+}

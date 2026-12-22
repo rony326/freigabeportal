@@ -48,6 +48,7 @@ function stubMailer() {
 function setup() {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // diese Tests prüfen die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   for (const [id, vorname, nachname, gruppen] of PERSONEN) {
     upsertPerson(db, { id, vorname, nachname, email: `p${id}@example.org`, gruppen, loggedInNow: true });
   }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bereichFuerPfad, istAktiv, bauePortalGruppen, baueAdminGruppen } from '../../src/services/navigation.js';
+import { bereichFuerPfad, istAktiv, bauePortalGruppen, baueAdminGruppen, menueWegFuerPfad } from '../../src/services/navigation.js';
 
 const ADMIN_KEYS = ['vorgaenge', 'konten', 'kreditoren', 'benachrichtigungen', 'erscheinungsbild', 'zeitstempel', 'personen', 'mails', 'sync', 'geplanteJobs', 'abgelehnt', 'auditLog', 'backup', 'dateiquarantaene', 'module', 'ersteinrichtung', 'gruppenrechte', 'kreditkarten', 'altfaelle', 'betrieb', 'testmodus', 'wartungsmodus'];
 const adminNav = (fn) => Object.fromEntries(ADMIN_KEYS.map((k) => [k, fn(k)]));
@@ -52,7 +52,7 @@ test('Portal: bei inaktivem Spesenmodul fehlt die ganze Gruppe Spesen, Kreditkar
   assert.deepEqual(voll.map((g) => g.punkte.map((p) => p.label)), [
     ['Aufgaben'],
     ['Spesen einreichen', 'Meine Spesen'],
-    ['Abgeschlossene Rechnungen', 'Kreditkartenbelege'],
+    ['Beleg öffnen', 'Abgeschlossene Rechnungen', 'Kreditkartenbelege'],
     ['Benachrichtigungen', 'Ferienmodus', 'Zeitstempel prüfen', 'Problem melden', 'Datenschutz'],
   ]);
   assert.ok(finde(voll, 'Spesen einreichen'));
@@ -81,4 +81,13 @@ test('Benachrichtigungen: Anzeige-Label mit weichem Trennstrich an der richtigen
   assert.equal(punkt.label, 'Benachrichtigungen');
   assert.equal(punkt.trennung, 'Benachrich­tigungen');
   assert.equal(punkt.trennung.replace('­', ''), punkt.label);
+});
+
+test('menueWegFuerPfad: Menüweg als Text für Verweise in Mails, der längste Menüpunkt gewinnt', () => {
+  assert.equal(menueWegFuerPfad('/beleg-oeffnen'), 'Menü «Belege» → «Beleg öffnen»');
+  assert.equal(menueWegFuerPfad('/pool'), 'Menü «Arbeit» → «Aufgaben»');
+  assert.equal(menueWegFuerPfad('/kreditkarte/belege/3/bearbeiten'), 'Menü «Belege» → «Kreditkartenbelege»');
+  assert.equal(menueWegFuerPfad('/admin/kreditoren/5'), 'Admin → «Stammdaten» → «Kreditoren»');
+  assert.equal(menueWegFuerPfad('/admin/kreditkarten'), 'Admin → «Stammdaten» → «Kreditkarten»', 'nicht mit /kreditkarte verwechseln');
+  assert.equal(menueWegFuerPfad('/gibt-es-nicht'), null);
 });

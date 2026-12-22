@@ -5,6 +5,7 @@
 import { logMailAttempt } from '../db/mailLogRepo.js';
 import { listActivePersonsInGroup, getPersonById } from '../db/personenRepo.js';
 import { getVorlage, renderTemplate } from './mailTemplates.js';
+import { mailLinksAktiv } from './mailVerweis.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
 import { getAktivenVertreter } from './vertretung.js';
 import { reiheMailEin, stelleMailZu } from './mailZustellung.js';
@@ -76,7 +77,8 @@ export async function sendRenderedMail(db, mailer, { to, subject, text, typ, job
 export function renderBenachrichtigung(db, typ, variablen, vorlage = getVorlage(db, typ)) {
   const portalName = getConfigValue(db, 'seiten_titel') || 'Freigabeportal';
   const alleVariablen = { ...variablen, portalName };
-  return { subject: renderTemplate(vorlage.betreff, alleVariablen), text: renderTemplate(vorlage.text, alleVariablen) };
+  const optionen = { links: mailLinksAktiv(db) };
+  return { subject: renderTemplate(vorlage.betreff, alleVariablen, optionen), text: renderTemplate(vorlage.text, alleVariablen, optionen) };
 }
 
 // Wert für %belegArt%: Spesen-Positionen laufen durch dieselben Mails wie Rechnungen, heissen aber nicht so.

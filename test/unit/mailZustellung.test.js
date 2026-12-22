@@ -251,6 +251,7 @@ test('Migration: bestehende mail_log- und cron_log-Tabellen werden rückwärtsko
 test('Freigabe-2-Eskalation und ihre Mail werden gemeinsam gespeichert, auch wenn SMTP ausfällt', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const { createKonto } = await import('../../src/db/kontenRepo.js');
   const { runFreigabe2ErinnerungenJob } = await import('../../src/services/cronJobs.js');
   for (const id of ['1', '2', '3', '4']) upsertPerson(db, { id, vorname: `P${id}`, nachname: 'M', email: `p${id}@example.org`, gruppen: [], loggedInNow: false });

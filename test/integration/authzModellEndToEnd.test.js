@@ -54,6 +54,7 @@ async function loginAs(app, client, { id, vorname, nachname, email, gruppen }) {
 test('a Freigabe-1 conflict escalated to admin survives a Freigabe-2 rejection: the excluded Stellvertreter1 stays locked out, the admin reworks it', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const config = testConfig();
   const app = createApp({ db, config });
   const client = setupMockChurchTools(config.churchtools.baseUrl);

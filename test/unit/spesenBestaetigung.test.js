@@ -21,6 +21,7 @@ function setup(t, { email = 'anna@example.org', titel = 'Lagerwochenende' } = {}
   const dir = mkdtempSync(join(tmpdir(), 'spesen-bestaetigung-service-'));
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // diese Tests prüfen die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
   const fehler = t.mock.method(console, 'error', () => {});
   upsertPerson(db, { id: '1', vorname: 'Anna', nachname: 'Muster', email, gruppen: [] });

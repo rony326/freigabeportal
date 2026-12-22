@@ -3,17 +3,15 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## [1.4.22] – 2026-12-22
-
-Release Notes: [docs/releases/v1.4.22.md](docs/releases/v1.4.22.md). Neue Tabelle `vorgang_hinzuziehungen` (Migration beim Start).
-
-- Neu: Kommentare über Bereichsgrenzen. `@`-Autocomplete im Kommentarfeld; wer erwähnt wird und den Vorgang nicht sehen durfte, wird hinzugezogen und sieht genau diesen Vorgang schreibgeschützt (`/vorgang/:id`: Details, PDF, Verlauf, Kommentare) und kann antworten. Die Hinzuziehung ist unveränderlich und im Audit-Log.
-
 ## [1.4.21] – 2026-12-22
 
-Release Notes: [docs/releases/v1.4.21.md](docs/releases/v1.4.21.md). Keine Migration.
+Release Notes: [docs/releases/v1.4.21.md](docs/releases/v1.4.21.md). Eine Migration beim Start (neue Tabelle `vorgang_hinzuziehungen`, Standard-Text der Audit-Prüfnummer-Mail), kein manueller Schritt.
 
+- Neu: Kommentare über Bereichsgrenzen. `@`-Autocomplete im Kommentarfeld; wer erwähnt wird und den Vorgang nicht sehen durfte, wird hinzugezogen und sieht genau diesen Vorgang schreibgeschützt (`/vorgang/:id`: Details, PDF, Verlauf, Kommentare) und kann antworten. Die Hinzuziehung ist unveränderlich und im Audit-Log.
+- Neu: Option «Links in Mails» (Admin → Einstellungen → Benachrichtigungen → Allgemein, Standard **aus**). Aus: Mails enthalten keine Portal-Adressen, sondern Verweise wie «Menü «Belege» → «Beleg öffnen», Nummer 123». Ein: Links wie bisher. Gilt für alle Mails.
+- Neu: Seite «Beleg öffnen» (Menü «Belege», `/beleg-oeffnen`): Belegnummer eingeben und auf die passende Seite wechseln; ohne Zugriff dieselbe Meldung wie bei unbekannter Nummer.
 - Behoben: Rote Hinweistexte (automatisch erkannte Werte, KI-Felder und -Hinweise) waren im Hellmodus fast schwarz und sind nun rot; Dunkelmodus unverändert.
+- Geändert: Standardtext der Audit-Prüfnummer-Mail ohne zweiten Link; ein unverändert gespeicherter alter Standard wird beim Start ersetzt.
 
 ## [1.4.20] – 2026-12-21
 

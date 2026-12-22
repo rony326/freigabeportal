@@ -8,6 +8,7 @@ import { stempleAuditPaket, tsaConfigAusDb } from './auditZeitstempel.js';
 import { kanonischesJson } from './tsaNachweis.js';
 import { resolveEmpfaenger, sendRenderedMail, sendNotification } from './notify.js';
 import { getConfigValue, setConfigValue } from '../db/adminConfigRepo.js';
+import { linkOderVerweis } from './mailVerweis.js';
 
 const TAG_MS = 24 * 3600 * 1000;
 // Marker in admin_config: wann zuletzt der Alarm "Pakete ohne Zeitstempel" verschickt wurde (höchstens alle 24 h).
@@ -50,7 +51,7 @@ async function alarmiereBeiRueckstand(db, config, mailer, offen, jetzt) {
     text: `Für ${offen.length} Audit-Paket(e) liegt seit längerer Zeit kein Zeitstempel vor.\n\n`
       + `Ältestes Paket: Paketnummer ${aeltestes.id}, erstellt am ${aeltestes.erstellt_am}.\n\n`
       + 'Bitte die TSA-Konfiguration unter Admin → Zeitstempel prüfen: '
-      + `${config.publicBaseUrl}/admin/zeitstempel\n\n${getConfigValue(db, 'seiten_titel') || 'Freigabeportal'}`,
+      + `${linkOderVerweis(db, `${config.publicBaseUrl}/admin/zeitstempel`)}\n\n${getConfigValue(db, 'seiten_titel') || 'Freigabeportal'}`,
   });
   setConfigValue(db, ALARM_KEY, jetzt.toISOString());
   return true;

@@ -22,6 +22,8 @@ export const SYMBOLE = [
   'list', 'circle-half', 'arrow-clockwise', 'table', 'grid', 'person', 'x-lg', 'question-circle',
   // Bestätigungs-Haken für KI-Werte in Kontierung und Aufsplitten (views/_ki_bestaetigen.ejs)
   'check-lg',
+  // Beleg öffnen (Belegnummer eingeben)
+  'search',
 ];
 
 // flag: Schlüssel in adminNav bzw. Portal-Option (null = immer sichtbar)
@@ -38,6 +40,7 @@ const PORTAL = [
     { label: 'Meine Spesen', href: '/meine-spesen', symbol: 'wallet2', flag: 'spesenModulAktiv' },
   ] },
   { titel: 'Belege', punkte: [
+    { label: 'Beleg öffnen', href: '/beleg-oeffnen', symbol: 'search', flag: null },
     { label: 'Abgeschlossene Rechnungen', href: '/meine-abgeschlossenen', symbol: 'check2-circle', flag: null },
     { label: 'Kreditkartenbelege', href: '/kreditkarte', symbol: 'credit-card', flag: 'zeigeKreditkarteNav' },
   ] },
@@ -119,4 +122,22 @@ export function bauePortalGruppen({ pfad, spesenModulAktiv, zeigeKreditkarteNav,
 // Menü für den Adminbereich, sichtbar nach den Rechten in `adminNav`.
 export function baueAdminGruppen({ pfad, adminNav }) {
   return baue(ADMIN, pfad, (flag) => Boolean(adminNav?.[flag]));
+}
+
+// Menüweg zu einer Seite als Text, für Verweise in Mails (services/mailVerweis.js): «Menü «Belege» → «Kreditkartenbelege»» bzw.
+// «Admin → «Betrieb» → «Datenbank-Backup»». Der längste passende Menüpunkt gewinnt; null, wenn die Seite in keinem Menü steht.
+export function menueWegFuerPfad(pfad) {
+  let beste = null;
+  for (const [bereich, definition] of [['portal', PORTAL], ['admin', ADMIN]]) {
+    for (const gruppe of definition) {
+      for (const punkt of gruppe.punkte) {
+        if (!istAktiv(pfad, punkt.href)) continue;
+        if (!beste || punkt.href.length > beste.href.length) beste = { href: punkt.href, bereich, gruppe: gruppe.titel, label: punkt.label };
+      }
+    }
+  }
+  if (!beste) return null;
+  return beste.bereich === 'admin'
+    ? `Admin → «${beste.gruppe}» → «${beste.label}»`
+    : `Menü «${beste.gruppe}» → «${beste.label}»`;
 }

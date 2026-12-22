@@ -15,6 +15,7 @@ function setup(t, { tsa = true } = {}) {
   const db = openDatabase(':memory:');
   t.after(() => db.close());
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // diese Tests prüfen die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   setConfigValue(db, 'sicherheitsalarm_empfaenger', 'alarm@example.org');
   if (tsa) setConfigValue(db, 'zeitstempel_tsa_url', 'https://tsa.example.org/tsr');
   const mails = [];
@@ -185,7 +186,7 @@ test('sendet Prüfnummer an alle Empfänger mit Link zur Prüfseite', async (t) 
   assert.equal(mails.length, 2);
   const text = mails[0].text;
   assert.match(text, new RegExp(formatierePruefnummer(paket.paket_sha256)));
-  assert.ok(text.includes(`https://portal.example.org/audit-pruefen?paket=${paket.id}&pruefnummer=${paket.paket_sha256}`));
+  assert.ok(text.includes('auf https://portal.example.org/audit-pruefen eingeben'), 'Prüfseite als Link (Option «Links in Mails» ein)');
   assert.match(text, /Zeitraum: \d\d\.\d\d\.\d{4} \d\d:\d\d bis \d\d\.\d\d\.\d{4} \d\d:\d\d/);
   assert.doesNotMatch(text, /Erika/);
   assert.equal(getConfigValue(db, 'audit_pruefnummer_zuletzt_monat') ?? '', '');

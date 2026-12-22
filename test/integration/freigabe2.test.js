@@ -236,6 +236,7 @@ test('GET and POST /freigabe2/:id reject the person who already approved Freigab
 test('POST /freigabe2/:id ablehnen sends the rejection email to the admin group with a direct /abgelehnt link when freigabe1_eskaliert_an_admin is set', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const { id } = await seedFreigabe2JobMitAdminEskalation(db, { pdfPfad: '/tmp/a.pdf' });
   const mailer = createStubMailer();
   const app = buildTestApp(db, { mailer });
@@ -1244,6 +1245,7 @@ test('POST /freigabe2/:id with aktion=ablehnen on a job someone else already han
 test('POST /freigabe2/:id with a conflict sends a Zuweisungs-Mail to stellvertreter2', async () => {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const { id } = await seedFreigabe2Job(db, { pdfPfad: '/tmp/a.pdf' }); // freigeber2Id: '3', stellvertreter2Id: '4'
   const mailer = createStubMailer();
   const app = buildTestApp(db, { mailer });
@@ -1267,6 +1269,7 @@ test('POST /freigabe2/:id with aktion=ablehnen sends an Ablehnungs-Benachrichtig
   const { join } = await import('node:path');
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // prüft die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   const dir = mkdtempSync(join(tmpdir(), 'freigabe2-mail-ablehnen-test-'));
   const pdfPfad = join(dir, 'a.pdf');
   const pdf = await buildPdfFixture(['Rechnung Seite 1', 'Visum / Rechnungsfreigabe']);

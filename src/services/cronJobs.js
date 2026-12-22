@@ -22,6 +22,7 @@ import { auditedJob } from './auditOperation.js';
 import { runPersonenSync } from './sync.js';
 import { hasRecentRunningSync } from '../db/syncLogRepo.js';
 import { getConfigValue } from '../db/adminConfigRepo.js';
+import { linkOderVerweis } from './mailVerweis.js';
 import {
   listPoolJobsForReminder,
   markReminderGesendet,
@@ -870,7 +871,7 @@ async function runKkBelegErinnerungenJobInternal(db, config, mailer) {
             typ: 'kk-beleg-erinnerung',
             jobId: job.id,
             variablen: {
-              eintraege: `- Abrechnung "${job.dateiname}" (${job.karte_bezeichnung}) wartet auf den Abgleich: ${config.publicBaseUrl}/kontierung/${job.id}/kk-abgleich`,
+              eintraege: `- Abrechnung "${job.dateiname}" (${job.karte_bezeichnung}) wartet auf den Abgleich: ${linkOderVerweis(db, `${config.publicBaseUrl}/kontierung/${job.id}/kk-abgleich`)}`,
               anzahl: 1,
               tage,
               link: `${config.publicBaseUrl}/kontierung/${job.id}/kk-abgleich`,

@@ -1394,13 +1394,21 @@ const ALTE_BELEGART_BETREFFE = {
   mail_vorlage_ablehnung_betreff: ['Freigabeportal: Rechnung abgelehnt'],
 };
 
+// Mails enthalten keine Links mehr (services/mailVerweis.js). Die Prüfnummer-Mail verwies mit «Link öffnen» und einer
+// zweiten Zeile %link% auf die Prüfseite; wer den alten Standard unverändert gespeichert hat, bekommt den neuen Text.
+const ALTE_LINK_VORLAGEN = {
+  mail_vorlage_audit_pruefnummer_text: [
+    'Guten Tag\n\ndies ist die regelmässige Prüfnummer des Audit-Protokolls des %portalName%. Bitte diese Mail aufbewahren.\n\nPaketnummer: %paketNr%\nPrüfnummer: %pruefnummer%\nZeitraum: %vonZeit% bis %bisZeit%\nProtokollierte Ereignisse insgesamt: %anzahlEreignisse%\nZeitstempel: %zeitstempelZeit%\nPakete noch ohne Zeitstempel: %ohneZeitstempel%\n\nBei der Prüfung: Link öffnen oder Paketnummer und Prüfnummer auf %pruefseite% eingeben. Stimmt alles, wurde das Protokoll seit dieser Mail nicht verändert.\n\n%link%\n\nFreundliche Grüsse\n%portalName%',
+  ],
+};
+
 function migrateBenachrichtigungEinstellung(db) {
   const wert = (key) => db.prepare('SELECT value FROM admin_config WHERE key = ?').get(key)?.value ?? null;
   if (wert('mail_standard_benachrichtigung') === null) {
     const standard = wert('mail_batching_aktiv') === '1' ? 'taeglich' : 'sofort';
     db.prepare('INSERT INTO admin_config (key, value) VALUES (?, ?)').run('mail_standard_benachrichtigung', standard);
   }
-  for (const [key, alt] of Object.entries({ ...ALTE_DIGEST_VORLAGE, ...ALTE_BELEGART_BETREFFE })) {
+  for (const [key, alt] of Object.entries({ ...ALTE_DIGEST_VORLAGE, ...ALTE_BELEGART_BETREFFE, ...ALTE_LINK_VORLAGEN })) {
     const aktuell = wert(key);
     // Browser senden Textareas mit CRLF: Zeilenenden und Rand-Leerraum vor dem Vergleich vereinheitlichen.
     if (aktuell !== null && alt.includes(aktuell.replace(/\r\n?/g, '\n').trim())) {

@@ -279,6 +279,20 @@ function linkFuer(db, config, person, job, verantwortlich) {
   return KEIN_DIREKTLINK;
 }
 
+// Seite, auf der die Person den Vorgang öffnen kann (Pfad ohne Domain und ohne Anker), oder null ohne Sichtrecht.
+// Grundlage für «Beleg öffnen» (routes/belegOeffnen.js): derselbe Weg wie der Link in der Kommentar-Mail.
+export function ansichtPfadFuer(db, config, person, job) {
+  if (!person || !job || !darfKommentareSehen(db, config, person, job)) return null;
+  const link = linkFuer(db, config, person, job, aktuellVerantwortlich(db, config, job));
+  try {
+    const url = new URL(link);
+    return url.pathname + url.search;
+  } catch {
+    // «kein Direktlink»: nur über das Vorgänge-Recht sichtbar und nicht mehr laufend → Prüfseite, sofern erlaubt.
+    return canViewJobPdf(db, config, person, job) ? `/zeitstempel-pruefen?jobId=${job.id}` : null;
+  }
+}
+
 // Vorlage `kommentar`; fehlt ein Teil (gelöscht/leer), gilt die Werkseinstellung (Ruling 2): ein
 // kaputtes Admin-Setup darf keinen Kommentar verlieren.
 // (Siehe Kommentar oben.)

@@ -20,6 +20,7 @@ const config = { churchtools: { groupIdBuchhaltung: '10', groupIdAdmin: '20', gr
 function setup({ modul = true } = {}) {
   const db = openDatabase(':memory:');
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // diese Tests prüfen die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   if (modul) setConfigValue(db, 'modul_rapporte_aktiv', '1');
   upsertPerson(db, { id: '1', vorname: 'Buch', nachname: 'Haltung', email: 'b@example.org', gruppen: ['10'] });
   upsertPerson(db, { id: '2', vorname: 'Anna', nachname: 'Empfang', email: 'e1@example.org', gruppen: [] });

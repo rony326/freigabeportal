@@ -608,3 +608,31 @@ test('Spesen-Bestätigung: Schalter ist standardmässig an, lässt sich aus- und
   // Andere Ereignisse haben keinen Schalter.
   assert.doesNotMatch((await agent.get('/admin/benachrichtigungen/reminder')).text, /name="schalter"/);
 });
+
+test('Links in Mails: Seite im Bereich «Allgemein», Standard aus, Schalter speichert und wirkt auf die nächste Mail', async (t) => {
+  const { db, als } = umgebung(t);
+  const admin = als();
+  const seite = await admin.get('/admin/benachrichtigungen/links');
+  assert.equal(seite.status, 200);
+  assert.match(seite.text, /Links in Mails/);
+  assert.match(seite.text, /name="schalter"/);
+  assert.doesNotMatch(seite.text, /name="schalter"[^>]*checked/, 'Standard: aus');
+  assert.equal(getConfigValue(db, 'mail_links_aktiv'), '0');
+  // Mit «aus» steht in der Vorschau/Testmail ein Verweis statt der Adresse.
+  const vorher = reiheBenachrichtigungEin(db, { to: 'paula@example.org', typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'Paula', grund: 'g', jobDateiname: 'r.pdf', link: 'http://portal.example.org/kontierung/12' } });
+  assert.ok(vorher.id);
+  assert.match(db.prepare('SELECT text FROM mail_log WHERE id = ?').get(vorher.id).text, /Menü «Belege» → «Beleg öffnen», Nummer 12/);
+  const ein = await sende(admin, 'links', { schalter: '1' });
+  assert.equal(ein.status, 302);
+  assert.equal(getConfigValue(db, 'mail_links_aktiv'), '1');
+  const nachher = reiheBenachrichtigungEin(db, { to: 'paula@example.org', typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'Paula', grund: 'g', jobDateiname: 'r.pdf', link: 'http://portal.example.org/kontierung/12' } });
+  assert.match(db.prepare('SELECT text FROM mail_log WHERE id = ?').get(nachher.id).text, /http:\/\/portal\.example\.org\/kontierung\/12/);
+  const aus = await sende(admin, 'links', {});
+  assert.equal(aus.status, 302);
+  assert.equal(getConfigValue(db, 'mail_links_aktiv'), '0');
+});
+
+test('Links in Mails: nur mit dem Recht für Benachrichtigungen, nicht für Buchhaltung', async (t) => {
+  const { als } = umgebung(t);
+  assert.equal((await als('1').get('/admin/benachrichtigungen/links')).status, 403);
+});

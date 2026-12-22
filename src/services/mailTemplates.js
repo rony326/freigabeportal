@@ -2,6 +2,7 @@
 // und sind unter Admin → Benachrichtigungen bearbeitbar (docs/admin-bereich.md).
 
 import { getConfigValue } from '../db/adminConfigRepo.js';
+import { LINK_VARIABLEN, verweisFuerLink } from './mailVerweis.js';
 
 // Mailtyp (mail_log.typ) → Schlüsselteil der Vorlagen in admin_config (`mail_vorlage_<infix>_betreff|_text`). Neuer Mailtyp: hier eintragen,
 // Standardtexte in db/adminConfigRepo.js DEFAULTS ergänzen und den mail_log-CHECK in db/index.js erweitern.
@@ -33,10 +34,14 @@ export const TYP_ZU_KEY_INFIX = {
 };
 
 // Ersetzt jedes `%name%` durch den Wert aus `variablen`; unbekannte Platzhalter bleiben unverändert stehen.
-export function renderTemplate(vorlage, variablen) {
-  return vorlage.replace(/%([a-zA-Z0-9_]+)%/g, (match, key) =>
-    Object.prototype.hasOwnProperty.call(variablen, key) ? String(variablen[key]) : match
-  );
+// Mit `links: false` (Standard) werden Adressen in den Link-Variablen (`link`, `einstellungenLink`, `pruefseite`, `portal_url`) zu
+// Verweisen; die Mail enthält dann keine anklickbaren Links (services/mailVerweis.js). `links: true` lässt die Adressen stehen.
+// Aufrufer mit Datenbank übergeben `mailLinksAktiv(db)`.
+export function renderTemplate(vorlage, variablen, { links = false } = {}) {
+  return vorlage.replace(/%([a-zA-Z0-9_]+)%/g, (match, key) => {
+    if (!Object.prototype.hasOwnProperty.call(variablen, key)) return match;
+    return !links && LINK_VARIABLEN.includes(key) ? verweisFuerLink(variablen[key]) : String(variablen[key]);
+  });
 }
 
 // @returns {{betreff: string|null, text: string|null}} die gespeicherte Vorlage zum Mailtyp; wirft bei unbekanntem Typ

@@ -37,6 +37,7 @@ async function setup(t, { empfaenger = ['2', '3'] } = {}) {
   const db = openDatabase(':memory:');
   t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
   seedDefaults(db);
+  db.prepare("INSERT OR REPLACE INTO admin_config (key, value) VALUES ('mail_links_aktiv', '1')").run(); // diese Tests prüfen die Ziele der Mail-Links (Verweise statt Links: test/unit/mailVerweis.test.js)
   setConfigValue(db, 'modul_rapporte_aktiv', '1');
   setConfigValue(db, 'zeitstempel_tsa_url', '');
   for (const p of [B('1', 'Buch', 'Haltung', ['10']), B('2', 'Anna', 'Empfang'), B('3', 'Bruno', 'Empfang'), B('5', 'Vera', 'Vertretung'), B('6', 'Fritz', 'Fremd'), B('9', 'Super', 'Admin', ['20'])]) {

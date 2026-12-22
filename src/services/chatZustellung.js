@@ -15,15 +15,19 @@
 //   'nicht_eingeladen' zurückgesetzt. Ist der Raum beim Versand nicht (mehr) aktiv, wird der Transport gar nicht aufgerufen.
 // - Endzustand 'fehlgeschlagen' führt genau einmal zur Rückfall-Mail (gleiche Transaktion, Schutz über rueckfall_mail_id),
 //   damit nie eine Benachrichtigung nur im Chat verloren geht.
-// - Mehrere gleichzeitig fällige Zeilen einer Person gehen als eine Nachricht («N Benachrichtigungen:») hinaus;
-//   alle Zeilen dieser Nachricht teilen das Ergebnis.
+// - Chat beim Versand ausgeschaltet (admin_config `chat_aktiv` ≠ '1') oder kein Transport registriert: sofort 'fehlgeschlagen'
+//   mit Rückfall-Mail, ohne Versuch zu zählen -- statt stundenlang zu wiederholen.
+// - Mehrere gleichzeitig fällige Zeilen einer Person (z. B. nach dem Ende der Ruhezeit) gehen als eine Sammelnachricht
+//   («N Ereignisse warten auf dich», chatSammeltext) hinaus; alle Zeilen dieser Nachricht teilen das Ergebnis.
+// - Chat-Digest (stelleChatDigestsZu): die 'geplant'-Zeilen einer Person gehen zu ihrer Digest-Zeit (kanalwahl.digestFaellig)
+//   als eine Sammelnachricht hinaus. Ein vorübergehender Fehler macht die Zeilen zu 'eingereiht' (Wiederholung wie oben).
 // - Fehlertexte enthalten nie den Zugriffstoken: gespeichert werden nur Code und Meldung eines ChatTransportFehler.
 import { createHash, randomUUID } from 'node:crypto';
 import { getConfigValue } from '../db/adminConfigRepo.js';
-import { fuegeChatLogEin, getChatLog, getChatRaum, listFaelligeChats, speichereChatRaum } from '../db/chatRepo.js';
+import { fuegeChatLogEin, getChatLog, getChatRaum, getKanalTakt, listFaelligeChats, markiereDigestGesendet, speichereChatRaum } from '../db/chatRepo.js';
 import { ChatTransportFehler } from './chatTransport.js';
-import { fruehesterChatZeitpunkt } from './kanalwahl.js';
-import { renderChatText } from './chatTexte.js';
+import { digestFaellig, fruehesterChatZeitpunkt, taktFuer } from './kanalwahl.js';
+import { chatSammeltext, renderChatText } from './chatTexte.js';
 import { SPERRE_MS, inTransaktion, reiheMailEin, wartezeitNachVersuch } from './mailZustellung.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
 import { currentAuditActor } from './auditContext.js';
@@ -31,6 +35,7 @@ import { currentAuditActor } from './auditContext.js';
 const STANDARD_MAX_VERSUCHE = 6;
 const MAX_ZEILEN_PRO_LAUF = 200;
 const NICHT_AKTIV = 'Chat nicht (mehr) aktiv';
+const AUSGESCHALTET = 'Chat ausgeschaltet oder nicht konfiguriert';
 
 // Einziger Modulzustand: der beim Start registrierte Transport (null = Chat nicht konfiguriert).
 let registrierterTransport = null;
@@ -106,17 +111,18 @@ export function rueckfallAufMail(db, zeile, { grund = null } = {}) {
   });
 }
 
-// Beansprucht fällige 'eingereiht'-Zeilen unter einer befristeten Sperre; liefert nur die tatsächlich beanspruchten.
-// Noch nicht fällige Zeilen (Ruhezeit, Wartezeit nach Fehlversuch) bleiben liegen -- an dieser einen Stelle, damit
-// Sofortzustellung, stelleChatZu und der Job sich gleichermassen daran halten.
-function beanspruche(db, ids, jetzt) {
+// Beansprucht Zeilen des Status `status` unter einer befristeten Sperre; liefert nur die tatsächlich beanspruchten.
+// 'eingereiht': nur fällige -- noch nicht fällige Zeilen (Ruhezeit, Wartezeit nach Fehlversuch) bleiben liegen, an dieser
+// einen Stelle, damit Sofortzustellung, stelleChatZu und der Job sich gleichermassen daran halten.
+// 'geplant': der Chat-Digest; die Fälligkeit entscheidet die Digest-Zeit der Person (stelleChatDigestsZu).
+function beanspruche(db, ids, jetzt, status = 'eingereiht') {
   const token = randomUUID();
   const platzhalter = ids.map(() => '?').join(', ');
+  const nurFaellige = status === 'eingereiht' ? 'AND (naechster_versuch_am IS NULL OR naechster_versuch_am <= ?)' : '';
   db.prepare(
     `UPDATE chat_log SET sperre_token = ?, sperre_bis = ?
-     WHERE id IN (${platzhalter}) AND status = 'eingereiht' AND (sperre_bis IS NULL OR sperre_bis <= ?)
-       AND (naechster_versuch_am IS NULL OR naechster_versuch_am <= ?)`
-  ).run(token, iso(jetzt + SPERRE_MS), ...ids, iso(jetzt), iso(jetzt));
+     WHERE id IN (${platzhalter}) AND status = ? AND (sperre_bis IS NULL OR sperre_bis <= ?) ${nurFaellige}`
+  ).run(token, iso(jetzt + SPERRE_MS), ...ids, status, iso(jetzt), ...(nurFaellige ? [iso(jetzt)] : []));
   return { token, zeilen: db.prepare('SELECT * FROM chat_log WHERE sperre_token = ? ORDER BY id').all(token) };
 }
 
@@ -129,24 +135,33 @@ function schliesseFehlgeschlagen(db, zeile, token, { versuche, details }) {
   if (r.changes === 1) rueckfallAufMail(db, zeile, { grund: details });
 }
 
-// Ein Versuch für die übergebenen Zeilen derselben Person als eine Nachricht.
+// Alle beanspruchten Zeilen ohne Transportaufruf und ohne gezählten Versuch auf 'fehlgeschlagen' (mit Rückfall-Mail).
+function alleZurueckAufMail(db, zeilen, token, details) {
+  return inTransaktion(db, () => zeilen.map((z) => {
+    schliesseFehlgeschlagen(db, z, token, { versuche: z.versuche, details });
+    return { id: z.id, status: 'fehlgeschlagen' };
+  }));
+}
+
+// Ein Versuch für die übergebenen Zeilen derselben Person als eine Nachricht. `status`: 'eingereiht' (Sofort/Wiederholung)
+// oder 'geplant' (Digest, immer als Sammelnachricht). `publicBaseUrl`: für den Verweis auf die Aufgaben in Sammelnachrichten.
 // @returns {null|{id: number, status: string}[]} null im Wartungsmodus, sonst Ergebnis je beanspruchter Zeile
-async function stelleGruppeZu(db, transport, ids, jetzt) {
+async function stelleGruppeZu(db, transport, ids, jetzt, { status = 'eingereiht', publicBaseUrl = null } = {}) {
   if (istWartungsmodusAktiv(db)) return null;
-  const { token, zeilen } = beanspruche(db, ids, jetzt);
+  const { token, zeilen } = beanspruche(db, ids, jetzt, status);
   if (!zeilen.length) return [];
+
+  // Chat inzwischen ausgeschaltet oder nicht konfiguriert: nicht stundenlang wiederholen, sofort Mail.
+  if (getConfigValue(db, 'chat_aktiv') !== '1' || !transport) return alleZurueckAufMail(db, zeilen, token, AUSGESCHALTET);
+
   const personId = zeilen[0].person_id;
   const raum = getChatRaum(db, personId);
-
   // Raum nicht (mehr) aktiv: kein Transportaufruf, kein Versuch gezählt, sofort Mail.
-  if (raum?.status !== 'aktiv' || !raum.raum_id) {
-    return inTransaktion(db, () => zeilen.map((z) => {
-      schliesseFehlgeschlagen(db, z, token, { versuche: z.versuche, details: NICHT_AKTIV });
-      return { id: z.id, status: 'fehlgeschlagen' };
-    }));
-  }
+  if (raum?.status !== 'aktiv' || !raum.raum_id) return alleZurueckAufMail(db, zeilen, token, NICHT_AKTIV);
 
-  const text = zeilen.length === 1 ? zeilen[0].text : `${zeilen.length} Benachrichtigungen:\n\n${zeilen.map((z) => z.text).join('\n\n')}`;
+  const text = zeilen.length === 1 && status === 'eingereiht'
+    ? zeilen[0].text
+    : chatSammeltext(db, zeilen, { link: publicBaseUrl ? `${publicBaseUrl}/pool` : null });
   // Gleiche Transaktions-ID bei Wiederholung derselben Zeilen: der Server verwirft dann eine bereits angenommene Nachricht.
   const txnId = `chat-${createHash('sha256').update(zeilen.map((z) => z.id).join(',')).digest('hex').slice(0, 24)}`;
   let fehler = null;
@@ -182,8 +197,9 @@ async function stelleGruppeZu(db, transport, ids, jetzt) {
       }
       const warten = Math.max(wartezeitNachVersuch(versuche), Number.isFinite(fehler.retryNachMs) ? fehler.retryNachMs : 0);
       const naechster = fruehesterChatZeitpunkt(person, z.typ, jetzt + warten);
+      // Ein Digest geht damit in die Wiederholung der Outbox über ('eingereiht').
       db.prepare(
-        `UPDATE chat_log SET versuche = ?, fehler_details = ?, naechster_versuch_am = ?, sperre_token = NULL, sperre_bis = NULL
+        `UPDATE chat_log SET status = 'eingereiht', versuche = ?, fehler_details = ?, naechster_versuch_am = ?, sperre_token = NULL, sperre_bis = NULL
          WHERE id = ? AND sperre_token = ?`
       ).run(versuche, `${meldung} (Versuch ${versuche} von ${grenze})`, naechster.toISOString(), z.id, token);
       return { id: z.id, status: 'eingereiht' };
@@ -202,11 +218,22 @@ export async function stelleChatZu(db, transport, id, { jetzt = Date.now() } = {
   return { id, status: aktuell ? aktuell.status : 'fehlgeschlagen', beansprucht: false, ...(ergebnis === null ? { zurueckgehalten: true } : {}) };
 }
 
+// Zählt die Ergebnisse je Zeile in die Bilanz.
+function zaehle(bilanz, ergebnis) {
+  for (const { status } of ergebnis ?? []) {
+    if (status === 'versendet') bilanz.versendet += 1;
+    else if (status === 'fehlgeschlagen') bilanz.fehlgeschlagen += 1;
+    else bilanz.wiederholung += 1;
+  }
+}
+
 /**
- * Stellt alle fälligen Chat-Zeilen zu (höchstens 200 je Lauf), je Person gebündelt in einer Nachricht.
+ * Stellt alle fälligen Chat-Zeilen zu (höchstens 200 je Lauf), je Person gebündelt in einer Nachricht. Ein Fehler bei einer
+ * Person bricht den Lauf für die übrigen nicht ab (die Sperre ihrer Zeilen läuft ab, der nächste Lauf versucht es wieder).
+ * @param {{jetzt?: number, publicBaseUrl?: string|null}} [optionen] `publicBaseUrl` für den Aufgaben-Verweis in Sammelnachrichten
  * @returns {Promise<{versendet: number, wiederholung: number, fehlgeschlagen: number}>} Zählung je Zeile
  */
-export async function stelleFaelligeChatsZu(db, transport, { jetzt = Date.now() } = {}) {
+export async function stelleFaelligeChatsZu(db, transport, { jetzt = Date.now(), publicBaseUrl = null } = {}) {
   const bilanz = { versendet: 0, wiederholung: 0, fehlgeschlagen: 0 };
   if (istWartungsmodusAktiv(db)) return bilanz;
   const gruppen = new Map();
@@ -214,11 +241,59 @@ export async function stelleFaelligeChatsZu(db, transport, { jetzt = Date.now() 
     if (!gruppen.has(person_id)) gruppen.set(person_id, []);
     gruppen.get(person_id).push(id);
   }
-  for (const ids of gruppen.values()) {
-    for (const { status } of (await stelleGruppeZu(db, transport, ids, jetzt)) ?? []) {
-      if (status === 'versendet') bilanz.versendet += 1;
-      else if (status === 'fehlgeschlagen') bilanz.fehlgeschlagen += 1;
-      else bilanz.wiederholung += 1;
+  for (const [personId, ids] of gruppen) {
+    try {
+      zaehle(bilanz, await stelleGruppeZu(db, transport, ids, jetzt, { publicBaseUrl }));
+    } catch (err) {
+      console.error(`Chat-Zustellung für Person ${personId} fehlgeschlagen, der nächste Lauf versucht es wieder`, err);
+    }
+  }
+  return bilanz;
+}
+
+/**
+ * Personen, deren Chat-Digest jetzt fällig ist, mit ihren wartenden ('geplant', nicht gesperrten) Zeilen. Fällig nach der
+ * aktuellen Chat-Taktung (kanalwahl.taktFuer/digestFaellig); wer inzwischen «sofort» gewählt hat, bekommt das Geplante gleich.
+ * @returns {{personId: string, ids: number[]}[]}
+ */
+export function faelligeChatDigests(db, jetzt = Date.now()) {
+  const gruppen = new Map();
+  const zeilen = db.prepare(
+    "SELECT id, person_id, eingereiht_am FROM chat_log WHERE status = 'geplant' AND (sperre_bis IS NULL OR sperre_bis <= ?) ORDER BY id"
+  ).all(iso(jetzt));
+  for (const z of zeilen) {
+    if (!gruppen.has(z.person_id)) gruppen.set(z.person_id, []);
+    gruppen.get(z.person_id).push(z);
+  }
+  const faellig = [];
+  for (const [personId, eigene] of gruppen) {
+    const takt = taktFuer(db, personId, 'chat');
+    const aeltesteZeile = eigene.reduce((m, z) => (m == null || z.eingereiht_am < m ? z.eingereiht_am : m), null);
+    const zuletztAm = getKanalTakt(db, personId, 'chat')?.digest_zuletzt_am ?? null;
+    if (takt.taktung === 'sofort' || digestFaellig(takt, { jetzt, zuletztAm, aeltesteZeile })) {
+      faellig.push({ personId, ids: eigene.map((z) => z.id) });
+    }
+  }
+  return faellig;
+}
+
+/**
+ * Chat-Digest: je Person mit fälligem Digest eine Sammelnachricht über alle wartenden Zeilen; danach `digest_zuletzt_am`.
+ * Endgültiger Fehlschlag: Rückfall als Mail je Zeile; vorübergehender: Wiederholung über stelleFaelligeChatsZu.
+ * @param {{jetzt?: number, publicBaseUrl?: string|null}} [optionen]
+ * @returns {Promise<{versendet: number, wiederholung: number, fehlgeschlagen: number}>} Zählung je Zeile
+ */
+export async function stelleChatDigestsZu(db, transport, { jetzt = Date.now(), publicBaseUrl = null } = {}) {
+  const bilanz = { versendet: 0, wiederholung: 0, fehlgeschlagen: 0 };
+  if (istWartungsmodusAktiv(db)) return bilanz;
+  for (const { personId, ids } of faelligeChatDigests(db, jetzt)) {
+    try {
+      const ergebnis = await stelleGruppeZu(db, transport, ids, jetzt, { status: 'geplant', publicBaseUrl });
+      if (!ergebnis?.length) continue;
+      markiereDigestGesendet(db, personId, 'chat', iso(jetzt));
+      zaehle(bilanz, ergebnis);
+    } catch (err) {
+      console.error(`Chat-Digest für Person ${personId} fehlgeschlagen, der nächste Lauf versucht es wieder`, err);
     }
   }
   return bilanz;

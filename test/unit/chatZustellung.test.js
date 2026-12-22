@@ -18,6 +18,7 @@ function neueDb() {
   const db = openDatabase(':memory:');
   upsertPerson(db, { id: '7', vorname: 'Max', nachname: 'Muster', email: 'm7@example.org', gruppen: ['10'], loggedInNow: false });
   setzeCtGuid(db, '7', 'CF21E4FD-183A-4AED-A7E7-35D0D4BFB0E4');
+  setConfigValue(db, 'chat_aktiv', '1');
   speichereChatRaum(db, '7', { status: 'aktiv', raum_id: '!raum7:memory', aktiv_seit: '2026-12-01T00:00:00Z' });
   for (const n of [1, 2]) createJob(db, { eingangAm: '2026-12-01T00:00:00.000Z', quelle: 'scanner', absender: null, dateiname: `b${n}.pdf`, pdfPfad: `/tmp/b${n}.pdf` });
   return db;
@@ -206,7 +207,7 @@ test('mehrere fällige Zeilen derselben Person gehen als eine Nachricht', async 
   const bilanz = await stelleFaelligeChatsZu(db, t, { jetzt: JETZT });
   assert.deepEqual(bilanz, { versendet: 2, wiederholung: 0, fehlgeschlagen: 0 });
   assert.equal(t.gesendet.length, 1);
-  assert.equal(t.gesendet[0].text, `2 Benachrichtigungen:\n\n${zeile(db, a).text}\n\n${zeile(db, b).text}`);
+  assert.equal(t.gesendet[0].text, '2 Ereignisse warten auf dich:\n- Rechnung Nr. 1 (Neue Rechnung zugewiesen)\n- Rechnung Nr. 2 (Neue Rechnung zugewiesen)');
   assert.equal(zeile(db, a).status, 'versendet');
   assert.equal(zeile(db, b).status, 'versendet');
   db.close();
@@ -256,5 +257,43 @@ test('stelleChatZu: noch nicht fällige Zeile (Ruhezeit) wird nicht beansprucht,
   assert.equal(zeile(db, id).sperre_token, null);
   assert.equal((await stelleChatZu(db, t, id, { jetzt: faellig })).status, 'versendet');
   assert.equal(t.gesendet.length, 1);
+  db.close();
+});
+
+test('eine fehlerhafte Gruppe bricht den Lauf für spätere Personen nicht ab', async (t) => {
+  const db = neueDb();
+  upsertPerson(db, { id: '8', vorname: 'Eva', nachname: 'B', email: 'e8@example.org', gruppen: ['10'], loggedInNow: false });
+  speichereChatRaum(db, '8', { status: 'aktiv', raum_id: '!raum8:memory', aktiv_seit: '2026-12-01T00:00:00Z' });
+  const p8 = db.prepare("SELECT * FROM personen WHERE churchtools_person_id = '8'").get();
+  einreihen(db, 1);
+  const zweite = reiheChatEin(db, { person: p8, typ: 'zuweisung', jobId: 2, variablen: {}, mail: MAIL, jetzt: JETZT }).id;
+  // Ein Fehlerobjekt, dessen Auswertung selbst wirft (ausserhalb des Transport-try/catch).
+  const gift = { get dauerhaft() { throw new Error('Gift'); } };
+  const transport = createMemoryTransport({ verhalten: { sendeText: (raumId) => { if (raumId === '!raum7:memory') throw gift; } } });
+  const fehler = t.mock.method(console, 'error', () => {});
+  const bilanz = await stelleFaelligeChatsZu(db, transport, { jetzt: JETZT });
+  assert.equal(bilanz.versendet, 1);
+  assert.equal(zeile(db, zweite).status, 'versendet');
+  assert.ok(fehler.mock.callCount() >= 1);
+  db.close();
+});
+
+test('Chat beim Versand ausgeschaltet oder ohne Transport: sofort Mail-Rückfall statt Wiederholung', async () => {
+  let db = neueDb();
+  setConfigValue(db, 'chat_aktiv', '0');
+  const t = createMemoryTransport();
+  let { id } = einreihen(db);
+  assert.equal((await stelleChatZu(db, t, id, { jetzt: JETZT })).status, 'fehlgeschlagen');
+  assert.equal(t.gesendet.length, 0);
+  assert.equal(zeile(db, id).fehler_details, 'Chat ausgeschaltet oder nicht konfiguriert');
+  assert.equal(zeile(db, id).versuche, 0);
+  assert.equal(mails(db).length, 1);
+  db.close();
+
+  db = neueDb();
+  ({ id } = einreihen(db));
+  assert.deepEqual(await stelleFaelligeChatsZu(db, null, { jetzt: JETZT }), { versendet: 0, wiederholung: 0, fehlgeschlagen: 1 });
+  assert.equal(zeile(db, id).status, 'fehlgeschlagen');
+  assert.equal(mails(db).length, 1);
   db.close();
 });

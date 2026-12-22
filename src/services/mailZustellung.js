@@ -2,11 +2,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { getConfigValue } from '../db/adminConfigRepo.js';
-import { listMailAnhaenge } from '../db/mailLogRepo.js';
+import { listMailAnhaenge, listGeplantMailsGruppiertNachEmpfaenger } from '../db/mailLogRepo.js';
+import { getKanalTakt, markiereDigestGesendet } from '../db/chatRepo.js';
 import { getVorlage, renderTemplate } from './mailTemplates.js';
 import { mailLinksAktiv } from './mailVerweis.js';
 import { benachrichtigungFuer } from './benachrichtigung.js';
 import { istWartungsmodusAktiv } from './wartungsmodus.js';
+import { digestFaellig, istGueltigeUhrzeit, personFuerChat, taktFuer } from './kanalwahl.js';
 // Zyklischer Import (chatZustellung.js nutzt Bausteine von hier); unkritisch, beide Seiten verwenden die Bindungen erst zur Laufzeit.
 import { holeChatTransport, stelleChatZu } from './chatZustellung.js';
 
@@ -371,4 +373,72 @@ export async function stelleFaelligeMailsZu(db, config, mailer, { jetzt = Date.n
     }
   }
   return { ...bilanz, digestEmpfaenger };
+}
+
+// --- Persönliche Mail-Digest-Uhrzeit ---
+// Wer genau eine aktive Person zu ihrer Adresse ist und für den Kanal Mail eine eigene Uhrzeit gewählt hat
+// (person_kanal_takt.uhrzeit), bekommt den Mail-Digest nicht im täglichen Lauf mail-digest, sondern im 5-Minuten-Lauf
+// mail-zustellung zur eigenen Zeit (kanalwahl.digestFaellig, Versand wie bisher über stelleDigestZu). Geteilte Adressen und
+// Personen ohne eigene Uhrzeit bleiben beim Tageslauf.
+
+/** Die Person mit eigener Mail-Digest-Uhrzeit zu einer Adresse, sonst null. */
+export function personMitEigenerMailDigestZeit(db, email) {
+  const person = personFuerChat(db, email);
+  if (!person) return null;
+  return istGueltigeUhrzeit(getKanalTakt(db, person.churchtools_person_id, 'mail')?.uhrzeit) ? person : null;
+}
+
+/**
+ * Jetzt fällige persönliche Mail-Digests (wer inzwischen «sofort» gewählt hat, bekommt das Geplante gleich).
+ * @returns {{empfaenger: string, personId: string, taktung: string, zeilen: object[]}[]}
+ */
+export function faelligePersoenlicheMailDigests(db, jetzt = Date.now()) {
+  const faellig = [];
+  for (const [empfaenger, zeilen] of listGeplantMailsGruppiertNachEmpfaenger(db)) {
+    const person = personMitEigenerMailDigestZeit(db, empfaenger);
+    if (!person) continue;
+    const personId = person.churchtools_person_id;
+    const takt = taktFuer(db, personId, 'mail');
+    const aeltesteZeile = zeilen.reduce((m, z) => { const t = z.eingereiht_am ?? z.versucht_am; return m == null || t < m ? t : m; }, null);
+    const zuletztAm = getKanalTakt(db, personId, 'mail')?.digest_zuletzt_am ?? null;
+    if (takt.taktung === 'sofort' || digestFaellig(takt, { jetzt, zuletztAm, aeltesteZeile })) {
+      faellig.push({ empfaenger, personId, taktung: takt.taktung, zeilen });
+    }
+  }
+  return faellig;
+}
+
+/**
+ * Stellt die fälligen persönlichen Mail-Digests zu und merkt `digest_zuletzt_am` (Kanal mail).
+ * @returns {Promise<{versendet: number, wiederholung: number, fehlgeschlagen: number}>} Zählung je Empfänger
+ */
+export async function stellePersoenlicheMailDigestsZu(db, config, mailer, { jetzt = Date.now() } = {}) {
+  const bilanz = { versendet: 0, wiederholung: 0, fehlgeschlagen: 0 };
+  if (istWartungsmodusAktiv(db)) return bilanz;
+  const faellig = faelligePersoenlicheMailDigests(db, jetzt);
+  if (!faellig.length) return bilanz;
+  let vorlage;
+  try {
+    vorlage = ladeDigestVorlage(db);
+  } catch (err) {
+    // Wie im Tageslauf: sichtbar fehlgeschlagen, einzeln über /admin/mails wiederholbar.
+    markiereDigestZeilenFehlgeschlagen(db, faellig.flatMap((f) => f.zeilen), `Digest-Vorlage konnte nicht gerendert werden: ${err.message}`, jetzt);
+    bilanz.fehlgeschlagen += faellig.length;
+    return bilanz;
+  }
+  for (const f of faellig) {
+    try {
+      const status = await stelleDigestZu(db, config, mailer, {
+        empfaenger: f.empfaenger, ids: f.zeilen.map((z) => z.id), vorlage, jetzt, zusammenfassung: zusammenfassungsWort(f.taktung),
+      });
+      if (status === null) continue;
+      markiereDigestGesendet(db, f.personId, 'mail', iso(jetzt));
+      if (status === 'versendet') bilanz.versendet += 1;
+      else if (status === 'fehlgeschlagen') bilanz.fehlgeschlagen += 1;
+      else bilanz.wiederholung += 1;
+    } catch (err) {
+      console.error(`Persönlicher Mail-Digest für ${f.empfaenger} fehlgeschlagen, der nächste Lauf versucht es wieder`, err);
+    }
+  }
+  return bilanz;
 }

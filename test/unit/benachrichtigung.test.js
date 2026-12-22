@@ -551,3 +551,21 @@ test('P5: Sofort-Zustellung filtert in SQL nach Adresse (Gross-/Kleinschreibung,
   assert.deepEqual(await stelleWartendeSofortZu(db, CONFIG, m, ''), { zugestellt: 0, fehlgeschlagen: 0 });
   db.close();
 });
+
+test('Tageslauf mail-digest überspringt Empfänger mit eigener Mail-Digest-Uhrzeit, andere unverändert', async () => {
+  const { setzeKanalTakt } = await import('../../src/db/chatRepo.js');
+  const db = frischeDb();
+  person(db, '1', 'eigen@example.org', 'taeglich');
+  person(db, '2', 'taeglich@example.org', 'taeglich');
+  setzeKanalTakt(db, '1', 'mail', { taktung: 'taeglich', uhrzeit: '18:00', wochentag: null });
+  zuweisung(db, 'eigen@example.org', 1);
+  zuweisung(db, 'taeglich@example.org', 2);
+  const mailer = stubMailer();
+  const r = await runMailDigestJob(db, CONFIG, mailer, { jetzt: DIENSTAG });
+  assert.equal(r.status, 'erfolg');
+  assert.equal(r.versendet, 1);
+  assert.deepEqual(mailer.sent.map((m) => m.to), ['taeglich@example.org']);
+  assert.equal(listMailLog(db).find((m) => m.empfaenger === 'eigen@example.org').status, 'geplant');
+  assert.match(db.prepare("SELECT details FROM cron_log WHERE job = 'mail-digest'").get().details, /mit eigener Uhrzeit \(mail-zustellung\): 1/);
+  db.close();
+});

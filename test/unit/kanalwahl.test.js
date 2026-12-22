@@ -155,3 +155,68 @@ test('digestFaellig: wöchentlich Montag', () => {
   assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-12T06:00:00Z'), zuletztAm: null }), false);
   assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-11T09:00:00Z'), zuletztAm: '2027-01-11T06:00:10.000Z' }), false);
 });
+
+test('digestFaellig: Grenzen der Uhrzeit (täglich 08:15)', () => {
+  const takt = { taktung: 'taeglich', uhrzeit: '08:15', wochentag: 1 };
+  // Winter: Zürich = UTC+1
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-12T07:14:59Z') }), false);
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-12T07:15:00Z') }), true);
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-12T22:59:00Z') }), true); // 23:59 Zürich
+  assert.equal(digestFaellig({ ...takt, uhrzeit: '00:00' }, { jetzt: new Date('2027-01-11T23:00:00Z') }), true); // 00:00 Zürich
+});
+
+test('digestFaellig: wöchentlich Mittwoch (Wochentag 3)', () => {
+  const takt = { taktung: 'woechentlich', uhrzeit: '18:30', wochentag: 3 };
+  // 2027-01-13 ist ein Mittwoch
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-13T17:29:00Z') }), false);
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-13T17:30:00Z') }), true);
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-11T17:30:00Z') }), false); // Montag
+  assert.equal(digestFaellig(takt, { jetzt: new Date('2027-01-14T17:30:00Z') }), false); // Donnerstag, nichts verpasst
+});
+
+test('digestFaellig: wöchentlich holt einen verpassten Termin nach', () => {
+  const takt = { taktung: 'woechentlich', uhrzeit: '07:00', wochentag: 1 };
+  const dienstag = new Date('2027-01-12T10:00:00Z'); // Termin war Montag 11.1. 07:00 (06:00Z)
+  // Zuletzt vor dem Termin gesendet und die älteste Zeile wartete schon zum Termin -> nachholen
+  assert.equal(digestFaellig(takt, { jetzt: dienstag, zuletztAm: '2027-01-04T06:00:10.000Z', aeltesteZeile: '2027-01-08T09:00:00.000Z' }), true);
+  // Nie gesendet: die älteste wartende Zeile zählt
+  assert.equal(digestFaellig(takt, { jetzt: dienstag, aeltesteZeile: '2027-01-08T09:00:00.000Z' }), true);
+  // Zeile erst nach dem Termin eingereiht -> bis zum nächsten Montag warten
+  assert.equal(digestFaellig(takt, { jetzt: dienstag, zuletztAm: '2027-01-04T06:00:10.000Z', aeltesteZeile: '2027-01-11T08:00:00.000Z' }), false);
+  assert.equal(digestFaellig(takt, { jetzt: dienstag, aeltesteZeile: '2027-01-11T08:00:00.000Z' }), false);
+  // Termin bedient (zuletzt nach dem Termin gesendet) -> nicht fällig
+  assert.equal(digestFaellig(takt, { jetzt: dienstag, zuletztAm: '2027-01-11T06:00:10.000Z' }), false);
+  // Nur zuletztAm bekannt und vor dem letzten Termin -> fällig
+  assert.equal(digestFaellig(takt, { jetzt: dienstag, zuletztAm: '2027-01-04T06:00:10.000Z' }), true);
+  // Am Termintag selbst vor der Uhrzeit zählt der Termin der Vorwoche
+  const montagFrueh = new Date('2027-01-11T05:00:00Z');
+  assert.equal(digestFaellig(takt, { jetzt: montagFrueh, aeltesteZeile: '2027-01-05T09:00:00.000Z' }), false);
+  assert.equal(digestFaellig(takt, { jetzt: montagFrueh, aeltesteZeile: '2027-01-03T09:00:00.000Z' }), true);
+  // Am selben Tag schon gesendet (Nachholen am Morgen) -> der Termin am Abend desselben Tages wartet nicht doppelt
+  const abend = { ...takt, uhrzeit: '20:00' };
+  assert.equal(digestFaellig(abend, { jetzt: new Date('2027-01-11T19:30:00Z'), zuletztAm: '2027-01-11T08:00:00.000Z', aeltesteZeile: '2027-01-11T09:00:00.000Z' }), false);
+});
+
+test('Uhrzeiten ausserhalb 00:00-23:59 gelten als ungültig', () => {
+  const db = neueDb();
+  for (const falsch of ['24:00', '25:99', '07:60', '7:5', 'x']) {
+    setzeKanalTakt(db, '1', 'chat', { taktung: 'taeglich', uhrzeit: falsch, wochentag: null });
+    assert.equal(taktFuer(db, '1', 'chat').uhrzeit, '07:00', falsch);
+    assert.equal(digestFaellig({ taktung: 'taeglich', uhrzeit: falsch, wochentag: 1 }, { jetzt: new Date('2027-01-12T22:00:00Z') }), false, falsch);
+  }
+  setzeKanalTakt(db, '1', 'chat', { taktung: 'taeglich', uhrzeit: '23:45', wochentag: null });
+  assert.equal(taktFuer(db, '1', 'chat').uhrzeit, '23:45');
+  assert.equal(fruehesterChatZeitpunkt({ chat_ruhezeit_von: '22:00', chat_ruhezeit_bis: '24:30' }, 'zuweisung', new Date('2027-01-10T22:30:00Z')).toISOString(), '2027-01-10T22:30:00.000Z');
+});
+
+test('sicherheitsalarm und iban-aenderung: chatfähig und durchbrechen die Ruhezeit', () => {
+  assert.equal(bereichFuerTyp('sicherheitsalarm'), 'System & Sicherheit');
+  assert.equal(bereichFuerTyp('iban-aenderung'), 'Warnungen');
+  const db = neueDb();
+  setzeKanalWahl(db, '1', 'System & Sicherheit', 'chat', true);
+  setzeKanalWahl(db, '1', 'Warnungen', 'chat', true);
+  assert.deepEqual(kanalEntscheidung(db, { person: person(db), typ: 'sicherheitsalarm' }), { mail: true, chat: true });
+  assert.deepEqual(kanalEntscheidung(db, { person: person(db), typ: 'iban-aenderung' }), { mail: true, chat: true });
+  const nacht = new Date('2027-01-10T22:30:00Z');
+  for (const typ of ['sicherheitsalarm', 'iban-aenderung']) assert.equal(fruehesterChatZeitpunkt(ruhe, typ, nacht).getTime(), nacht.getTime());
+});

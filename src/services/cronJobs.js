@@ -65,7 +65,14 @@ import {
   stelleDigestZu,
   stelleFaelligeMailsZu,
   hatFaelligeMails,
+  personMitEigenerMailDigestZeit,
+  faelligePersoenlicheMailDigests,
+  stellePersoenlicheMailDigestsZu,
 } from './mailZustellung.js';
+import { holeChatTransport, stelleFaelligeChatsZu, stelleChatDigestsZu, faelligeChatDigests } from './chatZustellung.js';
+import { aktualisiereAlleEingeladenen, chatVerfuegbar } from './chatKonto.js';
+import { istWartungsmodusAktiv } from './wartungsmodus.js';
+import { listFaelligeChats } from '../db/chatRepo.js';
 import { logCronLauf, startCronLauf, finishCronLauf, hasRecentRunningCronLauf } from '../db/cronLogRepo.js';
 import { setZeitstempelMitNachweis } from './zeitstempel.js';
 import { speichereTsaNachweis } from './tsaNachweis.js';
@@ -716,7 +723,9 @@ async function runSplitGruppenNachholenJobInternal(db, config) {
 // (täglich: jeden Tag; wöchentlich: nur am Wochentag mail_digest_wochentag, Zürcher Datum; wer auf
 // sofort gewechselt hat, bekommt sein Geplantes beim nächsten Lauf). Nicht fällige Empfänger werden
 // zurückgestellt -- ausser Zeilen, deren Zustellung schon begonnen hat (versuche > 0): eine
-// Wiederholung wartet nie auf die nächste Woche. Die Zeilen werden je Empfänger beansprucht
+// Wiederholung wartet nie auf die nächste Woche. Empfänger mit eigener Mail-Digest-Uhrzeit (genau eine aktive Person mit
+// person_kanal_takt.uhrzeit, Kanal mail) überspringt dieser Lauf; sie bedient mail-zustellung zur gewählten Zeit
+// (services/mailZustellung.js stellePersoenlicheMailDigestsZu). Die Zeilen werden je Empfänger beansprucht
 // (services/mailZustellung.js), damit parallele Läufe nichts doppelt versenden. Scheitert der
 // Versand, bleiben die Zeilen 'geplant' und der Job mail-zustellung wiederholt den Digest mit
 // wachsendem Abstand; erst nach ausgeschöpften Versuchen werden sie 'fehlgeschlagen'.
@@ -734,7 +743,12 @@ async function runMailDigestJobInternal(db, config, mailer, { jetzt = new Date()
     const wochentag = digestWochentag(db);
     const gruppen = new Map();
     let zurueckgestellt = 0;
+    let eigeneUhrzeit = 0;
     for (const [empfaenger, zeilen] of alleGruppen) {
+      if (personMitEigenerMailDigestZeit(db, empfaenger)) {
+        eigeneUhrzeit += 1;
+        continue;
+      }
       if (istDigestFaellig(benachrichtigungFuer(db, empfaenger), jetzt, wochentag, zeilen.reduce((m, z) => { const t = z.eingereiht_am ?? z.versucht_am; return m == null || t < m ? t : m; }, null))) {
         gruppen.set(empfaenger, zeilen);
         continue;
@@ -775,7 +789,8 @@ async function runMailDigestJobInternal(db, config, mailer, { jetzt = new Date()
     }
 
     const fehler = fehlgeschlagen + wiederholung > 0;
-    const details = `Digest-Mails versendet: ${versendet}, zur Wiederholung eingereiht: ${wiederholung}, endgültig fehlgeschlagen: ${fehlgeschlagen}, bis zum Wochentag zurückgestellt: ${zurueckgestellt}, Empfänger insgesamt: ${alleGruppen.size}`;
+    const details = `Digest-Mails versendet: ${versendet}, zur Wiederholung eingereiht: ${wiederholung}, endgültig fehlgeschlagen: ${fehlgeschlagen}, bis zum Wochentag zurückgestellt: ${zurueckgestellt}, Empfänger insgesamt: ${alleGruppen.size}`
+      + (eigeneUhrzeit ? `, mit eigener Uhrzeit (mail-zustellung): ${eigeneUhrzeit}` : '');
     finishCronLauf(db, laufId, { beendetAm: new Date().toISOString(), status: fehler ? 'fehler' : 'erfolg', details });
     return {
       status: fehler ? 'fehler' : 'erfolg',
@@ -793,24 +808,81 @@ async function runMailDigestJobInternal(db, config, mailer, { jetzt = new Date()
 }
 
 // Wiederholt fällige Einzelmails ('eingereiht') und fehlgeschlagene Digests ('geplant' mit
-// Versuchen > 0) -- nach SMTP-Ausfällen und nach einem Prozessneustart. Ohne fällige Zeilen läuft
-// nichts und es entsteht kein Eintrag im Cron-Verlauf/Auditprotokoll (Intervall standardmässig
-// 5 Minuten). Doppelversand verhindern die Zeilensperren in services/mailZustellung.js.
+// Versuchen > 0) -- nach SMTP-Ausfällen und nach einem Prozessneustart. Zusätzlich (Chat-Benachrichtigungen, kein eigener
+// Jobname): persönliche Mail-Digests zur eigenen Uhrzeit, fällige Chat-Zeilen (Sofort nach Ruhezeit, Wiederholungen),
+// Chat-Digests zur Digest-Zeit der Person und die Prüfung der Chat-Beitritte (eingeladen -> aktiv, verlassene Räume).
+// Ohne fällige Arbeit läuft nichts und es entsteht kein Eintrag im Cron-Verlauf/Auditprotokoll (Intervall standardmässig
+// 5 Minuten); die Beitrittsprüfung allein zählt nur als Arbeit, wenn sich ein Raumzustand geändert hat. Doppelversand
+// verhindern die Zeilensperren in services/mailZustellung.js und services/chatZustellung.js.
 const runMailZustellungJobAudited = auditedJob('mail-zustellung', runMailZustellungJobInternal);
 
-// Job `mail-zustellung` (alle 5 Min.): siehe Kommentar oben.
-export async function runMailZustellungJob(db, config, mailer) {
-  if (!hatFaelligeMails(db)) return { status: 'uebersprungen', meldung: 'Keine fälligen Mails' };
-  return runMailZustellungJobAudited(db, config, mailer);
+// Prüft die Beitritte (nur mit eingeschaltetem und konfiguriertem Chat, nie im Wartungsmodus).
+// @returns {Promise<{geprueft: number, geaendert: number}>}
+async function pruefeChatRaeume(db, config, transport) {
+  if (!transport || !chatVerfuegbar(db, config) || istWartungsmodusAktiv(db)) return { geprueft: 0, geaendert: 0 };
+  const zustand = () => new Map(db.prepare('SELECT person_id, status FROM chat_raeume').all().map((r) => [r.person_id, r.status]));
+  const vorher = zustand();
+  const geprueft = await aktualisiereAlleEingeladenen(db, config, transport);
+  let geaendert = 0;
+  for (const [personId, status] of zustand()) if (vorher.get(personId) !== status) geaendert += 1;
+  return { geprueft, geaendert };
 }
 
-async function runMailZustellungJobInternal(db, config, mailer) {
+// true, wenn Chat-Zeilen oder persönliche Digests (Chat oder Mail) jetzt fällig sind.
+function hatFaelligeChatOderDigestArbeit(db, jetzt) {
+  return listFaelligeChats(db, new Date(jetzt).toISOString(), 1).length > 0
+    || faelligeChatDigests(db, jetzt).length > 0
+    || faelligePersoenlicheMailDigests(db, jetzt).length > 0;
+}
+
+// Job `mail-zustellung` (alle 5 Min.): siehe Kommentar oben.
+export async function runMailZustellungJob(db, config, mailer, { jetzt = Date.now() } = {}) {
+  const transport = holeChatTransport();
+  let raeume = { geprueft: 0, geaendert: 0 };
+  try {
+    raeume = await pruefeChatRaeume(db, config, transport);
+  } catch (err) {
+    console.error('Prüfung der Chat-Beitritte fehlgeschlagen', err);
+  }
+  if (!hatFaelligeMails(db, jetzt) && !hatFaelligeChatOderDigestArbeit(db, jetzt) && !raeume.geaendert) {
+    return { status: 'uebersprungen', meldung: 'Keine fälligen Mails' };
+  }
+  return runMailZustellungJobAudited(db, config, mailer, { jetzt, transport, raeume });
+}
+
+async function runMailZustellungJobInternal(db, config, mailer, { jetzt = Date.now(), transport = null, raeume = { geprueft: 0, geaendert: 0 } } = {}) {
   const gestartetAm = new Date().toISOString();
   try {
-    const bilanz = await stelleFaelligeMailsZu(db, config, mailer);
+    const bilanz = await stelleFaelligeMailsZu(db, config, mailer, { jetzt });
+    const persoenlich = await stellePersoenlicheMailDigestsZu(db, config, mailer, { jetzt });
+    const chat = await stelleFaelligeChatsZu(db, transport, { jetzt, publicBaseUrl: config.publicBaseUrl });
+    const chatDigest = await stelleChatDigestsZu(db, transport, { jetzt, publicBaseUrl: config.publicBaseUrl });
     const abschluss = abschlussMitBilanz(`Digest-Empfänger: ${bilanz.digestEmpfaenger}`, bilanz);
-    logCronLauf(db, { job: 'mail-zustellung', gestartetAm, beendetAm: new Date().toISOString(), status: abschluss.status, details: abschluss.details });
-    return { status: abschluss.status, mails: bilanz, ...(abschluss.error ? { error: abschluss.error } : {}) };
+    const teile = [abschluss.details];
+    const persoenlichAnzahl = persoenlich.versendet + persoenlich.wiederholung + persoenlich.fehlgeschlagen;
+    if (persoenlichAnzahl) {
+      teile.push(`persönliche Digest-Mails: ${persoenlich.versendet}, zur Wiederholung: ${persoenlich.wiederholung}, endgültig fehlgeschlagen: ${persoenlich.fehlgeschlagen}`);
+    }
+    if (chat.versendet + chat.wiederholung + chat.fehlgeschlagen) {
+      teile.push(`Chat versendet: ${chat.versendet}, Chat zur Wiederholung: ${chat.wiederholung}, Chat per Mail-Rückfall: ${chat.fehlgeschlagen}`);
+    }
+    if (chatDigest.versendet + chatDigest.wiederholung + chatDigest.fehlgeschlagen) {
+      teile.push(`Chat-Digests versendet: ${chatDigest.versendet}, zur Wiederholung: ${chatDigest.wiederholung}, per Mail-Rückfall: ${chatDigest.fehlgeschlagen} (Zeilen)`);
+    }
+    if (raeume.geprueft) teile.push(`Chat-Räume geprüft: ${raeume.geprueft}, Chat-Räume geändert: ${raeume.geaendert}`);
+    // Chat-Rückfälle sind kein Fehler des Laufs (die Benachrichtigung geht per Mail); Mail-Fehler schon.
+    const fehler = abschluss.status === 'fehler' || persoenlich.wiederholung + persoenlich.fehlgeschlagen > 0;
+    const details = teile.join('; ');
+    logCronLauf(db, { job: 'mail-zustellung', gestartetAm, beendetAm: new Date().toISOString(), status: fehler ? 'fehler' : 'erfolg', details });
+    return {
+      status: fehler ? 'fehler' : 'erfolg',
+      mails: bilanz,
+      persoenlicheDigests: persoenlich,
+      chat,
+      chatDigests: chatDigest,
+      chatRaeume: raeume,
+      ...(fehler ? { error: abschluss.error ?? `Persönliche Digest-Mails teilweise fehlgeschlagen: ${details}` } : {}),
+    };
   } catch (err) {
     logCronLauf(db, { job: 'mail-zustellung', gestartetAm, beendetAm: new Date().toISOString(), status: 'fehler', details: err.message });
     return { status: 'fehler', error: err.message };

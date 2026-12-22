@@ -17,6 +17,8 @@ import { acquireStorageLock, resolveStorageConfig } from './services/storageStat
 import { installeProzessWaechter } from './services/prozessWaechter.js';
 import { pruefeGespeicherteTsaUrl } from './services/tsaUrlPruefung.js';
 import { konfigurierePdfArbeit, schliessePdfWorker } from './services/pdfArbeit.js';
+import { erzeugeChatTransport } from './services/chatTransport.js';
+import { registriereChatTransport } from './services/chatZustellung.js';
 
 // A4-02: Sicherheitsnetz für unbehandelte Ausnahmen/Promise-Ablehnungen — ganz früh registriert,
 // damit es auch Fehler beim Start noch erfasst (loggt, dann sauberer Exit → Plattform-Neustart).
@@ -42,6 +44,8 @@ try {
   pruefeGespeicherteTsaUrl(db).then((r) => {
     if (r && !r.ok) console.warn(`WARNUNG: Die gespeicherte TSA-Adresse erfüllt die Sicherheitsregeln nicht (${r.grund}). Sie wird weiter benutzt; bitte unter Admin → Zeitstempel durch eine https://-Adresse eines öffentlichen Dienstes ersetzen.`);
   }).catch((err) => console.error('TSA-Adresse konnte nicht geprüft werden:', err.message));
+  // Chat-Transport einmal registrieren (null ohne MATRIX_*-Konfiguration; dann geht alles per Mail).
+  registriereChatTransport(erzeugeChatTransport(config));
   const app = createApp({ db, config });
   startScheduler({ db, config, mailer: createMailerOrFallback(config.smtp) });
   const server = app.listen(config.port, () => {

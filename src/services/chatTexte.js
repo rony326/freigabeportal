@@ -2,6 +2,7 @@
 // Belegart, Vorgangsnummer und Link – nie Beträge, IBAN, Kreditoren, Dateinamen, Namen Dritter oder Kommentartexte.
 import { getConfigValue, getDefaultConfigValue } from '../db/adminConfigRepo.js';
 import { TYP_ZU_KEY_INFIX, renderTemplate } from './mailTemplates.js';
+import { EREIGNISSE } from './benachrichtigungsEreignisse.js';
 
 // Einzige Variablen, die in Chat-Texten eingesetzt werden; Platzhalter anderer Variablen bleiben leer.
 export const CHAT_VARIABLEN = ['empfaengerName', 'belegArt', 'vorgangsnummer', 'link', 'portalName', 'stunden'];
@@ -40,4 +41,35 @@ export function renderChatText(db, typ, { jobId = null, variablen = {} } = {}) {
   // Platzhalter ausserhalb der Whitelist werden vor dem Einsetzen geleert.
   const bereinigteVorlage = vorlage.replace(/%([a-zA-Z0-9_]+)%/g, (m, key) => (CHAT_VARIABLEN.includes(key) ? m : ''));
   return renderTemplate(bereinigteVorlage, werte, { links: chatLinksAktiv(db) }).trim();
+}
+
+// Belegart einer Chat-Zeile für Sammelnachrichten (wie %belegArt% in den Vorlagen, ergänzt um Rapporte und Kreditkarten).
+function belegArtFuerZeile(db, zeile) {
+  if (String(zeile.typ).startsWith('rapport-')) return 'Rapport';
+  if (String(zeile.typ).startsWith('kk-')) return 'Kreditkarten-Abrechnung';
+  const job = db.prepare('SELECT quelle FROM jobs WHERE id = ?').get(zeile.job_id);
+  return job?.quelle === 'spesen' ? 'Spesen-Position' : 'Rechnung';
+}
+
+// Titel des Ereignisses (Admin → Benachrichtigungen), über Mailtyp oder id.
+function ereignisTitel(typ) {
+  return (EREIGNISSE.find((e) => e.vorlagenTyp === typ) ?? EREIGNISSE.find((e) => e.id === typ))?.titel ?? 'Benachrichtigung';
+}
+
+/**
+ * Sammelnachricht für mehrere Chat-Zeilen einer Person (Chat-Digest und nach der Ruhezeit gebündelte Sofort-Nachrichten).
+ * Je Zeile nur Belegart, Vorgangsnummer und Ereignistitel -- keine Beträge, Namen oder Kommentare. Am Ende ein Verweis auf die
+ * Aufgaben (Link nur bei `chat_links_aktiv`), wenn `link` übergeben ist.
+ * @param {object} db
+ * @param {{typ: string, job_id: number|null}[]} zeilen chat_log-Zeilen
+ * @param {{link?: string|null}} [optionen] Adresse der Aufgabenübersicht (…/pool)
+ * @returns {string}
+ */
+export function chatSammeltext(db, zeilen, { link = null } = {}) {
+  const kopf = zeilen.length === 1 ? '1 Ereignis wartet auf dich:' : `${zeilen.length} Ereignisse warten auf dich:`;
+  const liste = zeilen.map((z) => (z.job_id != null
+    ? `- ${belegArtFuerZeile(db, z)} Nr. ${z.job_id} (${ereignisTitel(z.typ)})`
+    : `- ${ereignisTitel(z.typ)}`));
+  const fuss = link ? `\n\nÜbersicht: ${renderTemplate('%link%', { link }, { links: chatLinksAktiv(db) })}` : '';
+  return `${kopf}\n${liste.join('\n')}${fuss}`;
 }

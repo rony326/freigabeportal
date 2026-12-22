@@ -38,13 +38,23 @@ function zuercherZuUtc(jahr, monat, tag, stunde, minute) {
   return new Date(treffer.length ? Math.min(...treffer) : Math.max(...kandidaten));
 }
 
+// 'HH:MM' -> Minuten seit Mitternacht; nur 00-23 bzw. 00-59 gültig, sonst null (der Aufrufer fällt auf den Standard zurück).
 function inMinuten(hhmm) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm ?? ''));
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  if (!m) return null;
+  const stunde = Number(m[1]);
+  const minute = Number(m[2]);
+  return stunde <= 23 && minute <= 59 ? stunde * 60 + minute : null;
 }
 
+/** true, wenn `hhmm` eine gültige Uhrzeit 'HH:MM' (00:00–23:59) ist. */
+export function istGueltigeUhrzeit(hhmm) {
+  return inMinuten(hhmm) != null;
+}
+
+// Bereich eines Mailtyps; Ereignisse mit festem Text (vorlagenTyp null, z. B. sicherheitsalarm) werden über ihre id gefunden.
 export function bereichFuerTyp(typ) {
-  return EREIGNISSE.find((e) => e.vorlagenTyp === typ)?.bereich ?? null;
+  return (EREIGNISSE.find((e) => e.vorlagenTyp === typ) ?? EREIGNISSE.find((e) => e.id === typ))?.bereich ?? null;
 }
 
 /** Die Person zu einer Mailadresse, nur wenn genau eine aktive Person sie trägt (sonst null). */
@@ -127,14 +137,40 @@ function ortsDatum(datum) {
   return `${o.jahr}-${o.monat}-${o.tag}`;
 }
 
-/** Ist der Digest dieses Takts jetzt fällig? (Uhrzeit erreicht, heute noch nicht gesendet, bei wöchentlich am Wochentag.) */
-export function digestFaellig(takt, { jetzt, zuletztAm = null }) {
+// Letzter wöchentlicher Termin (gewählter Wochentag zur gewählten Uhrzeit, Zürcher Zeit) bis einschliesslich `jetzt`.
+function letzterWochenTermin(jetztDatum, wochentag, zielMinuten) {
+  const o = ortszeit(jetztDatum);
+  let tageZurueck = (zuercherWochentag(jetztDatum) - wochentag + 7) % 7;
+  if (tageZurueck === 0 && o.stunde * 60 + o.minute < zielMinuten) tageZurueck = 7;
+  const tag = new Date(Date.UTC(o.jahr, o.monat - 1, o.tag - tageZurueck));
+  return zuercherZuUtc(tag.getUTCFullYear(), tag.getUTCMonth() + 1, tag.getUTCDate(), Math.floor(zielMinuten / 60), zielMinuten % 60);
+}
+
+/**
+ * Ist der Digest dieses Takts jetzt fällig?
+ * - täglich: Uhrzeit (Zürcher Zeit) erreicht und heute noch nicht gesendet.
+ * - wöchentlich: der letzte Termin (gewählter Wochentag zur Uhrzeit) liegt nach dem Bezugszeitpunkt, also wurde er noch nicht
+ *   bedient -- auch an einem späteren Tag (Nachholen nach Neustart/Ausfall). Bezug ist der spätere von `zuletztAm` (letzter
+ *   Digest) und `aeltesteZeile` (Einreihzeit der ältesten wartenden Zeile; so löst ein lange zurückliegender letzter Digest
+ *   bei neuen Zeilen nicht sofort einen Versand aus). Ohne beide gilt nur der Termin selbst (heute ist der Wochentag).
+ *   Wurde heute schon gesendet, wartet der Rest bis zum nächsten Termin.
+ * @param {{taktung: string, uhrzeit: string, wochentag: number}} takt
+ * @param {{jetzt: Date|number|string, zuletztAm?: string|null, aeltesteZeile?: string|null}} optionen
+ */
+export function digestFaellig(takt, { jetzt, zuletztAm = null, aeltesteZeile = null }) {
   if (takt.taktung !== 'taeglich' && takt.taktung !== 'woechentlich') return false;
   const jetztDatum = new Date(jetzt);
-  const o = ortszeit(jetztDatum);
   const ziel = inMinuten(takt.uhrzeit);
-  if (ziel == null || o.stunde * 60 + o.minute < ziel) return false;
-  if (takt.taktung === 'woechentlich' && zuercherWochentag(jetztDatum) !== Number(takt.wochentag)) return false;
+  if (ziel == null) return false;
   if (zuletztAm && ortsDatum(new Date(zuletztAm)) === ortsDatum(jetztDatum)) return false;
-  return true;
+  if (takt.taktung === 'taeglich') {
+    const o = ortszeit(jetztDatum);
+    return o.stunde * 60 + o.minute >= ziel;
+  }
+  const wochentag = Number(takt.wochentag);
+  if (!Number.isInteger(wochentag) || wochentag < 1 || wochentag > 7) return false;
+  const termin = letzterWochenTermin(jetztDatum, wochentag, ziel);
+  const bezuege = [zuletztAm, aeltesteZeile].filter(Boolean).map((t) => new Date(t).getTime()).filter(Number.isFinite);
+  if (!bezuege.length) return ortsDatum(termin) === ortsDatum(jetztDatum);
+  return Math.max(...bezuege) < termin.getTime();
 }

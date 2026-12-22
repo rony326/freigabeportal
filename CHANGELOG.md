@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.21] – 2026-12-22
+
+Release Notes: [docs/releases/v1.4.21.md](docs/releases/v1.4.21.md). Keine Migration.
+
+- Behoben: Rote Hinweistexte (automatisch erkannte Werte, KI-Felder und -Hinweise) waren im Hellmodus fast schwarz und sind nun rot; Dunkelmodus unverändert.
+
 ## [1.4.20] – 2026-12-21
 
 Release Notes: [docs/releases/v1.4.20.md](docs/releases/v1.4.20.md). Keine Migration.

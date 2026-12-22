@@ -1137,9 +1137,14 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 .konflikt-folge { margin-top: .75rem; }
 .konflikt-folge[hidden] { display: none; }
 
+/* Rot für Hinweistext. Bootstraps --bs-danger-text-emphasis ist im Hellmodus ein fast schwarzes Dunkelbordeaux (#58151c),
+   im Dunkelmodus ein helles Rot. Darum im Hellmodus ein eigenes Rot (#b02a37, ca. 6.5:1 auf Weiss), im Dunkelmodus Bootstraps Wert. */
+:root { --text-rot: #b02a37; }
+:root[data-bs-theme="dark"] { --text-rot: var(--bs-danger-text-emphasis); }
+
 /* Automatisch erkannte, noch nicht kontierte Werte (views/_vorab_wert.ejs): rot, damit sie bei der Kontierung geprüft werden. */
 .wert-erkannt {
-  color: var(--bs-danger-text-emphasis);
+  color: var(--text-rot);
   text-decoration: underline dotted;
   text-underline-offset: 2px;
 }
@@ -1147,10 +1152,10 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 /* KI-Werte in der Kontierung (services/kiBestaetigung.js): rot umrandet, bis der Haken am Feldrand gesetzt ist. */
 .feld-erkannt {
   border-color: var(--bs-danger);
-  color: var(--bs-danger-text-emphasis);
+  color: var(--text-rot);
 }
 .ki-hinweis {
-  color: var(--bs-danger-text-emphasis);
+  color: var(--text-rot);
 }
 /* Banner offener KI-Bestätigungen (views/_ki_banner.ejs): bewusst ruhig, Links ohne Fettschrift. */
 .ki-banner-link {

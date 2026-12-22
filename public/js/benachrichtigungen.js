@@ -4,6 +4,7 @@
 //   bleibt das gesendete Feld (versteckt) und wird bei jeder Änderung neu geschrieben.
 // - Variablen-Knöpfe: fügen %name% an der Cursorposition von Betreff bzw. Text ein.
 // - Live-Vorschau mit Beispieldaten (gleiche Ersetzung wie renderTemplate in src/services/mailTemplates.js).
+// - Chat-Text: Platzhalter-Knöpfe und Live-Vorschau (nur erlaubte Chat-Variablen).
 // - Hinweis bei der Test-Mail, wenn das Formular ungespeicherte Änderungen hat.
 // Nutzerdaten (Namen, Adressen, Vorlagentext) nur über textContent bzw. DOM-Knoten, nie innerHTML.
 (function () {
@@ -393,8 +394,44 @@
     aktualisiere();
   }
 
+  // Chat-Text: Platzhalter-Knöpfe und Live-Vorschau mit den für den Chat erlaubten Variablen (daten.chatBeispiele).
+  function chatText() {
+    var feld = document.getElementById('chatText');
+    var ziel = document.getElementById('chatVorschau');
+    var warnungen = document.getElementById('chatWarnungen');
+    if (!feld || !ziel || !warnungen || !daten.chatBeispiele) return;
+    document.querySelectorAll('button[data-chatvar]').forEach(function (knopf) {
+      knopf.addEventListener('click', function () {
+        var platzhalter = '%' + knopf.getAttribute('data-chatvar') + '%';
+        var start = feld.selectionStart;
+        feld.setRangeText(platzhalter, start, feld.selectionEnd, 'end');
+        feld.focus();
+        aendere(feld);
+      });
+    });
+    function aktualisiere() {
+      // Leer = Standard: dann zeigt die Vorschau weiter den serverseitig gerenderten Standardtext.
+      if (!feld.value.trim()) {
+        warnungen.hidden = true;
+        return;
+      }
+      var t = vorschau(feld.value, daten.chatBeispiele);
+      ziel.textContent = t.text;
+      leere(warnungen);
+      t.unbekannt.forEach(function (name) {
+        var li = document.createElement('li');
+        li.textContent = 'Im Chat nicht erlaubt: %' + name + '%';
+        warnungen.appendChild(li);
+      });
+      warnungen.hidden = t.unbekannt.length === 0;
+    }
+    feld.addEventListener('input', aktualisiere);
+    aktualisiere();
+  }
+
   testmailHinweis();
   empfaengerAuswahl();
   variablenKnoepfe();
   liveVorschau();
+  chatText();
 })();

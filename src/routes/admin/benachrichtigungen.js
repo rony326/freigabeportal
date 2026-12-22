@@ -16,6 +16,11 @@ import { stelleWartendeSofortZu } from '../../services/mailZustellung.js';
 import { runMailDigestJob } from '../../services/cronJobs.js';
 import { kreditorNameVariablen } from '../../services/kreditorFelder.js';
 import { currentAuditActor } from '../../services/auditContext.js';
+import { CHAT_VARIABLEN, chatVorlageKey, renderChatText, chatLinksAktiv } from '../../services/chatTexte.js';
+import { CHAT_AUSGESCHLOSSENE_TYPEN, chatStandardBereiche } from '../../services/kanalwahl.js';
+import { sendeTestnachricht } from '../../services/chatKonto.js';
+import { holeChatTransport } from '../../services/chatZustellung.js';
+import { verweisFuerLink } from '../../services/mailVerweis.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 
 // Basis-URL; DIGEST_LOG_LIMIT = Anzahl angezeigter Läufe des Zusammenfassungs-Jobs; STANDARD_WAHL = Auswahl für den Standard der Bündelung; TESTMAIL_HINWEISE = Meldungen zum Testversand.
@@ -27,6 +32,20 @@ const TESTMAIL_HINWEISE = {
   eingereiht: { art: 'warning', text: (mail) => `Die Test-Mail an ${mail} konnte noch nicht zugestellt werden, das Portal versucht es erneut.` },
   fehlgeschlagen: { art: 'danger', text: (mail) => `Die Test-Mail an ${mail} konnte nicht zugestellt werden. Prüfe das Mail-Protokoll.` },
   'keine-adresse': { art: 'danger', text: () => 'Für dein Konto ist keine E-Mail-Adresse hinterlegt.' },
+};
+
+// Chat: Anzeigenamen der erlaubten Variablen und Beispielwerte für die Vorschau (nur Ereignis, Belegart, Vorgangsnummer und Link).
+const CHAT_VARIABLEN_LABELS = {
+  empfaengerName: 'Name', belegArt: 'Belegart', vorgangsnummer: 'Vorgangsnummer', link: 'Link oder Verweis', portalName: 'Portalname', stunden: 'Stunden',
+};
+const CHAT_BEISPIELE = { empfaengerName: 'Anna Muster', belegArt: 'Rechnung', vorgangsnummer: '4711', link: 'https://portal.example/pool', portalName: 'Freigabeportal', stunden: '24' };
+const CHAT_TEXT_MAX = 500;
+// Bereiche, die mindestens ein chatfähiges Ereignis haben (wie in «Meine Benachrichtigungen»).
+const CHAT_BEREICHE = BEREICHE.filter((b) => EREIGNISSE.some((e) => e.bereich === b && !CHAT_AUSGESCHLOSSENE_TYPEN.has(e.vorlagenTyp ?? e.id)));
+// Mailtyp (bzw. id) des Ereignisses, wenn es einen Chat-Text hat; sonst null (ausgeschlossene Typen, Ereignisse ohne Chat-Vorlage).
+const chatTypVon = (ereignis) => {
+  const typ = ereignis.vorlagenTyp ?? ereignis.id;
+  return !CHAT_AUSGESCHLOSSENE_TYPEN.has(typ) && Object.hasOwn(DEFAULTS, chatVorlageKey(typ)) ? typ : null;
 };
 
 // Prüfregeln pro Einheit der Ereignis-Definition. Sonderfälle der Zusammenfassung über den Schlüssel.
@@ -57,7 +76,7 @@ const nurEmail = (ereignis) => ereignis.empfaengerArt === 'nurEmail';
 
 // Daten für public/js/benachrichtigungen.js (Empfänger-Auswahl, Live-Vorschau). Personen nur so
 // viel wie nötig: aktive mit Mailadresse, id und Name. Bei nurEmail weder Personen noch Gruppen.
-function browserDaten(db, ereignis, werte, empfaengerListe) {
+function browserDaten(db, ereignis, werte, empfaengerListe, chatBeispiele = null) {
   const mitPicker = Boolean(ereignis.empfaengerKey) && !nurEmail(ereignis);
   const portalName = getConfigValue(db, 'seiten_titel') || 'Freigabeportal';
   const hinweis = (e) => (e.unbekannt ? 'unbekannt' : e.inaktiv ? 'inaktiv' : null);
@@ -71,6 +90,7 @@ function browserDaten(db, ereignis, werte, empfaengerListe) {
     // Gespeicherte Zeilen mit lesbarem Namen (auch inaktive/unbekannte Personen) für die Kärtchen.
     anzeige: empfaengerListe.map((e, i) => ({ wert: zeilen[i], label: e.label, hinweis: hinweis(e) })),
     beispiele: ereignis.vorlagenTyp ? { ...beispielVariablen(ereignis), portalName } : {},
+    chatBeispiele,
   };
   // In <script type="application/json">: "<" maskieren, damit kein Wert das Element beendet.
   return JSON.stringify(daten).replace(/</g, '\\u003c');
@@ -183,13 +203,20 @@ function schreibeTestmailAudit(db, ereignis, status) {
     VALUES (?, ?, ?, 'benachrichtigung', ?, 'test_mail', ?)`).run(new Date().toISOString(), actor.id, actor.name, ereignis.id, JSON.stringify({ status }));
 }
 
+// Hält Chat-Einstellungen, -Texte und den Test im Audit fest (ohne Geheimnisse: nie Token, nur Schalter und Schlüssel).
+function schreibeAudit(db, objektId, aktion, nachher) {
+  const actor = currentAuditActor();
+  db.prepare(`INSERT INTO audit_ereignisse (zeitpunkt, person_id, person_name, objekt, objekt_id, aktion, nachher)
+    VALUES (?, ?, ?, 'benachrichtigung', ?, ?, ?)`).run(new Date().toISOString(), actor.id, actor.name, objektId, aktion, JSON.stringify(nachher));
+}
+
 // Admin → Benachrichtigungen (`/admin/benachrichtigungen`, Recht `benachrichtigungen_verwalten`, docs/admin-bereich.md): je Ereignis Fristen/Schwellen, Zusatzempfänger und Mail-Vorlage bearbeiten, auf den Standard zurücksetzen und eine Testmail senden.
 // Die Ereignisse sind in services/benachrichtigungsEreignisse.js definiert.
 export function createBenachrichtigungenRouter({ db, config, mailer, csrfProtection = (req, res, next) => next() }) {
   const router = Router();
 
   // Rendert die Seite eines Ereignisses (Wann/Wer/Was, Vorschau, Listen für den Browser).
-  function renderSeite(req, res, status, ereignis, { werte = gespeicherteWerte(db, ereignis), errors = [] } = {}) {
+  function renderSeite(req, res, status, ereignis, { werte = gespeicherteWerte(db, ereignis), errors = [], chatErrors = [], chatEingabe = null, chatBlockEingabe = null } = {}) {
     const vorschau = ereignis.vorlagenTyp
       ? renderBenachrichtigung(db, ereignis.vorlagenTyp, beispielVariablen(ereignis), { betreff: werte.betreff, text: werte.text })
       : null;
@@ -197,7 +224,34 @@ export function createBenachrichtigungenRouter({ db, config, mailer, csrfProtect
     const testmail = TESTMAIL_HINWEISE[req.query.testmail];
     const istZusammenfassung = ereignis.id === 'zusammenfassung';
     const empfaengerListe = ereignis.empfaengerKey && !nurEmail(ereignis) ? empfaengerAnzeige(db, werte.empfaenger) : [];
+    // Chat: Textfeld je Ereignis (nur mit eingerichtetem Chat) und Einstellungsblock der Seite «CT-Chat».
+    const chatTyp = config.matrix ? chatTypVon(ereignis) : null;
+    const chatBeispiele = chatTyp ? Object.fromEntries(CHAT_VARIABLEN.map((name) => {
+      const wert = ereignis.variablen.find((x) => x.name === name)?.beispiel ?? CHAT_BEISPIELE[name];
+      return [name, name === 'link' && !chatLinksAktiv(db) ? verweisFuerLink(wert) : wert];
+    })) : null;
+    const chatSchluessel = chatTyp ? chatVorlageKey(chatTyp) : null;
+    const chatText = chatTyp ? (chatEingabe ?? getConfigValue(db, chatSchluessel) ?? DEFAULTS[chatSchluessel]) : '';
+    const chatFeld = chatTyp ? {
+      text: chatText,
+      standard: DEFAULTS[chatSchluessel],
+      angepasst: (getConfigValue(db, chatSchluessel) ?? DEFAULTS[chatSchluessel]) !== DEFAULTS[chatSchluessel],
+      vorschau: renderChatText(db, chatTyp, { jobId: 4711, variablen: chatBeispiele, vorlage: chatText || DEFAULTS[chatSchluessel] }),
+      variablen: CHAT_VARIABLEN.map((name) => ({ name, label: CHAT_VARIABLEN_LABELS[name] })),
+    } : null;
+    const gewaehlteBereiche = chatBlockEingabe ? chatBlockEingabe.bereiche : chatStandardBereiche(db);
+    const chatBlock = ereignis.id === 'chat' ? {
+      eingerichtet: Boolean(config.matrix),
+      aktiv: chatBlockEingabe ? chatBlockEingabe.aktiv : getConfigValue(db, 'chat_aktiv') === '1',
+      links: chatBlockEingabe ? chatBlockEingabe.links : chatLinksAktiv(db),
+      bereiche: CHAT_BEREICHE.map((name) => ({ name, gewaehlt: gewaehlteBereiche.has(name) })),
+      testnachricht: req.query.testnachricht === 'ok',
+    } : null;
     res.status(status).render('admin/benachrichtigungen', {
+      chatFeld,
+      chatBlock,
+      chatErrors,
+      chatGespeichert: req.query.chat === 'gespeichert' ? 'gespeichert' : req.query.chat === 'standard' ? 'standard' : null,
       vorschauAusEingabe: errors.length > 0,
       bereiche: BEREICHE.map((name) => ({
         name,
@@ -207,7 +261,7 @@ export function createBenachrichtigungenRouter({ db, config, mailer, csrfProtect
       werte,
       errors,
       empfaengerListe,
-      browserDaten: browserDaten(db, ereignis, werte, empfaengerListe),
+      browserDaten: browserDaten(db, ereignis, werte, empfaengerListe, chatBeispiele),
       adminAdressen: adminAdressen(db, config, gespeicherteAuditAdressen),
       vorschau,
       angepasst: istAngepasst(db, ereignis),
@@ -239,6 +293,57 @@ export function createBenachrichtigungenRouter({ db, config, mailer, csrfProtect
     const ergebnis = await runMailDigestJob(db, config, mailer);
     const zurueck = ergebnis?.zurueckgestellt > 0 ? `&zurueckgestellt=${ergebnis.zurueckgestellt}` : '';
     res.redirect(`${BASIS}/zusammenfassung?getriggert=1${zurueck}`);
+  }));
+
+  // POST /admin/benachrichtigungen/chat/einstellungen – Schalter «CT-Chat», «Links im Chat» und Standard-Bereiche (Seite «CT-Chat»).
+  router.post('/chat/einstellungen', csrfProtection, asyncHandler(async (req, res) => {
+    const ereignis = findeEreignis('chat');
+    const aktiv = req.body.chat_aktiv === '1';
+    const links = req.body.chat_links_aktiv === '1';
+    const bereiche = [req.body.chat_standard_bereiche ?? []].flat().map((b) => String(b).trim()).filter(Boolean);
+    const errors = [];
+    if (aktiv && !config.matrix) errors.push('CT-Chat ist nicht eingerichtet (MATRIX_* in der Umgebung): Der Chat lässt sich nicht einschalten.');
+    const unbekannt = bereiche.filter((b) => !CHAT_BEREICHE.includes(b));
+    if (unbekannt.length > 0) errors.push(`Unbekannter Bereich: ${unbekannt.join(', ')}.`);
+    if (errors.length > 0) return renderSeite(req, res, 422, ereignis, { chatErrors: errors, chatBlockEingabe: { aktiv, links, bereiche: new Set(bereiche) } });
+    const speichern = { chat_aktiv: aktiv ? '1' : '0', chat_links_aktiv: links ? '1' : '0', chat_standard_bereiche: [...new Set(bereiche)].join(',') };
+    speichereWerte(db, speichern);
+    schreibeAudit(db, 'chat', 'chat_einstellungen', speichern);
+    res.redirect(`${BASIS}/chat?gespeichert=1`);
+  }));
+
+  // POST /admin/benachrichtigungen/chat/testnachricht – schickt eine harmlose Testnachricht an den eigenen Chat (nur bei Zustand «aktiv»).
+  router.post('/chat/testnachricht', csrfProtection, asyncHandler(async (req, res) => {
+    const ereignis = findeEreignis('chat');
+    const fehler = (text) => renderSeite(req, res, 409, ereignis, { chatErrors: [text] });
+    const transport = holeChatTransport();
+    if (!config.matrix || !transport) return fehler('CT-Chat ist nicht eingerichtet (MATRIX_* in der Umgebung).');
+    const ergebnis = await sendeTestnachricht(db, config, transport, req.currentPerson.churchtools_person_id);
+    schreibeAudit(db, 'chat', 'chat_test', { ok: ergebnis.ok });
+    if (!ergebnis.ok) return fehler(ergebnis.fehler);
+    res.redirect(`${BASIS}/chat?testnachricht=ok`);
+  }));
+
+  // POST /admin/benachrichtigungen/:id/chat-text – speichert den Chat-Text eines Ereignisses; leer = Standard, unbekannte Platzhalter (422).
+  router.post('/:id/chat-text', csrfProtection, asyncHandler(async (req, res) => {
+    const ereignis = findeEreignis(req.params.id);
+    const typ = ereignis && config.matrix ? chatTypVon(ereignis) : null;
+    if (!typ) return nichtGefunden(res);
+    const schluessel = chatVorlageKey(typ);
+    const text = normalisiereText(req.body.chat_text);
+    if (!text) {
+      setConfigValue(db, schluessel, DEFAULTS[schluessel]);
+      schreibeAudit(db, ereignis.id, 'chat_text', { schluessel, standard: true });
+      return res.redirect(`${BASIS}/${ereignis.id}?chat=standard`);
+    }
+    const fehler = [];
+    const unbekannt = [...new Set([...text.matchAll(/%([a-zA-Z0-9_]+)%/g)].map((m) => m[1]).filter((n) => !CHAT_VARIABLEN.includes(n)))];
+    if (unbekannt.length > 0) fehler.push(`Im Chat sind diese Platzhalter nicht erlaubt: ${unbekannt.map((n) => `%${n}%`).join(', ')}. Erlaubt sind ${CHAT_VARIABLEN.map((n) => `%${n}%`).join(', ')}.`);
+    if (text.length > CHAT_TEXT_MAX) fehler.push(`Der Chat-Text darf höchstens ${CHAT_TEXT_MAX} Zeichen lang sein.`);
+    if (fehler.length > 0) return renderSeite(req, res, 422, ereignis, { chatErrors: fehler, chatEingabe: text });
+    setConfigValue(db, schluessel, text);
+    schreibeAudit(db, ereignis.id, 'chat_text', { schluessel, standard: false });
+    res.redirect(`${BASIS}/${ereignis.id}?chat=gespeichert`);
   }));
 
   // POST /admin/benachrichtigungen/:id – prüft und speichert die Einstellungen eines Ereignisses (bei Änderung der Standard-Bündelung werden wartende Mails nachgezogen; Änderungen am Audit-Nachweis gehen an die Revision).

@@ -72,6 +72,14 @@ export const EREIGNISSE = [
   }),
 
   ereignis({
+    id: 'chat',
+    bereich: 'Allgemein',
+    titel: 'CT-Chat',
+    beschreibung: 'Benachrichtigungen zusätzlich im ChurchTools-Chat: Ein- und Ausschalten, Links im Chat, Standard für Personen ohne eigene Wahl und Testnachricht. Die Chat-Texte stehen bei den einzelnen Ereignissen.',
+    automatisch: 'Betrifft alle Benachrichtigungen, die per Chat zugestellt werden können; es gibt keine eigenen Empfänger.',
+  }),
+
+  ereignis({
     id: 'zuweisung',
     bereich: 'Rechnungen',
     titel: 'Neue Rechnung zugewiesen',

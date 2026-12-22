@@ -36,7 +36,7 @@ function treffer(text) {
 test('Standard-Mailvorlagen und Views verwenden keine Sie-Form', () => {
   const funde = [];
   for (const [key, value] of Object.entries(DEFAULTS)) {
-    if (key.startsWith('mail_vorlage_')) for (const t of treffer(String(value))) funde.push(`${key}: ${t}`);
+    if (key.startsWith('mail_vorlage_') || key.startsWith('chat_vorlage_')) for (const t of treffer(String(value))) funde.push(`${key}: ${t}`);
   }
   for (const datei of ejsDateien(VIEWS)) {
     for (const t of treffer(fs.readFileSync(datei, 'utf8'))) funde.push(`${path.relative(VIEWS, datei)}: ${t}`);

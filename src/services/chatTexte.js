@@ -15,6 +15,11 @@ export function chatLinksAktiv(db) {
   return getConfigValue(db, 'chat_links_aktiv') === '1';
 }
 
+// Schlüssel der Chat-Vorlage in admin_config zu einem Mailtyp (bzw. einer Ereignis-id ohne Mailvorlage).
+export function chatVorlageKey(typ) {
+  return `chat_vorlage_${TYP_ZU_KEY_INFIX[typ] ?? String(typ).replace(/-/g, '_')}`;
+}
+
 // Werte ohne Zeilenumbrüche, getrimmt und gekürzt.
 function bereinige(wert) {
   return String(wert ?? '').replace(/[\r\n]+/g, '').trim().slice(0, MAX_WERT);
@@ -24,13 +29,13 @@ function bereinige(wert) {
  * Rendert den Chat-Text zu einem Mailtyp.
  * @param {object} db
  * @param {string} typ Mailtyp (mail_log.typ)
- * @param {{jobId?: number|null, variablen?: object}} [optionen] `variablen` wird auf CHAT_VARIABLEN gefiltert; `vorgangsnummer` = jobId
+ * @param {{jobId?: number|null, variablen?: object, vorlage?: string}} [optionen] `variablen` wird auf CHAT_VARIABLEN gefiltert; `vorgangsnummer` = jobId;
+ *   `vorlage` ersetzt den gespeicherten Text (Vorschau in der Admin-Seite mit noch nicht gespeichertem Text)
  * @returns {string}
  */
-export function renderChatText(db, typ, { jobId = null, variablen = {} } = {}) {
-  const infix = TYP_ZU_KEY_INFIX[typ] ?? String(typ).replace(/-/g, '_');
-  const schluessel = `chat_vorlage_${infix}`;
-  const vorlage = getConfigValue(db, schluessel) || getDefaultConfigValue(schluessel) || RUECKFALL_TEXT;
+export function renderChatText(db, typ, { jobId = null, variablen = {}, vorlage: eingabe = null } = {}) {
+  const schluessel = chatVorlageKey(typ);
+  const vorlage = eingabe ?? (getConfigValue(db, schluessel) || getDefaultConfigValue(schluessel) || RUECKFALL_TEXT);
   const quelle = {
     ...variablen,
     portalName: variablen.portalName ?? (getConfigValue(db, 'seiten_titel') || 'Freigabeportal'),

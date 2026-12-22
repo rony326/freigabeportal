@@ -3,6 +3,7 @@
   const hatVorlage = Boolean(ereignis.vorlagenTyp);
   const hatWer = Boolean(ereignis.automatisch || ereignis.empfaengerKey);
   const istZusammenfassung = ereignis.id === 'zusammenfassung';
+  const istChat = ereignis.id === 'chat';
   const nurEmail = ereignis.empfaengerArt === 'nurEmail';
   let nummer = 0;
   const digestFehlt = istZusammenfassung
@@ -45,6 +46,7 @@
           <div class="alert alert-<%= testmailHinweis.art %>"><%= testmailHinweis.text %></div>
         <% } %>
 
+        <% if (!istChat) { %>
         <form method="post" action="/admin/benachrichtigungen/<%= ereignis.id %>" id="ereignisForm"<% if (errors.length > 0) { %> data-ungespeichert<% } %>>
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
 
@@ -229,6 +231,7 @@
             <% } %>
           </div>
         </form>
+        <% } %>
 
         <% if (hatVorlage) { %>
           <form method="post" action="/admin/benachrichtigungen/<%= ereignis.id %>/test-mail" id="testmailForm">
@@ -242,6 +245,93 @@
               <button type="submit" class="btn btn-outline-danger btn-sm">Ja, auf Standard zurücksetzen</button>
             </form>
           </details>
+        <% } %>
+
+
+        <% if (chatErrors.length > 0) { %>
+          <div class="alert alert-danger" role="alert" data-fehler-fokus>
+            <ul class="mb-0"><% chatErrors.forEach((error) => { %><li><%= error %></li><% }) %></ul>
+          </div>
+        <% } %>
+
+        <% if (chatBlock) { %>
+          <% if (gespeichert) { %><div class="alert alert-success">Gespeichert.</div><% } %>
+          <% if (chatBlock.testnachricht) { %><div class="alert alert-success">Testnachricht an dich geschickt.</div><% } %>
+          <section class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">CT-Chat</h2>
+              <% if (!chatBlock.eingerichtet) { %>
+                <p class="text-muted mb-0">CT-Chat ist nicht eingerichtet (MATRIX_* in der Umgebung).</p>
+              <% } else { %>
+                <form method="post" action="/admin/benachrichtigungen/chat/einstellungen">
+                  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                  <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="chat_aktiv" name="chat_aktiv" value="1"<%= chatBlock.aktiv ? ' checked' : '' %> aria-describedby="chatAktivHilfe">
+                    <label class="form-check-label" for="chat_aktiv">Benachrichtigungen im CT-Chat anbieten</label>
+                  </div>
+                  <p class="text-muted small" id="chatAktivHilfe">Der Chat ist eine Ergänzung zur Mail. Jede Person entscheidet selbst unter «Meine Benachrichtigungen», ob sie ihn nutzt; bis sie den Chat angenommen hat, bekommt sie weiter Mails.</p>
+                  <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="chat_links_aktiv" name="chat_links_aktiv" value="1"<%= chatBlock.links ? ' checked' : '' %> aria-describedby="chatLinksHilfe">
+                    <label class="form-check-label" for="chat_links_aktiv">Links im Chat senden (aus: nur Verweise ohne anklickbaren Link)</label>
+                  </div>
+                  <p class="text-muted small" id="chatLinksHilfe">Aus: Statt der Adresse steht ein Verweis, zum Beispiel «Menü «Belege» → «Beleg öffnen», Nummer 123». Dieser Schalter gilt nur für den Chat und ist unabhängig von «Links in Mails».</p>
+                  <fieldset class="mb-3">
+                    <legend class="h6">Standard für Personen ohne eigene Wahl</legend>
+                    <p class="text-muted small mb-2">In diesen Bereichen kommen Benachrichtigungen im Chat, sobald eine Person ihn angenommen hat. Standardmässig bleibt es bei der Mail.</p>
+                    <div class="d-flex flex-wrap gap-3">
+                      <% chatBlock.bereiche.forEach((b) => { %>
+                        <div class="form-check">
+                          <input class="form-check-input" type="checkbox" name="chat_standard_bereiche" value="<%= b.name %>" id="chatBereich<%= b.name.replace(/[^a-zA-Z0-9]/g, '') %>"<%= b.gewaehlt ? ' checked' : '' %>>
+                          <label class="form-check-label" for="chatBereich<%= b.name.replace(/[^a-zA-Z0-9]/g, '') %>"><%= b.name %></label>
+                        </div>
+                      <% }) %>
+                    </div>
+                  </fieldset>
+                  <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="submit" class="btn btn-primary">Speichern</button>
+                    <button type="submit" class="btn btn-outline-secondary" form="chatTestForm" aria-describedby="chatTestHinweis">Testnachricht an mich</button>
+                    <span class="text-muted small" id="chatTestHinweis">Geht nur, wenn dein eigener Chat aktiv ist (unter «Meine Benachrichtigungen» einrichten).</span>
+                  </div>
+                </form>
+                <form method="post" action="/admin/benachrichtigungen/chat/testnachricht" id="chatTestForm">
+                  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                </form>
+              <% } %>
+            </div>
+          </section>
+        <% } %>
+
+        <% if (chatFeld) { %>
+          <% if (chatGespeichert) { %><div class="alert alert-success"><%= chatGespeichert === 'standard' ? 'Chat-Text auf den Standard zurückgesetzt.' : 'Chat-Text gespeichert.' %></div><% } %>
+          <section class="card mb-3">
+            <div class="card-body">
+              <h2 class="h5 card-title">Chat-Text</h2>
+              <p class="text-muted small">Im Chat stehen nur Ereignis, Belegart, Vorgangsnummer und Link, nie Beträge, IBAN, Lieferanten, Dateinamen oder Kommentare. Leer lassen stellt den Standard wieder her.</p>
+              <form method="post" action="/admin/benachrichtigungen/<%= ereignis.id %>/chat-text" id="chatTextForm">
+                <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                <div class="row g-3">
+                  <div class="col-12 col-xl-7">
+                    <label class="form-label" for="chatText">Text im Chat<%= chatFeld.angepasst ? ' (angepasst)' : '' %></label>
+                    <textarea class="form-control mb-2" id="chatText" name="chat_text" rows="3" maxlength="500"><%= chatFeld.text %></textarea>
+                    <p class="small mb-1" id="chatVariablenTitel">Erlaubte Platzhalter:</p>
+                    <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-labelledby="chatVariablenTitel">
+                      <% chatFeld.variablen.forEach((v) => { %>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-chatvar="<%= v.name %>"><%= v.label %> <span class="var-platzhalter">%<%= v.name %>%</span></button>
+                      <% }) %>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Chat-Text speichern</button>
+                  </div>
+                  <div class="col-12 col-xl-5">
+                    <p class="small mb-1">Vorschau <span class="text-muted">(mit Beispieldaten)</span></p>
+                    <div class="border rounded p-2 small benachrichtigung-vorschau">
+                      <div class="benachrichtigung-vorschau-text" id="chatVorschau"><%= chatFeld.vorschau %></div>
+                    </div>
+                    <ul class="list-unstyled small text-warning-emphasis mt-2 mb-0" id="chatWarnungen" hidden></ul>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </section>
         <% } %>
 
         <% if (istZusammenfassung) { %>

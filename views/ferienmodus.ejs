@@ -55,32 +55,17 @@
             Du hast keine Freigabe-Rolle auf einem Konto. Der Ferienmodus leitet Freigaben an eine Stellvertretung weiter. Bei dir gibt es nichts weiterzuleiten, du musst also nichts eintragen.
           </div>
         <% } else { %>
-        <div class="card">
-          <div class="card-body">
-            <h2 class="h5">Ferienmodus setzen</h2>
-            <form method="post" action="/ferienmodus">
-              <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-              <div class="mb-3">
-                <label class="form-label" for="von">Von</label>
-                <input type="date" class="form-control" id="von" name="von" value="<%= values.von %>" required>
-              </div>
-              <div class="mb-3">
-                <label class="form-label" for="bis">Bis</label>
-                <input type="date" class="form-control" id="bis" name="bis" value="<%= values.bis %>" required>
-              </div>
-              <div class="mb-3">
-                <label class="form-label" for="stellvertreterId">Stellvertreter</label>
-                <select class="form-select" id="stellvertreterId" name="stellvertreterId" required>
-                  <option value="">— bitte wählen —</option>
-                  <% kandidaten.forEach((k) => { %>
-                    <option value="<%= k.churchtools_person_id %>" <%= values.stellvertreterId === k.churchtools_person_id ? 'selected' : '' %>><%= k.vorname %> <%= k.nachname %></option>
-                  <% }) %>
-                </select>
-              </div>
-              <button type="submit" class="btn btn-primary">Speichern</button>
-            </form>
+        <form method="post" action="/ferienmodus">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <h2 class="h5 einst-titel">Ferienmodus setzen</h2>
+          <div class="einst-gruppe">
+            <%- include('_einst_zeile', { typ: 'feld', breit: true, eingabe: 'date', name: 'von', id: 'von', label: 'Von', wert: values.von, attribute: { required: true } }) %>
+            <%- include('_einst_zeile', { typ: 'feld', breit: true, eingabe: 'date', name: 'bis', id: 'bis', label: 'Bis', wert: values.bis, attribute: { required: true } }) %>
+            <%- include('_einst_zeile', { typ: 'auswahl', name: 'stellvertreterId', id: 'stellvertreterId', label: 'Stellvertreter', attribute: { required: true },
+              optionen: [{ wert: '', label: '— bitte wählen —' }].concat(kandidaten.map((k) => ({ wert: k.churchtools_person_id, label: k.vorname + ' ' + k.nachname, gewaehlt: values.stellvertreterId === k.churchtools_person_id }))) }) %>
           </div>
-        </div>
+          <button type="submit" class="btn btn-primary mt-3">Speichern</button>
+        </form>
         <% } %>
       </div>
     </div>

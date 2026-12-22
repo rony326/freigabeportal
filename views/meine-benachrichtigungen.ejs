@@ -23,6 +23,8 @@
 
         <form method="post" action="/meine-benachrichtigungen">
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <h2 class="einst-titel">Mail: Wie oft?</h2>
+          <div class="einst-gruppe">
           <% [
             ['sofort', 'Sofort'],
             ['taeglich', 'Täglich um ' + zeit],
@@ -34,113 +36,119 @@
               <label for="benachrichtigung-<%= wert %>"><%= text %></label>
             </div>
           <% }) %>
-          <p class="text-muted small">Erinnerungen, Eskalationen und Sicherheitsmeldungen kommen immer sofort.</p>
+          </div>
+          <p class="einst-fuss">Erinnerungen, Eskalationen und Sicherheitsmeldungen kommen immer sofort.</p>
           <% if (zeigeHinweis) { %>
             <div class="alert alert-warning">Bei dieser Bündelung siehst du neue Aufgaben eventuell erst nach der Erinnerung — Erinnerungen kommen trotzdem sofort.</div>
           <% } %>
-          <button type="submit" class="btn btn-primary">Speichern</button>
+          <button type="submit" class="btn btn-primary mt-3">Speichern</button>
         </form>
 
         <% if (locals.chat) { %>
-        <hr>
-        <h2 class="h5" id="chat">Benachrichtigungen im CT-Chat</h2>
-        <p class="text-muted">Optional kannst du Benachrichtigungen zusätzlich im ChurchTools-Chat erhalten. Der Chat ist einseitig: Antworten werden nicht gelesen. Sicherheits- und Systemmeldungen sowie Mails mit Anhang kommen immer per Mail.</p>
+        <h2 class="einst-titel einst-titel-gross" id="chat">CT-Chat</h2>
+        <p class="einst-fuss einst-fuss-oben">Optional kannst du Benachrichtigungen zusätzlich im ChurchTools-Chat erhalten. Der Chat ist einseitig: Antworten werden nicht gelesen. Sicherheits- und Systemmeldungen sowie Mails mit Anhang kommen immer per Mail.</p>
         <% if (chat.meldung) { %>
           <div class="alert alert-success"><%= chat.meldung %></div>
         <% } %>
-        <p>Status: <strong><%= chat.statusText %></strong></p>
+        <div class="einst-gruppe">
+          <div class="einst-zeile">
+            <span>Status</span>
+            <span class="einst-pille einst-pille-<%= chat.status %>"><%= chat.statusText %></span>
+          </div>
+          <div class="einst-zeile">
+            <% if (!chat.aktiv) { %>
+              <form method="post" action="/meine-benachrichtigungen/chat/aktivieren" class="w-100">
+                <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                <button type="submit" class="btn btn-outline-primary w-100">Chat aktivieren</button>
+              </form>
+            <% } else { %>
+              <form method="post" action="/meine-benachrichtigungen/chat/test" class="w-100">
+                <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                <button type="submit" class="btn btn-outline-primary w-100">Testnachricht senden</button>
+              </form>
+            <% } %>
+          </div>
+        </div>
         <% if (chat.status === 'fehler' && chat.letzterFehler) { %>
-          <p class="text-muted small"><%= chat.letzterFehler %></p>
-        <% } %>
-        <% if (!chat.aktiv) { %>
-          <form method="post" action="/meine-benachrichtigungen/chat/aktivieren" class="d-inline">
-            <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-            <button type="submit" class="btn btn-outline-primary">Chat aktivieren</button>
-          </form>
-        <% } else { %>
-          <form method="post" action="/meine-benachrichtigungen/chat/test" class="d-inline">
-            <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-            <button type="submit" class="btn btn-outline-primary">Testnachricht senden</button>
-          </form>
+          <p class="einst-fuss"><%= chat.letzterFehler %></p>
         <% } %>
 
-        <form method="post" action="/meine-benachrichtigungen/kanaele" class="mt-3">
+        <form method="post" action="/meine-benachrichtigungen/kanaele">
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-          <div class="table-responsive">
-          <table class="table table-sm align-middle">
-            <thead><tr><th>Bereich</th><th>Mail</th><th>Chat</th></tr></thead>
-            <tbody>
-              <% chat.bereiche.forEach((b, i) => { %>
-                <tr>
-                  <td><%= b.name %></td>
-                  <td><input type="checkbox" class="form-check-input" name="mail_bereich" value="<%= b.name %>" id="mail-bereich-<%= i %>" <%= b.mail ? 'checked' : '' %> aria-label="Mail für <%= b.name %>"></td>
-                  <td>
-                    <% if (b.chat !== null) { %>
-                      <input type="checkbox" class="form-check-input" name="chat_bereich" value="<%= b.name %>" id="chat-bereich-<%= i %>" <%= b.chat ? 'checked' : '' %> <%= chat.aktiv ? '' : 'disabled' %> aria-label="Chat für <%= b.name %>">
-                    <% } else { %>
-                      <span class="text-muted small">nur Mail</span>
-                    <% } %>
-                  </td>
-                </tr>
-              <% }) %>
-            </tbody>
-          </table>
+
+          <h3 class="einst-titel">Was kommt wohin?</h3>
+          <div class="einst-gruppe">
+            <div class="einst-zeile einst-kopfzeile" aria-hidden="true">
+              <span class="einst-name">Bereich</span>
+              <span class="einst-schalterspalte">Mail</span>
+              <span class="einst-schalterspalte">Chat</span>
+            </div>
+            <% chat.bereiche.forEach((b, i) => { %>
+              <div class="einst-zeile">
+                <span class="einst-name"><%= b.name %></span>
+                <label class="einst-schalterspalte einst-schalter form-switch"><input type="checkbox" class="form-check-input" role="switch" name="mail_bereich" value="<%= b.name %>" id="mail-bereich-<%= i %>" <%= b.mail ? 'checked' : '' %> aria-label="Mail für <%= b.name %>"></label>
+                <% if (b.chat !== null) { %>
+                  <label class="einst-schalterspalte einst-schalter form-switch"><input type="checkbox" class="form-check-input" role="switch" name="chat_bereich" value="<%= b.name %>" id="chat-bereich-<%= i %>" <%= b.chat ? 'checked' : '' %> <%= chat.aktiv ? '' : 'disabled' %> aria-label="Chat für <%= b.name %>"></label>
+                <% } else { %>
+                  <span class="einst-schalterspalte text-muted small">nur Mail</span>
+                <% } %>
+              </div>
+            <% }) %>
           </div>
           <% if (!chat.aktiv) { %>
-            <p class="text-muted small">Solange der Chat nicht aktiv ist, kannst du keine Chat-Haken setzen.</p>
+            <p class="einst-fuss">Solange der Chat nicht aktiv ist, kannst du keine Chat-Haken setzen.</p>
           <% } %>
           <% if (chat.keinMail && !chat.aktiv) { %>
-            <div class="alert alert-info">Du hast Mail überall abgewählt, der Chat ist aber nicht aktiv: Die Mail gilt trotzdem, damit nichts verloren geht.</div>
+            <div class="alert alert-info mt-3">Du hast Mail überall abgewählt, der Chat ist aber nicht aktiv: Die Mail gilt trotzdem, damit nichts verloren geht.</div>
           <% } %>
 
-          <p class="text-muted small">Für Mail wählst du die Taktung im Formular oben; Uhrzeit und Wochentag unten gelten für die dort gewählte Taktung.</p>
-          <% [['mail', 'Mail', chat.mailTakt], ['chat', 'Chat', chat.chatTakt]].forEach(([kanal, titel, t]) => { %>
-            <fieldset class="mb-3">
-              <legend class="h6">Taktung <%= titel %></legend>
-              <div class="row g-2">
-                <% if (kanal === 'chat') { %>
-                <div class="col-sm-5">
-                  <label class="form-label" for="<%= kanal %>-taktung">Wie oft</label>
-                  <select class="form-select" name="<%= kanal %>_taktung" id="<%= kanal %>-taktung">
-                    <% [['standard', 'Standard der Gemeinde'], ['sofort', 'Sofort'], ['taeglich', 'Täglich'], ['woechentlich', 'Wöchentlich']].forEach(([w, text]) => { %>
-                      <option value="<%= w %>" <%= t.zeile === w ? 'selected' : '' %>><%= text %></option>
-                    <% }) %>
-                  </select>
-                </div>
-                <% } %>
-                <div class="col-sm-3">
-                  <label class="form-label" for="<%= kanal %>-uhrzeit">Uhrzeit (leer = Standard)</label>
-                  <input type="text" class="form-control" name="<%= kanal %>_uhrzeit" id="<%= kanal %>-uhrzeit" value="<%= t.eigeneUhrzeit %>" placeholder="<%= t.uhrzeit %>" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
-                </div>
-                <div class="col-sm-4">
-                  <label class="form-label" for="<%= kanal %>-wochentag">Wochentag</label>
-                  <select class="form-select" name="<%= kanal %>_wochentag" id="<%= kanal %>-wochentag">
-                    <option value="" <%= t.eigenerWochentag == null ? 'selected' : '' %>>Standard (<%= ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][t.wochentag - 1] %>)</option>
-                    <% ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'].forEach((n, k) => { %>
-                      <option value="<%= k + 1 %>" <%= t.eigenerWochentag === k + 1 ? 'selected' : '' %>><%= n %></option>
-                    <% }) %>
-                  </select>
-                </div>
+          <% const wochentage = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']; %>
+          <% [['mail', 'Zusammenfassung Mail', chat.mailTakt], ['chat', 'Zusammenfassung Chat', chat.chatTakt]].forEach(([kanal, titel, t]) => { %>
+            <h3 class="einst-titel"><%= titel %></h3>
+            <div class="einst-gruppe">
+              <% if (kanal === 'chat') { %>
+              <div class="einst-zeile">
+                <label for="<%= kanal %>-taktung">Wie oft</label>
+                <select class="form-select einst-feld-breit" name="<%= kanal %>_taktung" id="<%= kanal %>-taktung">
+                  <% [['standard', 'Standard der Gemeinde'], ['sofort', 'Sofort'], ['taeglich', 'Täglich'], ['woechentlich', 'Wöchentlich']].forEach(([w, text]) => { %>
+                    <option value="<%= w %>" <%= t.zeile === w ? 'selected' : '' %>><%= text %></option>
+                  <% }) %>
+                </select>
               </div>
-              <div class="form-text">Uhrzeit im Viertelstundenraster; Uhrzeit und Wochentag gelten nur bei täglich bzw. wöchentlich.</div>
-            </fieldset>
-          <% }) %>
-
-          <fieldset class="mb-3">
-            <legend class="h6">Ruhezeit im Chat</legend>
-            <div class="row g-2">
-              <div class="col-sm-3">
-                <label class="form-label" for="ruhe-von">Von</label>
-                <input type="text" class="form-control" name="ruhe_von" id="ruhe-von" value="<%= chat.ruheVon %>" placeholder="22:00" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
+              <% } %>
+              <div class="einst-zeile">
+                <label for="<%= kanal %>-uhrzeit">Uhrzeit</label>
+                <input type="text" class="form-control einst-feld-schmal" name="<%= kanal %>_uhrzeit" id="<%= kanal %>-uhrzeit" value="<%= t.eigeneUhrzeit %>" placeholder="<%= t.uhrzeit %>" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
               </div>
-              <div class="col-sm-3">
-                <label class="form-label" for="ruhe-bis">Bis</label>
-                <input type="text" class="form-control" name="ruhe_bis" id="ruhe-bis" value="<%= chat.ruheBis %>" placeholder="06:00" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
+              <div class="einst-zeile">
+                <label for="<%= kanal %>-wochentag">Wochentag</label>
+                <select class="form-select einst-feld-breit" name="<%= kanal %>_wochentag" id="<%= kanal %>-wochentag">
+                  <option value="" <%= t.eigenerWochentag == null ? 'selected' : '' %>>Standard (<%= wochentage[t.wochentag - 1] %>)</option>
+                  <% wochentage.forEach((n, k) => { %>
+                    <option value="<%= k + 1 %>" <%= t.eigenerWochentag === k + 1 ? 'selected' : '' %>><%= n %></option>
+                  <% }) %>
+                </select>
               </div>
             </div>
-            <div class="form-text">In dieser Zeit gibt es keine Chat-Nachrichten, ausser bei Sicherheitsmeldungen. Beide Felder leer lassen = keine Ruhezeit.</div>
-          </fieldset>
-          <button type="submit" class="btn btn-primary">Chat-Einstellungen speichern</button>
+            <p class="einst-fuss">
+              <%= kanal === 'mail' ? 'Wie oft du Mails bekommst, stellst du oben ein. ' : '' %>Uhrzeit und Wochentag gelten bei «Täglich» bzw. «Wöchentlich». Uhrzeit im Viertelstundenraster; leer = Standardzeit.
+            </p>
+          <% }) %>
+
+          <h3 class="einst-titel">Ruhezeit im Chat</h3>
+          <div class="einst-gruppe">
+            <div class="einst-zeile">
+              <label for="ruhe-von">Von</label>
+              <input type="text" class="form-control einst-feld-schmal" name="ruhe_von" id="ruhe-von" value="<%= chat.ruheVon %>" placeholder="22:00" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
+            </div>
+            <div class="einst-zeile">
+              <label for="ruhe-bis">Bis</label>
+              <input type="text" class="form-control einst-feld-schmal" name="ruhe_bis" id="ruhe-bis" value="<%= chat.ruheBis %>" placeholder="06:00" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
+            </div>
+          </div>
+          <p class="einst-fuss">In dieser Zeit gibt es keine Chat-Nachrichten, ausser bei Sicherheitsmeldungen. Beide Felder leer lassen = keine Ruhezeit.</p>
+
+          <button type="submit" class="btn btn-primary mt-3">Chat-Einstellungen speichern</button>
         </form>
         <% } %>
       </div>

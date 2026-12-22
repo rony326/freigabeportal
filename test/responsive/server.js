@@ -22,6 +22,10 @@ import { createKkBeleg } from '../../src/db/kkBelegeRepo.js';
 import { createJob, markiereJobAlsKkAbrechnung } from '../../src/db/jobsRepo.js';
 import { setBerechtigungenForPerson } from '../../src/db/personBerechtigungenRepo.js';
 import { markiereAlsRapport } from '../../src/db/rapporteRepo.js';
+import { setzeCtGuid } from '../../src/db/personenRepo.js';
+import { speichereChatRaum } from '../../src/db/chatRepo.js';
+import { registriereChatTransport } from '../../src/services/chatZustellung.js';
+import { createMemoryTransport } from '../../src/services/chatTransport.js';
 
 export const STANDARD_PERSON = 'test-4'; // Dora, Superadmin in der Test-Konfiguration
 const PERSONEN = new Set(BEISPIELPERSONEN.map((p) => p.id));
@@ -131,6 +135,13 @@ export async function starteResponsiveServer({ port = 0 } = {}) {
   seedDefaults(echteDb);
   const sp = await erstelleSpielwiese(echteDb, config, { neu: true });
   const ids = await ergaenzeDaten(sp.db, sp.config);
+  // CT-Chat: Speicher-Transport (kein Netz), Chat eingeschaltet, Dora (test-4) mit aktivem Raum, damit
+  // «Meine Benachrichtigungen» den Chat-Block mit allen Feldern zeigt.
+  sp.config.matrix = { serverName: 'chat.invalid', baseUrl: 'https://chat.invalid', botUserId: '@bot:chat.invalid', accessToken: 'responsive' };
+  registriereChatTransport(createMemoryTransport());
+  setConfigValue(sp.db, 'chat_aktiv', '1');
+  setzeCtGuid(sp.db, STANDARD_PERSON, '11111111-2222-3333-4444-555555555555');
+  speichereChatRaum(sp.db, STANDARD_PERSON, { raum_id: '!responsive:chat.invalid', status: 'aktiv' });
   // Logo im Seitenverhältnis des echten (2850×762) "links" (Standard-Ausrichtung): Kopfzeilen-Layout muss auch damit halten (Prüfung "logo").
   const logoPfad = join(dir, 'branding', 'logo-breit.svg');
   writeFileSync(logoPfad, '<svg xmlns="http://www.w3.org/2000/svg" width="374" height="100"><rect width="374" height="100" fill="#c33"/></svg>');

@@ -540,9 +540,36 @@ h1 .beleg-nr {
 .erwaehnen-eintrag[aria-selected="true"], .erwaehnen-eintrag:hover { background: var(--bs-primary-bg-subtle, rgb(0 0 0 / .08)); }
 
 /* ---------- Meine Benachrichtigungen ---------- */
-.benachrichtigung-option { min-height: 44px; display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--bs-border-color, #dee2e6); border-radius: .5rem; margin-bottom: .5rem; cursor: pointer; }
+.benachrichtigung-option { min-height: 44px; display: flex; align-items: center; gap: .75rem; padding: .5rem 1rem; cursor: pointer; }
+.benachrichtigung-option + .benachrichtigung-option { border-top: 1px solid var(--bs-border-color, #dee2e6); }
 .benachrichtigung-option input { width: 1.25rem; height: 1.25rem; margin: 0; flex: none; }
 .benachrichtigung-option label { flex: 1; min-height: 44px; display: flex; align-items: center; margin: 0; cursor: pointer; }
+
+/* Einstellungslisten (Meine Benachrichtigungen): gruppierte Zeilen wie in den iOS-Einstellungen.
+   Eine Gruppe pro Thema, links die Bezeichnung, rechts der Wert; Erklärungen stehen kleiner unter der Gruppe. */
+.einst-titel { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); margin: 1.75rem 1rem .4rem; }
+.einst-titel-gross { font-size: 1.15rem; text-transform: none; letter-spacing: -.01em; color: var(--bs-body-color); margin-top: 2.5rem; margin-bottom: .25rem; padding-top: 1.5rem; border-top: 1px solid var(--bs-border-color); }
+.einst-fuss { font-size: .85rem; color: var(--bs-secondary-color); margin: .4rem 1rem 0; }
+.einst-fuss-oben { margin-bottom: 1rem; }
+.einst-gruppe { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: .75rem; overflow: hidden; }
+.einst-zeile { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: .5rem 1rem; }
+.einst-zeile + .einst-zeile { border-top: 1px solid var(--bs-border-color); }
+.einst-zeile > label { margin: 0; flex: 1; }
+.einst-name { flex: 1; min-width: 0; }
+.einst-kopfzeile { min-height: 36px; font-size: .8rem; font-weight: 600; color: var(--bs-secondary-color); }
+.einst-schalterspalte { flex: none; width: 4.5rem; display: flex; justify-content: center; align-items: center; margin: 0; padding: 0; }
+.einst-zeile > .einst-schalterspalte { flex: 0 0 4.5rem; width: 4.5rem; min-width: 0; max-width: 4.5rem; }
+.einst-schalter { min-height: 44px; cursor: pointer; }
+.einst-schalter.form-switch { padding: 0; }
+.einst-schalter.form-switch .form-check-input { margin: 0; float: none; cursor: pointer; }
+.einst-schalterspalte.text-muted { white-space: nowrap; }
+.einst-feld-schmal { width: 7rem; max-width: 100%; text-align: right; }
+.einst-feld-breit { width: 14rem; max-width: 60%; }
+.einst-pille { font-size: .85rem; font-weight: 600; padding: .15rem .7rem; border-radius: 999px; background: var(--bs-secondary-bg); color: var(--bs-secondary-color); }
+.einst-pille-aktiv { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.einst-pille-eingeladen { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.einst-pille-fehler { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+@media (max-width: 575.98px) { .einst-feld-breit { width: 11rem; } }
 
 /* Farbig hinterlegte Tabellenzeilen (Admin → Laufende Vorgänge: .table-warning überfällig,
    .table-danger hängt). Bootstrap färbt diese Zeilen in beiden Farbschemata hell (#fff3cd/#f8d7da,

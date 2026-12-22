@@ -2,41 +2,35 @@
     <div class="seitenkopf">
       <h1 class="seitenkopf-titel">Module</h1>
     </div>
-    <p class="text-muted">Optionale Bereiche des Portals ein- oder ausschalten. Bereits laufende Vorgänge laufen unverändert zu Ende, auch wenn ein Modul deaktiviert wird.</p>
+    <p class="text-muted">Optionale Bereiche des Portals ein- oder ausschalten.</p>
     <form method="post" action="/admin/module" class="col-12 col-md-8 col-lg-6">
       <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <div class="form-check mb-3">
-        <input type="checkbox" class="form-check-input" id="spesenAktiv" name="spesenAktiv" value="1"<% if (spesenAktiv) { %> checked<% } %>>
-        <label class="form-check-label" for="spesenAktiv">Spesenmodul aktiv</label>
-        <div class="form-text">Wenn deaktiviert, verschwindet «Spesen einreichen» aus dem Menü und neue Einreichungen werden abgelehnt. Bereits eingereichte Spesen-Positionen durchlaufen Freigabe 1/2 unverändert weiter.</div>
+      <h2 class="h5 einst-titel">Module</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'schalter', name: 'spesenAktiv', id: 'spesenAktiv', label: 'Spesenmodul aktiv', checked: !!spesenAktiv,
+          text: 'Wenn deaktiviert, verschwindet «Spesen einreichen» aus dem Menü und neue Einreichungen werden abgelehnt. Bereits eingereichte Spesen-Positionen durchlaufen Freigabe 1/2 unverändert weiter.' }) %>
+        <%- include('../_einst_zeile', { typ: 'schalter', name: 'kreditkartenAktiv', id: 'kreditkartenAktiv', label: 'Kreditkarten-Belege aktiv', checked: !!kreditkartenAktiv,
+          text: 'Wenn aktiv, können Belege zu Kreditkartenkäufen vorab hochgeladen und Abrechnungen einer Karte zugeordnet und abgeglichen werden. Wenn deaktiviert, sind keine neuen Uploads und keine neuen Markierungen möglich — bereits markierte Abrechnungen können weiterhin abgeglichen werden.' }) %>
+        <%- include('../_einst_zeile', { typ: 'schalter', name: 'rapporteAktiv', id: 'rapporteAktiv', label: 'Rapporte (nur zur Kenntnis) aktiv', checked: !!rapporteAktiv,
+          text: 'Wenn aktiv, können Belege in der Kontierung als «Nur zur Kenntnis (Rapport)» an Personen weitergegeben werden, die den Eingang bestätigen. Wenn deaktiviert, sind keine neuen Markierungen möglich — bereits weitergegebene Rapporte laufen unverändert weiter.' }) %>
       </div>
-      <div class="form-check mb-3">
-        <input type="checkbox" class="form-check-input" id="kreditkartenAktiv" name="kreditkartenAktiv" value="1"<% if (kreditkartenAktiv) { %> checked<% } %>>
-        <label class="form-check-label" for="kreditkartenAktiv">Kreditkarten-Belege aktiv</label>
-        <div class="form-text">Wenn aktiv, können Belege zu Kreditkartenkäufen vorab hochgeladen und Abrechnungen einer Karte zugeordnet und abgeglichen werden. Wenn deaktiviert, sind keine neuen Uploads und keine neuen Markierungen möglich — bereits markierte Abrechnungen können weiterhin abgeglichen werden.</div>
+
+      <h2 class="h5 einst-titel">Prüfungen</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'schalter', name: 'strikteFreigeber1Pruefung', id: 'strikteFreigeber1Pruefung', label: 'Strikte Freigeber1-Prüfung bei der Kontierung', checked: !!strikteFreigeber1Pruefung,
+          text: 'Wenn aktiv, gilt Freigabe 1 bei der Kontierung nur noch als erteilt, wenn die kontierende Person tatsächlich Freigeber1 (oder bei laufender Eskalation: Stellvertreter1) des gewählten Kontos ist. Andernfalls wird die Rechnung nach der Kontierung direkt an den echten Freigeber1 weitergereicht.' }) %>
       </div>
-      <div class="form-check mb-3">
-        <input type="checkbox" class="form-check-input" id="rapporteAktiv" name="rapporteAktiv" value="1"<% if (rapporteAktiv) { %> checked<% } %>>
-        <label class="form-check-label" for="rapporteAktiv">Rapporte (nur zur Kenntnis) aktiv</label>
-        <div class="form-text">Wenn aktiv, können Belege in der Kontierung als «Nur zur Kenntnis (Rapport)» an Personen weitergegeben werden, die den Eingang bestätigen. Wenn deaktiviert, sind keine neuen Markierungen möglich — bereits weitergegebene Rapporte laufen unverändert weiter.</div>
+
+      <h2 class="h5 einst-titel">Anzeige</h2>
+      <div class="einst-gruppe">
+        <%- include('../_einst_zeile', { typ: 'schalter', name: 'auditLogLokaleZeit', id: 'auditLogLokaleZeit', label: 'Audit-Log-Zeiten in Lokalzeit (Europe/Zürich) anzeigen', checked: !!auditLogLokaleZeit,
+          text: 'In der Datenbank wird weiterhin UTC gespeichert — diese Einstellung wirkt sich nur auf die Anzeige im Audit-Log aus.' }) %>
+        <%- include('../_einst_zeile', { typ: 'feld', name: 'auswertungOffenSchwelleTage', id: 'auswertungOffenSchwelleTage', label: 'Auswertung: «länger offen» ab', eingabe: 'number',
+          wert: auswertungOffenSchwelleTage, einheit: 'Tage', fehler: fehler || '', attribute: { min: 1, max: 365, step: 1 },
+          text: 'Offene Rechnungen, die länger als diese Anzahl Tage im Portal liegen, werden in der Auswertung gezählt.' }) %>
       </div>
-      <div class="form-check mb-3">
-        <input type="checkbox" class="form-check-input" id="strikteFreigeber1Pruefung" name="strikteFreigeber1Pruefung" value="1"<% if (strikteFreigeber1Pruefung) { %> checked<% } %>>
-        <label class="form-check-label" for="strikteFreigeber1Pruefung">Strikte Freigeber1-Prüfung bei der Kontierung</label>
-        <div class="form-text">Wenn aktiv, gilt Freigabe 1 bei der Kontierung nur noch als erteilt, wenn die kontierende Person tatsächlich Freigeber1 (oder bei laufender Eskalation: Stellvertreter1) des gewählten Kontos ist. Andernfalls wird die Rechnung nach der Kontierung direkt an den echten Freigeber1 weitergereicht.</div>
-      </div>
-      <div class="form-check mb-3">
-        <input type="checkbox" class="form-check-input" id="auditLogLokaleZeit" name="auditLogLokaleZeit" value="1"<% if (auditLogLokaleZeit) { %> checked<% } %>>
-        <label class="form-check-label" for="auditLogLokaleZeit">Audit-Log-Zeiten in Lokalzeit (Europe/Zürich) anzeigen</label>
-        <div class="form-text">In der Datenbank wird weiterhin UTC gespeichert — diese Einstellung wirkt sich nur auf die Anzeige im Audit-Log aus.</div>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="auswertungOffenSchwelleTage">Auswertung: «länger offen» ab (Tage)</label>
-        <input type="number" min="1" max="365" step="1" class="form-control<% if (fehler) { %> is-invalid<% } %>" style="max-width: 8rem" id="auswertungOffenSchwelleTage" name="auswertungOffenSchwelleTage" value="<%= auswertungOffenSchwelleTage %>"<% if (fehler) { %> aria-invalid="true" aria-describedby="auswertungOffenSchwelleTageFehler"<% } %>>
-        <% if (fehler) { %><div class="invalid-feedback" id="auswertungOffenSchwelleTageFehler"><%= fehler %></div><% } %>
-        <div class="form-text">Offene Rechnungen, die länger als diese Anzahl Tage im Portal liegen, werden in der Auswertung gezählt.</div>
-      </div>
-      <button type="submit" class="btn btn-primary">Speichern</button>
+      <p class="einst-fuss">Bereits laufende Vorgänge laufen unverändert zu Ende, auch wenn ein Modul deaktiviert wird.</p>
+      <button type="submit" class="btn btn-primary mt-3">Speichern</button>
       <% if (gespeichert) { %>
         <div class="alert alert-success alert-dismissible alert-kompakt fade show d-inline-flex align-items-center py-1 ps-2 ms-2 mb-0" role="alert">
           Gespeichert.

@@ -1,0 +1,43 @@
+<%#
+  Eine Zeile einer Einstellungsliste (.einst-gruppe, siehe «Einstellungslisten» in portal.css).
+  Parameter:
+    typ        'schalter' | 'feld' | 'auswahl'
+    name, id   Feldname und -id
+    label      Beschriftung links
+    text       optionaler Hilfstext (kleine Zeile unter der Beschriftung)
+    schalter:  checked (bool), wert (Standard '1')
+    feld:      wert, eingabe (Standard 'text'), einheit (Text hinter dem Feld), breit (bool)
+    auswahl:   wert (aktueller Wert), optionen [{ wert, label, gewaehlt? }]
+    alle:      disabled (bool), attribute (Objekt zusätzlicher Attribute, true = ohne Wert), fehler (Text)
+  Alle Werte werden escaped.
+%>
+<%
+  const z = {
+    typ: typ, name: name, id: id, label: label,
+    text: locals.text || '', wert: locals.wert, checked: !!locals.checked, disabled: !!locals.disabled,
+    eingabe: locals.eingabe || 'text', einheit: locals.einheit || '', breit: !!locals.breit,
+    optionen: locals.optionen || [], attribute: locals.attribute || {}, fehler: locals.fehler || '',
+  };
+  const attr = Object.entries(z.attribute).filter(([, v]) => v !== false && v != null);
+  const fehlerId = z.id + 'Fehler';
+%>
+<% if (z.typ === 'schalter') { %>
+<label class="einst-zeile" for="<%= z.id %>">
+  <span class="einst-name"><%= z.label %><% if (z.text) { %><span class="einst-zeile-text"><%= z.text %></span><% } %></span>
+  <span class="einst-schalter form-switch"><input class="form-check-input" type="checkbox" role="switch" id="<%= z.id %>" name="<%= z.name %>" value="<%= z.wert === undefined ? '1' : z.wert %>"<% attr.forEach(([k, v]) => { %> <%= k %><% if (v !== true) { %>="<%= v %>"<% } %><% }) %><%= z.disabled ? ' disabled' : '' %><%= z.checked ? ' checked' : '' %>></span>
+</label>
+<% } else { %>
+<div class="einst-zeile<%= z.fehler ? ' einst-zeile-fehler' : '' %>">
+  <label class="einst-name" for="<%= z.id %>"><%= z.label %><% if (z.text) { %><span class="einst-zeile-text"><%= z.text %></span><% } %></label>
+  <% if (z.typ === 'feld') { %>
+  <span class="einst-eingabe"><input type="<%= z.eingabe %>" class="form-control <%= z.breit ? 'einst-feld-breit' : 'einst-feld-schmal' %><%= z.fehler ? ' is-invalid' : '' %>" id="<%= z.id %>" name="<%= z.name %>" value="<%= z.wert === undefined || z.wert === null ? '' : z.wert %>"<% attr.forEach(([k, v]) => { %> <%= k %><% if (v !== true) { %>="<%= v %>"<% } %><% }) %><%= z.disabled ? ' disabled' : '' %><% if (z.fehler) { %> aria-invalid="true" aria-describedby="<%= fehlerId %>"<% } %>><% if (z.einheit) { %><span class="einst-einheit"><%= z.einheit %></span><% } %></span>
+  <% } else { %>
+  <select class="form-select einst-feld-breit" id="<%= z.id %>" name="<%= z.name %>"<% attr.forEach(([k, v]) => { %> <%= k %><% if (v !== true) { %>="<%= v %>"<% } %><% }) %><%= z.disabled ? ' disabled' : '' %>>
+    <% z.optionen.forEach((o) => { const gewaehlt = o.gewaehlt !== undefined ? o.gewaehlt : (z.wert !== undefined && z.wert !== null && String(o.wert) === String(z.wert)); %>
+    <option value="<%= o.wert %>"<%= gewaehlt ? ' selected' : '' %>><%= o.label %></option>
+    <% }) %>
+  </select>
+  <% } %>
+  <% if (z.fehler) { %><div class="invalid-feedback" id="<%= fehlerId %>"><%= z.fehler %></div><% } %>
+</div>
+<% } %>

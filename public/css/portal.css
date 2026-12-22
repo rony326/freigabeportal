@@ -599,6 +599,16 @@ h1 .beleg-nr {
 .einst-pille-eingeladen { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
 .einst-pille-fehler { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
 @media (max-width: 575.98px) { .einst-feld-breit { width: 11rem; } }
+/* Einstellungslisten allgemein (Meine Benachrichtigungen, Admin-Einstellungen, Ferienmodus). */
+.einst-zeile-text { display: block; font-size: .85rem; color: var(--bs-secondary-color); margin-top: .1rem; }
+label.einst-zeile { cursor: pointer; }
+.einst-zeile > .einst-schalter { flex: none; display: flex; align-items: center; justify-content: center; min-width: 44px; margin: 0; }
+.einst-zeile > label.einst-name { align-self: stretch; display: flex; flex-direction: column; justify-content: center; cursor: pointer; }
+.einst-eingabe { flex: none; display: flex; align-items: center; gap: .5rem; max-width: 60%; }
+.einst-einheit { color: var(--bs-secondary-color); white-space: nowrap; }
+.einst-zeile-fehler { flex-wrap: wrap; }
+.einst-zeile-fehler > .invalid-feedback { flex: 0 0 100%; text-align: right; margin: 0; }
+.einst-zeile-fest { color: var(--bs-secondary-color); }
 
 /* Farbig hinterlegte Tabellenzeilen (Admin → Laufende Vorgänge: .table-warning überfällig,
    .table-danger hängt). Bootstrap färbt diese Zeilen in beiden Farbschemata hell (#fff3cd/#f8d7da,

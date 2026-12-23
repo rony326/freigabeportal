@@ -6,7 +6,14 @@ Der gesamte Admin-Bereich hängt unter `/admin`. Der äussere Zugriffsschutz
 besitzt — pro Unterbereich entscheidet danach eine **eigene, feinere**
 Prüfung, ob die Seite tatsächlich sichtbar/bedienbar ist. Das
 Übersichtsseite selbst (`GET /admin`) zeigt nur eine
-Zeitstempel-Rückstands-Warnung, keine geschützten Daten.
+Zeitstempel-Rückstands-Warnung, keine geschützten Daten. Seit 1.4.22 ist sie
+das Inhaltsverzeichnis des Admin-Bereichs: dieselben Gruppen und Einträge wie
+die Admin-Seitenleiste (nach Rechten gefiltert, mit Statusmarke beim Betrieb);
+der Eintrag «Übersicht» steht nicht mehr in der Navigation. Module, Rechte,
+Wartungsmodus, Währungen, Erscheinungsbild, Konto bearbeiten und die
+Benachrichtigungs-Schalter sind gruppierte Einstellungslisten (Bezeichnung und
+Erklärung links, Schalter oder Feld rechts). «Konto deaktivieren» steht auf
+der Bearbeiten-Seite des Kontos, die Kontenliste hat einen Filter mit Zählern.
 
 Hintergrund: Bis zur Einführung der additiven Einzelrechte
 (`person_berechtigungen`) war der gesamte Admin-Bereich ausschliesslich

@@ -573,6 +573,15 @@ zeitkritischen Mails bekommt:
 | Täglich | `taeglich` | eine Zusammenfassung pro Tag zur Versandzeit |
 | Wöchentlich | `woechentlich` | eine Zusammenfassung pro Woche am Wochentag `mail_digest_wochentag` |
 
+**Mit aktivem CT-Chat** (seit 1.4.22) gibt es nur ein Formular mit den Gruppen
+«Wohin» (Mail/Chat je Bereich), «Wie oft · Mail», «Wie oft · Chat» und
+«Ruhezeit». «Wie oft · Mail» ersetzt die frühere Radio-Auswahl und bietet
+dieselben Werte (Standard der Administration, sofort, täglich, wöchentlich);
+«Wie oft · Chat» die Taktung des Chats. Gespeichert wird zuerst, danach
+zugestellt (Wechsel auf «sofort» stellt Wartendes zu); scheitert die
+Zustellung, bleiben die Werte gespeichert und die Seite zeigt einen Hinweis.
+Ohne aktiven Chat bleibt die Auswahl wie in der Tabelle.
+
 Die Administration legt den Standard (Default `sofort`) und den Wochentag
 (Default `1` = Montag) unter **Admin → Einstellungen → Benachrichtigungen** (Ereignis „Zusammenfassung & Versandzeit“) fest.
 

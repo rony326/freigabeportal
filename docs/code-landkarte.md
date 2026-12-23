@@ -107,6 +107,11 @@ Lesen und prüfen nur in `src/config/env.js`, Eintrag in `.env.example` und in d
 | Wer darf diesen Vorgang bearbeiten? | `services/kontierungZugriff.js`, `routes/freigabe2.js` (`loadAuthorized`), `services/jobAuthorization.js` |
 | Status-Übergänge eines Vorgangs | `db/jobsRepo.js` (Kopfkommentar listet den Lebenslauf) |
 | Wann wird Freigabe 2 umgeleitet (Konflikt, Vier-Augen)? | `db/jobsRepo.js` (`abschliessenFreigabe1`), `services/eskalationsZiel.js`, `services/notify.js` (`freigabe2AnAdminGrund`) |
+| Anzeige von Datum und Status in Views | `services/anzeige.js` (`datum()`, `statusAnzeige()`, als `app.locals` bereitgestellt), `views/_datum.ejs` |
+| Einstellungslisten (Zeile mit Bezeichnung, Erklärung und Schalter/Feld) | `views/_einst_zeile.ejs`, Klassen `.einst-*` in `public/css/portal.css`; Beispiele: `views/admin/module-form.ejs`, Wartungsmodus, Währungen |
+| Admin-Übersicht `/admin` | `app.js` (Route), `services/navigation.js` (`baueAdminGruppen`, dieselben Gruppen wie die Seitenleiste), `views/admin/dashboard.ejs` |
+| Einklappbare Filter am Handy | `views/_filter_klappe.ejs`, `public/js/filter-klappe.js` |
+| Spesen-Positionen (Kästen, Nummerierung, Total) | `views/spesen-neu.ejs`, `public/js/spesen-positionen.js` |
 | Aufsplitten und Versandkosten | `routes/kontierung.js` (`POST /:id/aufsplitten`, `splitAnsicht`), `services/aufsplitten.js`, `views/_aufsplitten_assistent.ejs`, `_aufsplitten_zeile.ejs`, `public/js/aufsplitten-assistent.js` |
 | Abgelehnte Rechnungen: zurück in den Pool, löschen | `routes/admin/abgelehnt.js` |
 | Was ist bei einer Rechnung auffällig? | `services/betrugspruefung.js`, `services/paymentApproval.js` |

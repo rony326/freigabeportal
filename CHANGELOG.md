@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.22] – 2026-12-23
+
+Release Notes: [docs/releases/v1.4.22.md](docs/releases/v1.4.22.md). Keine Migration, keine neuen Umgebungsvariablen.
+
+- Darstellung: Akzentfarbe im Dunkelmodus aufgehellt (`--akzent`), leere Checkboxen und Schalter sichtbar, einheitliches Datumsformat und einheitliche Statusbezeichnungen, Schriftskala, Layoutkorrekturen.
+- Admin: Module, Rechte, Wartungsmodus, Währungen, Erscheinungsbild, Konto bearbeiten, Ferienmodus und Admin-Benachrichtigungen als gruppierte Einstellungslisten; Admin-Übersicht als Inhaltsverzeichnis, nicht mehr in der Navigation.
+- Listen: Filter am Handy einklappbar («Filter · N aktiv»), Konten-Filter mit Zählern, einheitliche Zeilenaktionen, Knopf-Hierarchie, «Konto deaktivieren» auf der Bearbeiten-Seite.
+- Spesen: Positionen als nummerierte Kästen mit laufendem Total.
+- «Meine Benachrichtigungen»: eine Auswahl je Kanal («Wie oft · Mail», «Wie oft · Chat») statt der alten Radio-Auswahl bei aktivem Chat; speichern vor dem Zustellen.
+
 ## [1.4.21] – 2026-12-22
 
 Release Notes: [docs/releases/v1.4.21.md](docs/releases/v1.4.21.md). Eine Migration beim Start (neue Tabellen `vorgang_hinzuziehungen`, `waehrungen`, `chat_raeume`, `chat_log`, `person_kanal_wahl`, `person_kanal_takt`, neue Spalten, Standard-Text der Audit-Prüfnummer-Mail), kein manueller Schritt. Optional drei neue Umgebungsvariablen `MATRIX_*` für den CT-Chat.

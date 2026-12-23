@@ -295,11 +295,11 @@ test('Vom Server abgelehnt: Start in Schritt 1, ein Link im KI-Banner führt auc
   assert.equal(await page.evaluate(() => document.activeElement.id), 'split-zahlungsziel');
 });
 
-test('Der Beleg bleibt beim Scrollen im Blick, nur solange der Assistent offen ist', async () => {
+test('Der Beleg bleibt beim Scrollen im Blick (ab 992 px immer klebend, mit und ohne Assistent)', async () => {
   const page = await b.neueSeite(kontierung(), { als: 'test-1' });
   const belegPosition = () => page.evaluate(() => getComputedStyle(document.getElementById('kontierung-preview-frame').parentElement).position);
   const hoehe = () => page.evaluate(() => document.getElementById('kontierung-preview-frame').getBoundingClientRect().height);
-  assert.equal(await belegPosition(), 'static');
+  assert.equal(await belegPosition(), 'sticky');
   const normal = await hoehe();
   await oeffnen(page);
   assert.equal(await belegPosition(), 'sticky');
@@ -317,7 +317,7 @@ test('Der Beleg bleibt beim Scrollen im Blick, nur solange der Assistent offen i
   // Auch ganz unten (Seitenfuss) verschwindet der obere Rand mit der PDF-Werkzeugleiste nicht unter der Kopfzeile.
   assert.ok(mass.oben >= mass.kopf, `ganz unter der Kopfzeile: ${JSON.stringify(mass)}`);
   await page.locator('[data-aufsplitten-abbrechen]').click();
-  assert.equal(await belegPosition(), 'static');
+  assert.equal(await belegPosition(), 'sticky');
   assert.equal(await hoehe(), normal);
 });
 

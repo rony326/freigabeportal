@@ -107,7 +107,7 @@ test('Speichern mit der Auswahl: gespeicherte Empfänger erscheinen wieder als K
   await suche.fill('neu@example.org');
   await suche.press('Enter');
   const vorher = await kaertchen(page);
-  await Promise.all([page.waitForURL(/gespeichert=1/), page.getByRole('button', { name: 'Speichern' }).click()]);
+  await Promise.all([page.waitForURL(/gespeichert=1/), page.getByRole('button', { name: 'Speichern', exact: true }).click()]);
   assert.deepEqual(await kaertchen(page), vorher);
   assert.ok(vorher.includes('neu@example.org'));
   await page.close();

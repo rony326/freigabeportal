@@ -425,3 +425,16 @@ test('Task 8: wirft der Flush, ist alles gespeichert und der Redirect trägt flu
   assert.equal(p.v, '22:00');
   db.close();
 });
+
+test('Task 8: Wochentag-Zeile hat eigene Klasse, Standard trägt data-taeglich nur bei täglichem Gemeindestandard', async () => {
+  transport();
+  const { a, db } = app();
+  let t = (await get(a)).text;
+  assert.equal((t.match(/einst-zeile-wochentag/g) ?? []).length, 2);
+  assert.equal((t.match(/einst-zeile-zeit/g) ?? []).length, 4);
+  assert.doesNotMatch(t, /data-taeglich/);
+  setConfigValue(db, 'mail_standard_benachrichtigung', 'taeglich');
+  t = (await get(a)).text;
+  assert.match(t, /<option value="standard" data-taeglich/);
+  db.close();
+});

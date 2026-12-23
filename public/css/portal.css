@@ -633,10 +633,13 @@ label.einst-zeile { cursor: pointer; }
 .einst-zeile-fehler { flex-wrap: wrap; }
 .einst-zeile-fehler > .invalid-feedback { flex: 0 0 100%; text-align: right; margin: 0; }
 .einst-gruppe:has(option[value="sofort"]:checked, option[data-sofort]:checked) .einst-zeile-zeit { display: none; }
+/* Der globale a:hover (Akzentfarbe, _brand_styles.ejs) soll Zeilen-Links und Alert-Links nicht umfärben. */
+a.einst-zeile:hover { color: inherit; }
+.alert-link:hover { color: var(--bs-alert-link-color); }
+.einst-gruppe:has(option[value="taeglich"]:checked, option[data-taeglich]:checked) .einst-zeile-wochentag { display: none; }
 .einst-zeile-gestapelt { flex-direction: column; align-items: stretch; justify-content: center; gap: .4rem; padding-top: .75rem; padding-bottom: .75rem; }
 .einst-zeile-gestapelt > label { flex: none; }
 .einst-zeile .form-control-color { width: 3.5rem; padding: .25rem; text-align: left; }
-.einst-zeile-fest { color: var(--bs-secondary-color); }
 
 /* Farbig hinterlegte Tabellenzeilen (Admin → Laufende Vorgänge: .table-warning überfällig,
    .table-danger hängt). Bootstrap färbt diese Zeilen in beiden Farbschemata hell (#fff3cd/#f8d7da,
@@ -858,15 +861,6 @@ label.einst-zeile { cursor: pointer; }
   }
   .portal-inhalt > p {
     max-width: 80ch;
-  }
-}
-
-/* Spesen neu: die Spalte mit "Entfernen" ist so hoch wie die Zeile, damit der Knopf
-   (align-items-end) auf Höhe der Felder steht statt auf Höhe der Beschriftungen. Ab 1200 px
-   unverändert. */
-@media (max-width: 1199.98px) {
-  .position-entfernen {
-    align-self: stretch;
   }
 }
 

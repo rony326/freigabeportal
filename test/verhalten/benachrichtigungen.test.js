@@ -168,10 +168,26 @@ test('Meine Benachrichtigungen: Uhrzeit/Wochentag erscheinen nur bei Täglich/W�
   assert.equal(await zeit.isVisible(), false);
   await select.selectOption('taeglich');
   assert.equal(await zeit.isVisible(), true);
-  assert.equal(await page.locator('#mail-wochentag').isVisible(), true);
+  assert.equal(await page.locator('#mail-wochentag').isVisible(), false);
   // Chat-Gruppe ist unabhängig.
   await page.locator('#chat-taktung').selectOption('sofort');
   assert.equal(await page.locator('#chat-uhrzeit').isVisible(), false);
   assert.equal(await zeit.isVisible(), true);
+  await page.close();
+});
+
+test('Meine Benachrichtigungen: Wochentag nur bei Wöchentlich, Uhrzeit bei Täglich und Wöchentlich (Mail und Chat)', async () => {
+  const page = await b.neueSeite('/meine-benachrichtigungen');
+  for (const kanal of ['mail', 'chat']) {
+    const wahl = page.locator(`#${kanal}-taktung`);
+    const zeit = page.locator(`#${kanal}-uhrzeit`);
+    const tag = page.locator(`#${kanal}-wochentag`);
+    await wahl.selectOption('sofort');
+    assert.deepEqual([await zeit.isVisible(), await tag.isVisible()], [false, false], `${kanal} sofort`);
+    await wahl.selectOption('taeglich');
+    assert.deepEqual([await zeit.isVisible(), await tag.isVisible()], [true, false], `${kanal} täglich`);
+    await wahl.selectOption('woechentlich');
+    assert.deepEqual([await zeit.isVisible(), await tag.isVisible()], [true, true], `${kanal} wöchentlich`);
+  }
   await page.close();
 });

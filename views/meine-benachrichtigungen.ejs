@@ -114,7 +114,7 @@
                 <label for="<%= kanal %>-taktung">Wie oft</label>
                 <select class="form-select einst-feld-breit" name="<%= feld %>" id="<%= kanal %>-taktung">
                   <% [['standard', 'Standard der Gemeinde (' + standardBezeichnung + ')'], ['sofort', 'Sofort'], ['taeglich', 'Täglich'], ['woechentlich', 'Wöchentlich']].forEach(([w, text]) => { %>
-                    <option value="<%= w %>"<%= w === 'standard' && standardSofort ? ' data-sofort' : '' %> <%= t.zeile === w ? 'selected' : '' %>><%= text %></option>
+                    <option value="<%= w %>"<%= w === 'standard' && standardSofort ? ' data-sofort' : '' %><%= w === 'standard' && standardTaeglich ? ' data-taeglich' : '' %> <%= t.zeile === w ? 'selected' : '' %>><%= text %></option>
                   <% }) %>
                 </select>
               </div>
@@ -122,7 +122,7 @@
                 <label for="<%= kanal %>-uhrzeit">Uhrzeit</label>
                 <input type="text" class="form-control einst-feld-schmal" name="<%= kanal %>_uhrzeit" id="<%= kanal %>-uhrzeit" value="<%= t.eigeneUhrzeit %>" placeholder="<%= t.uhrzeit %>" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
               </div>
-              <div class="einst-zeile einst-zeile-zeit">
+              <div class="einst-zeile einst-zeile-zeit einst-zeile-wochentag">
                 <label for="<%= kanal %>-wochentag">Wochentag</label>
                 <select class="form-select einst-feld-breit" name="<%= kanal %>_wochentag" id="<%= kanal %>-wochentag">
                   <option value="" <%= t.eigenerWochentag == null ? 'selected' : '' %>>Standard (<%= wochentage[t.wochentag - 1] %>)</option>
@@ -132,7 +132,7 @@
                 </select>
               </div>
             </div>
-            <p class="einst-fuss"><%= erklaerung %> Uhrzeit im Viertelstundenraster; leer = Standardzeit. Wochentag nur bei «Wöchentlich».</p>
+            <p class="einst-fuss"><%= erklaerung %> Uhrzeit im Viertelstundenraster; leer = Standardzeit. Der Wochentag erscheint nur bei «Wöchentlich».</p>
           <% }) %>
 
           <h2 class="h5 einst-titel">Ruhezeit im Chat</h2>

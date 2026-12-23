@@ -71,6 +71,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       wochentag,
       standardBezeichnung: BEZEICHNUNG[standard],
       standardSofort: standard === 'sofort',
+      standardTaeglich: standard === 'taeglich',
       standardText: standard === 'sofort' ? 'Sofort' : standard === 'taeglich' ? `Täglich um ${zeit}` : `Wöchentlich am ${wochentag} um ${zeit}`,
       zeigeHinweis: frist != null && buendelungStunden(effektiv) > frist,
       zugestellt,
@@ -252,7 +253,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     if (getChatRaum(db, id)?.status === 'aktiv') {
       for (const bereich of CHAT_BEREICHE) setzeKanalWahl(db, id, bereich, 'chat', chatBereiche.includes(bereich));
     }
-    // Uhrzeit/Wochentag speichern, ohne die bereits gespeicherte Taktung anzutasten.
+    // Mail: Taktung samt Uhrzeit/Wochentag über speichereMailTaktung (nur wenn das Formular sie sendet), sonst bleibt die gespeicherte Taktung; Chat: Taktung aus dem Formular, Uhrzeit/Wochentag immer.
     let vorher = null;
     for (const kanal of ['mail', 'chat']) {
       if (kanal === 'mail' && mailWert !== null) {

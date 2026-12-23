@@ -5,7 +5,7 @@ import { STATUS_ANZEIGE } from './exportUebersicht.js';
 
 const REINES_DATUM = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-// 'TT.MM.JJJJ' aus ISO-Datum oder ISO-Zeitpunkt (Zeitpunkte in Ortszeit Europe/Zurich); leer oder ungültig ergibt ''.
+// 'TT.MM.JJJJ' aus ISO-Datum oder ISO-Zeitpunkt (Zeitpunkte in Ortszeit Europe/Zurich); leer oder nicht lesbar ergibt ''. Kalendarisch unmögliche Tage wie der 30.02. werden nicht erkannt (JS-Date rollt sie weiter), das Datum wird dann unverändert formatiert.
 export function datum(wert) {
   if (typeof wert !== 'string' || !wert) return '';
   const rein = REINES_DATUM.exec(wert);

@@ -25,39 +25,42 @@
         <input type="text" class="form-control" id="titel" name="titel" maxlength="<%= maxLen.einzeilig %>" value="<%= values.titel || '' %>">
       </div>
 
-      <% /* Spalten: Handy untereinander, ab md 6/3/3 + 6/4/2. Ab xl zwei Zeilen (4/2/2/4 + 6/auto): in
-     einer Zeile blieb für "Beleg" nur col-xl-2 (~160 px) — die Dateiauswahl "Datei auswählen | Keine
-     ausgewählt" braucht ~370 px und wurde abgeschnitten. Gleiche Klassen im Zeilen-Template unten. */ %>
-      <div id="positionen-container">
-        <% values.positionen.forEach((pos) => { %>
-          <div class="row g-2 mb-3 pb-3 border-bottom align-items-start position-zeile">
-            <div class="col-md-6 col-xl-4">
-              <label class="form-label small">Konto</label>
-              <select class="form-select" name="posKontoId" aria-label="Konto">
-                <option value="">— Konto wählen —</option>
-                <% alleKonten.forEach((k) => { %>
-                  <option value="<%= k.id %>" <%= String(k.id) === pos.kontoId ? 'selected' : '' %>><%= k.kontonummer %> — <%= k.bezeichnung %></option>
-                <% }) %>
-              </select>
+      <% /* Jede Position ist ein Kasten (.position-kasten) mit Kopf «Position N» und leisem ✕; die Felder darin:
+     Handy untereinander, ab md 6/3/3 + 6/4/2. Ab xl zwei Zeilen (4/2/2/4 + 6): in einer Zeile blieb für "Beleg" zu
+     wenig Platz — die Dateiauswahl braucht ~370 px. Gleiches Markup baut public/js/spesen-positionen.js für neue Positionen. */ %>
+      <div id="positionen-container" data-max-text="<%= maxLen.text %>">
+        <% values.positionen.forEach((pos, i) => { %>
+          <div class="position-kasten position-zeile">
+            <div class="position-kopf">
+              <h2 class="h5 einst-titel position-titel">Position <span class="position-nr"><%= i + 1 %></span></h2>
+              <button type="button" class="btn btn-link zeile-entfernen position-x" aria-label="Position <%= i + 1 %> entfernen"><span aria-hidden="true">&#10005;</span></button>
             </div>
-            <div class="col-md-3 col-xl-2">
-              <label class="form-label small">Betrag CHF</label>
-              <input type="text" inputmode="decimal" class="form-control" name="posBetrag" aria-label="Betrag in Franken" value="<%= pos.betrag || '' %>" placeholder="z.B. 61.75">
-            </div>
-            <div class="col-md-3 col-xl-2">
-              <label class="form-label small">Auslage-Datum</label>
-              <input type="date" class="form-control" name="posAuslageDatum" aria-label="Auslage-Datum" value="<%= pos.auslageDatum || '' %>">
-            </div>
-            <div class="col-md-6 col-xl-4">
-              <label class="form-label small">Verwendungszweck</label>
-              <input type="text" class="form-control" name="posBeschreibung" aria-label="Verwendungszweck" maxlength="<%= maxLen.text %>" value="<%= pos.beschreibung || '' %>">
-            </div>
-            <div class="col-md-4 col-xl-6">
-              <label class="form-label small">Beleg</label>
-              <input type="file" class="form-control position-beleg-input" aria-label="Beleg (PDF, PNG oder JPEG)" accept="application/pdf,image/png,image/jpeg" required>
-            </div>
-            <div class="col-md-2 col-xl-auto align-self-xl-end d-flex align-items-end position-entfernen">
-              <button type="button" class="btn btn-outline-danger btn-sm zeile-entfernen">Entfernen</button>
+            <div class="row g-2 position-felder">
+              <div class="col-md-6 col-xl-4">
+                <label class="form-label small">Konto</label>
+                <select class="form-select" name="posKontoId" aria-label="Konto">
+                  <option value="">— Konto wählen —</option>
+                  <% alleKonten.forEach((k) => { %>
+                    <option value="<%= k.id %>" <%= String(k.id) === pos.kontoId ? 'selected' : '' %>><%= k.kontonummer %> — <%= k.bezeichnung %></option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="col-md-3 col-xl-2">
+                <label class="form-label small">Betrag CHF</label>
+                <input type="text" inputmode="decimal" class="form-control" name="posBetrag" aria-label="Betrag in Franken" value="<%= pos.betrag || '' %>" placeholder="z.B. 61.75">
+              </div>
+              <div class="col-md-3 col-xl-2">
+                <label class="form-label small">Auslage-Datum</label>
+                <input type="date" class="form-control" name="posAuslageDatum" aria-label="Auslage-Datum" value="<%= pos.auslageDatum || '' %>">
+              </div>
+              <div class="col-md-6 col-xl-4">
+                <label class="form-label small">Verwendungszweck</label>
+                <input type="text" class="form-control" name="posBeschreibung" aria-label="Verwendungszweck" maxlength="<%= maxLen.text %>" value="<%= pos.beschreibung || '' %>">
+              </div>
+              <div class="col-12 col-xl-6">
+                <label class="form-label small">Beleg</label>
+                <input type="file" class="form-control position-beleg-input" aria-label="Beleg (PDF, PNG oder JPEG)" accept="application/pdf,image/png,image/jpeg" required>
+              </div>
             </div>
           </div>
         <% }) %>
@@ -71,6 +74,7 @@
       </template>
 
       <button type="button" id="zeile-hinzufuegen" class="btn btn-outline-secondary btn-sm mb-3" data-max-positionen="<%= locals.maxPositionen || 25 %>">+ Position hinzufügen</button>
+      <p id="positionen-total" class="positionen-total" hidden>Total CHF <span id="positionen-total-wert">0.00</span></p>
       <p id="positionen-grenze" class="form-text" hidden>Eine Abrechnung kann höchstens <%= locals.maxPositionen || 25 %> Positionen haben. Für weitere Auslagen reiche bitte eine zweite Abrechnung ein.</p>
       <% if (locals.belegGrenzen) { %>
         <p class="form-text">Jede Datei darf höchstens <%= belegGrenzen.dateiMb %> MB gross sein, Bilder höchstens <%= belegGrenzen.megapixel %> Megapixel, alle Belege zusammen höchstens <%= belegGrenzen.gesamtMb %> MB. Ist ein Foto zu gross, verkleinere es oder lade ein PDF hoch.</p>
@@ -81,77 +85,5 @@
       </div>
     </form>
 
-  <script nonce="<%= locals.cspNonce %>">
-    (function () {
-      // Sourced from the unconditionally-rendered <template> above, not from a live
-      // '.position-zeile select' — the form can be re-rendered with zero position rows (e.g.
-      // after "Mindestens eine Position ist erforderlich." following a submit with every row
-      // removed), and reading from a row that may not exist would throw here at script-load time,
-      // before either handler below ever gets a chance to bind.
-      var kontoOptionenTemplate = document.getElementById('konto-optionen-template');
-      var kontoOptionsHtml = kontoOptionenTemplate ? kontoOptionenTemplate.innerHTML : '';
-
-      var hinzufuegenBtn = document.getElementById('zeile-hinzufuegen');
-      var grenzeHinweis = document.getElementById('positionen-grenze');
-      var maxPositionen = hinzufuegenBtn ? Number(hinzufuegenBtn.dataset.maxPositionen) : 0;
-
-      // Ist die Obergrenze erreicht, wird der Knopf gesperrt und der Grund steht daneben (der Server prüft dieselbe Grenze).
-      function grenzePruefen() {
-        if (!hinzufuegenBtn || !maxPositionen) return;
-        var voll = document.querySelectorAll('.position-zeile').length >= maxPositionen;
-        hinzufuegenBtn.disabled = voll;
-        if (grenzeHinweis) grenzeHinweis.hidden = !voll;
-      }
-
-      function zeileEntfernenBinden(zeile) {
-        var entfernenBtn = zeile.querySelector('.zeile-entfernen');
-        if (entfernenBtn) {
-          entfernenBtn.addEventListener('click', function () {
-            zeile.remove();
-            grenzePruefen();
-          });
-        }
-      }
-
-      document.querySelectorAll('.position-zeile').forEach(zeileEntfernenBinden);
-      grenzePruefen();
-
-      if (hinzufuegenBtn) {
-        hinzufuegenBtn.addEventListener('click', function () {
-          var zeile = document.createElement('div');
-          zeile.className = 'row g-2 mb-3 pb-3 border-bottom align-items-start position-zeile';
-          zeile.innerHTML =
-            '<div class="col-md-6 col-xl-4"><label class="form-label small">Konto</label>' +
-            '<select class="form-select" name="posKontoId" aria-label="Konto">' + kontoOptionsHtml + '</select></div>' +
-            '<div class="col-md-3 col-xl-2"><label class="form-label small">Betrag CHF</label>' +
-            '<input type="text" inputmode="decimal" class="form-control" name="posBetrag" aria-label="Betrag in Franken" placeholder="z.B. 61.75"></div>' +
-            '<div class="col-md-3 col-xl-2"><label class="form-label small">Auslage-Datum</label>' +
-            '<input type="date" class="form-control" name="posAuslageDatum" aria-label="Auslage-Datum"></div>' +
-            '<div class="col-md-6 col-xl-4"><label class="form-label small">Verwendungszweck</label>' +
-            '<input type="text" class="form-control" name="posBeschreibung" aria-label="Verwendungszweck" maxlength="<%= maxLen.text %>"></div>' +
-            '<div class="col-md-4 col-xl-6"><label class="form-label small">Beleg</label>' +
-            '<input type="file" class="form-control position-beleg-input" aria-label="Beleg (PDF, PNG oder JPEG)" accept="application/pdf,image/png,image/jpeg" required></div>' +
-            '<div class="col-md-2 col-xl-auto align-self-xl-end d-flex align-items-end position-entfernen"><button type="button" class="btn btn-outline-danger btn-sm zeile-entfernen">Entfernen</button></div>';
-          var container = document.getElementById('positionen-container');
-          if (container) container.appendChild(zeile);
-          zeileEntfernenBinden(zeile);
-          grenzePruefen();
-        });
-      }
-
-      // Rename each row's file input to a positional fieldname right before submit, matching
-      // current DOM order — native <input type="file"> with nothing selected is omitted
-      // entirely from the multipart body, so positional array alignment (req.files vs.
-      // posKontoId[i]) can't be relied on otherwise. Same trick as public/js/aufsplitten-assistent.js.
-      var form = document.querySelector('form[action="/spesen"]');
-      if (form) {
-        form.addEventListener('submit', function () {
-          document.querySelectorAll('.position-zeile').forEach(function (zeile, i) {
-            var fileInput = zeile.querySelector('.position-beleg-input');
-            if (fileInput) fileInput.name = 'posBeleg_' + i;
-          });
-        });
-      }
-    })();
-  </script>
+  <script src="/js/spesen-positionen.js?v=<%= locals.assetVersion || 0 %>" defer></script>
 <%- include('_seite_ende') %>

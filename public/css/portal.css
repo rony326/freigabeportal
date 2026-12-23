@@ -1379,3 +1379,17 @@ a.einst-zeile:focus-visible { outline: 2px solid var(--akzent, var(--bs-link-col
 }
 /* Gefahrenbereich (Konto deaktivieren): dezent rot gerahmt, die Aktion steht bewusst nicht in der Listenzeile. */
 .einst-gruppe-gefahr { border-color: color-mix(in srgb, var(--bs-danger) 45%, var(--bs-border-color)); }
+
+/* ---------- Spesen einreichen: Positionen als Kästen (views/spesen-neu.ejs, public/js/spesen-positionen.js) ---------- */
+.position-kasten { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: var(--radius-gruppe); padding: .25rem 1rem 1rem; margin-bottom: 1rem; }
+.position-kopf { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.position-kasten .position-titel { margin: 0; }
+.position-x { min-width: 44px; min-height: 44px; padding: 0; color: var(--bs-secondary-color); text-decoration: none; }
+.position-x:hover, .position-x:focus-visible { color: var(--bs-danger); }
+.positionen-total { text-align: right; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 0 0 1rem; }
+@keyframes position-einblenden { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
+@keyframes position-einblenden-ruhig { from { opacity: 0; } to { opacity: 1; } }
+.position-neu { animation: position-einblenden .25s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .position-neu { animation-name: position-einblenden-ruhig; }
+}

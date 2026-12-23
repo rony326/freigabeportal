@@ -696,13 +696,17 @@ test('Gestaltung: every Spesen position field has a programmatic label, in the r
   seedDefaults(db);
   seedGrundlagen(db);
   const res = await request(buildTestApp(db, createStubMailer())).get('/spesen/neu').set('x-test-person-id', '5');
+  const skript = readFileSync(new URL('../../public/js/spesen-positionen.js', import.meta.url), 'utf8');
   for (const [name, label] of [['posKontoId', 'Konto'], ['posBetrag', 'Betrag in Franken'], ['posAuslageDatum', 'Auslage-Datum'], ['posBeschreibung', 'Verwendungszweck']]) {
     const treffer = res.text.match(new RegExp(`name="${name}"`, 'g')).length;
     const beschriftet = (res.text.match(new RegExp(`name="${name}"[^>]*aria-label="${label}"`, 'g')) || []).length;
     assert.equal(beschriftet, treffer, name);
-    assert.ok(treffer >= 3, `${name}: two rows and the template`);
+    assert.ok(treffer >= 2, `${name}: two rendered rows`);
+    // Neue Positionen baut public/js/spesen-positionen.js mit denselben Beschriftungen.
+    assert.match(skript, new RegExp(`name="${name}"[^>]*aria-label="${label}"`), `${name}: Zeilen-Markup im Skript`);
   }
-  assert.equal((res.text.match(/position-beleg-input"[^>]*aria-label="Beleg \(PDF, PNG oder JPEG\)"/g) || []).length, 3);
+  assert.equal((res.text.match(/position-beleg-input"[^>]*aria-label="Beleg \(PDF, PNG oder JPEG\)"/g) || []).length, 2);
+  assert.match(skript, /position-beleg-input"[^>]*aria-label="Beleg \(PDF, PNG oder JPEG\)"/);
   db.close();
 });
 

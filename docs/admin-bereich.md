@@ -125,6 +125,18 @@ Die Seite ist rein lesend. Auf der Statusseite führt «Öffnen» bei der Prüfu
 
 Jeder Bereich hat genau ein Recht, das einer Gruppe oder einer Person zugewiesen werden kann; nur `gruppenrechte_verwalten` ist fest für `superadmin` und nicht vergebbar (siehe [auth-und-rechte.md](auth-und-rechte.md)).
 
+## Knöpfe
+
+Die Admin-Seiten (und die übrigen Portalseiten) folgen einer festen Knopfregel:
+
+- **Hauptaktion:** höchstens eine je Seite, `btn-primary` (im Seitenkopf `btn-primary btn-sm`).
+- **Zeilenaktion** in Listen und Tabellen: `btn-outline-primary btn-sm` (z. B. «Bearbeiten», «Reaktivieren», «Rechte bearbeiten»).
+- **Neutral oder zurück:** `btn-outline-secondary`.
+- **Destruktive Aktionen** (deaktivieren, löschen) stehen **nicht in Listenzeilen**, sondern auf der Bearbeiten-Seite in einer eigenen, dezent rot gerahmten Gruppe (`.einst-gruppe-gefahr`, z. B. «Konto deaktivieren») und fragen vorher nach (`data-bestaetigen`).
+- **Filter** mit Zählern sind Knöpfe (`btn-dark` für die gewählte Ansicht, sonst `btn-outline-secondary`), wie bei den Personen und den Konten («Aktiv 12 · Inaktiv 2 · Alle 14»).
+
+GET-Filterformulare (`.filterzeile`) sind am Handy eingeklappt («Filter · N aktiv», `views/_filter_klappe.ejs`) und ab 576 px immer offen.
+
 ## Konten (`/admin/konten`)
 
 Verwaltet die Kostenstellen ("Konten") mit ihren vier Rollen (Freigeber
@@ -132,7 +144,7 @@ Verwaltet die Kostenstellen ("Konten") mit ihren vier Rollen (Freigeber
 unterschiedliche, aktive Personen; eine bereits zugewiesene, in
 ChurchTools nicht mehr auflösbare Person bleibt erhalten, kann aber nicht
 neu zugewiesen werden. Konten lassen sich deaktivieren statt löschen
-(historische Rechnungen bleiben referenzierbar).
+(historische Rechnungen bleiben referenzierbar). «Konto deaktivieren» (bzw. bei einem inaktiven Konto «Reaktivieren») steht auf der Bearbeiten-Seite; die Liste filtert mit Knöpfen «Aktiv · Inaktiv · Alle» (`?inaktiv=1`, `?alle=1`) und zeigt in der Zeile nur «Bearbeiten» (inaktive Konten zusätzlich «Reaktivieren»).
 
 Eine **Kontonummer gibt es nur einmal**, auch gegenüber deaktivierten Konten («Reaktiviere
 dieses Konto, statt ein zweites anzulegen»). Nach dem **Deaktivieren** zeigt die Liste, was

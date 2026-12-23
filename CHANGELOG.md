@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.23] – 2026-12-23
+
+Release Notes: [docs/releases/v1.4.23.md](docs/releases/v1.4.23.md). Keine Migration, keine neuen Umgebungsvariablen.
+
+- Politur nach dem Design-Durchgang: Rand-Schatten breiter Tabellen werden sichtbar, die Auswahlkarten bei Konflikten blenden ihren Hintergrund aus, ein deaktivierter Schalter zeigt keinen Zeiger mehr, das Filter-Skript wird je Seite nur einmal geladen.
+
 ## [1.4.22] – 2026-12-23
 
 Release Notes: [docs/releases/v1.4.22.md](docs/releases/v1.4.22.md). Keine Migration, keine neuen Umgebungsvariablen.

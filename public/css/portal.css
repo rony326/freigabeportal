@@ -614,6 +614,7 @@ h1 .beleg-nr {
 .einst-schalter { min-height: 44px; cursor: pointer; }
 .einst-schalter.form-switch { padding: 0; }
 .einst-schalter.form-switch .form-check-input { margin: 0; float: none; cursor: pointer; }
+.einst-schalter:has(:disabled), .einst-schalter .form-check-input:disabled { cursor: default; }
 .einst-schalterspalte.text-muted { white-space: nowrap; }
 .einst-feld-schmal { width: 7rem; max-width: 100%; text-align: right; }
 .einst-feld-breit { width: 14rem; max-width: 60%; }
@@ -1322,6 +1323,7 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 .v-kk { background: var(--bs-secondary-bg-subtle); color: var(--bs-secondary-text-emphasis); }
 
 /* ---------- Breite Tabellen am Handy: Rand-Schatten als Scroll-Hinweis, Kreditkarten-Formular im Pool ---------- */
+.tabelle-hinweis > .table { --bs-table-bg: transparent; } /* Zellen decken sonst die Rand-Schatten des Containers ab */
 .tabelle-hinweis {
   background:
     linear-gradient(to right, var(--bs-body-bg) 30%, transparent) left center / 2rem 100% no-repeat local,
@@ -1345,7 +1347,8 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
    Gewählte Zeilen (.aktiv/.active) behalten ihre Tönung. */
 .portal-punkt,
 .benachrichtigung-liste .list-group-item,
-.einst-zeile:is(a, label) {
+.einst-zeile:is(a, label),
+.konflikt-wahl {
   transition: background-color .15s ease-out;
 }
 .portal-punkt:active:not(.aktiv),
@@ -1359,7 +1362,7 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 }
 /* Skalierung nur ohne reduzierte Bewegung; transform ist compositor-freundlich. */
 @media (prefers-reduced-motion: no-preference) {
-  .konflikt-wahl { transition: transform .15s ease-out; }
+  .konflikt-wahl { transition: transform .15s ease-out, background-color .15s ease-out; }
   .konflikt-wahl:active { transform: scale(.985); transition: none; }
 }
 

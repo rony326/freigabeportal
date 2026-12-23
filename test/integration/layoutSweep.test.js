@@ -438,3 +438,20 @@ test('Roh-Ausgabe-Sweep: HTML-Bausteine in <% %>-Helfern interpolieren nur inclu
     }
   }
 });
+
+test('Filter-Klappe: Das Skript wird je Seite höchstens einmal eingebunden (Audit-Log mit zwei Klappen)', async () => {
+  const db = openDatabase(':memory:');
+  const agent = await loginBuchhaltung(db, { personId: 9, vorname: 'Super', nachname: 'Admin', buchhaltung: false, admin: true });
+  const res = await agent.get('/admin/audit-log');
+  assert.equal(res.status, 200);
+  assert.equal((res.text.match(/filter-klappe\.js/g) || []).length, 1, 'filter-klappe.js genau einmal');
+  assert.match(res.text, /class="filter-klappe"/);
+  db.close();
+});
+
+test('portal.css: Rand-Schatten der Scroll-Tabellen sichtbar, Konflikt-Wahl blendet Hintergrund aus, deaktivierter Schalter ohne Zeiger', () => {
+  const css = portalCss();
+  assert.match(css, /\.tabelle-hinweis > \.table \{ --bs-table-bg: transparent;/);
+  assert.match(cssRegel(css, '@media (prefers-reduced-motion: no-preference) {\n  .konflikt-wahl'), /background-color \.15s/);
+  assert.match(css, /\.einst-schalter:has\(:disabled\)[^{]*\{ cursor: default; \}/);
+});

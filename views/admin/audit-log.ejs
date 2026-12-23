@@ -83,7 +83,7 @@
     <% } %>
     <h2 class="h5">Freigaben und Löschungen</h2>
 
-    <%- include('../_filter_klappe', { aktiv: ['person', 'konto', 'typ', 'von', 'bis', 'q'].filter((k) => query[k]).length }) %>
+    <%- include('../_filter_klappe', { aktiv: ['person', 'konto', 'typ', 'von', 'bis', 'q'].filter((k) => query[k]).length, skript: !(aenderungen.length || historie.gefiltert) }) %>
     <form method="get" class="filterzeile">
       <div class="col-auto">
         <select class="form-select" name="person">

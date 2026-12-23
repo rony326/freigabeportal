@@ -55,7 +55,7 @@ test('Superadmin sieht in der Übersicht genau die Ziele der Seitenleiste, in de
 
 test('Gruppentitel stehen wie in der Seitenleiste und jede Zeile hat Symbol, Beschreibung und Chevron', async () => {
   const { res, db } = await melde({ gruppe: 'admin' });
-  const titel = [...res.text.matchAll(/<h2 class="einst-titel[^"]*">([^<]+)<\/h2>/g)].map((m) => m[1]);
+  const titel = [...res.text.matchAll(/<h2 class="h5 einst-titel">([^<]+)<\/h2>/g)].map((m) => m[1]);
   assert.deepEqual(titel, ['Vorgänge', 'Stammdaten', 'Einstellungen', 'Betrieb']);
   const zeilenHtml = [...res.text.matchAll(/<a class="einst-zeile[^"]*" href="[^"]+"[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
   assert.equal(zeilenHtml.length, zeilen(res.text).length);

@@ -26,7 +26,7 @@
     <% } %>
     <%# Gruppen und Reihenfolge wie die Seitenleiste (services/navigation.js); `uebersicht` ist schon nach Rechten gefiltert. %>
     <% uebersicht.forEach((gruppe) => { %>
-      <h2 class="einst-titel"><%= gruppe.titel %></h2>
+      <h2 class="h5 einst-titel"><%= gruppe.titel %></h2>
       <div class="einst-gruppe">
         <% gruppe.punkte.forEach((punkt) => { const pille = pillen[punkt.href]; %>
         <a class="einst-zeile" href="<%= punkt.href %>">

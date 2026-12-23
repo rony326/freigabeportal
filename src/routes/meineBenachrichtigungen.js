@@ -70,6 +70,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       zeit,
       wochentag,
       standardBezeichnung: BEZEICHNUNG[standard],
+      standardSofort: standard === 'sofort',
       standardText: standard === 'sofort' ? 'Sofort' : standard === 'taeglich' ? `Täglich um ${zeit}` : `Wöchentlich am ${wochentag} um ${zeit}`,
       zeigeHinweis: frist != null && buendelungStunden(effektiv) > frist,
       zugestellt,
@@ -100,12 +101,15 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     const takt = (kanal) => {
       const row = getKanalTakt(db, id, kanal);
       // `uhrzeit`/`wochentag` = wirksamer Standard (nur als Platzhalter); `eigene…` = die gespeicherte eigene Angabe (leer = Standard).
+      // Mail: massgebend ist die Wahl der Person (beide Speicher sind gleich gehalten).
+      const gespeichert = kanal === 'mail' ? (BENACHRICHTIGUNG_WERTE.includes(person.benachrichtigung) ? person.benachrichtigung : 'standard') : row?.taktung ?? 'standard';
       const t = {
-        zeile: row?.taktung ?? 'standard', ...taktFuer(db, id, kanal),
+        zeile: gespeichert, ...taktFuer(db, id, kanal),
         eigeneUhrzeit: row?.uhrzeit ?? '', eigenerWochentag: row?.wochentag ?? null,
       };
       if (!ein) return t;
       if (kanal === 'chat' && TAKTUNGEN.includes(ein.chat_taktung)) t.zeile = ein.chat_taktung;
+      if (kanal === 'mail' && TAKTUNGEN.includes(ein.benachrichtigung)) t.zeile = ein.benachrichtigung;
       if (ein[`${kanal}_uhrzeit`] != null) t.eigeneUhrzeit = String(ein[`${kanal}_uhrzeit`]);
       if (ein[`${kanal}_wochentag`] != null) t.eigenerWochentag = /^[1-7]$/.test(String(ein[`${kanal}_wochentag`])) ? Number(ein[`${kanal}_wochentag`]) : null;
       return t;
@@ -123,6 +127,31 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       ruheBis: ein ? String(ein.ruhe_bis ?? '') : person.chat_ruhezeit_bis ?? '',
       meldung: extra.meldung ?? null,
     };
+  }
+
+  // Mail-Taktung speichern (Formular `POST /` und `POST /kanaele`): beide Speicher gleich halten, danach bei «sofort» Wartendes zustellen.
+  // `zeit` = { uhrzeit, wochentag } aus dem Formular; ohne Angabe bleiben die gespeicherten Werte.
+  async function speichereMailTaktung(person, eingabe, zeit = null) {
+    const vorher = benachrichtigungFuer(db, person.email);
+    const neu = eingabe === 'standard' ? null : eingabe;
+    inTransaktion(db, () => {
+      setzeBenachrichtigung(db, person.churchtools_person_id, neu);
+      const zeile = getKanalTakt(db, person.churchtools_person_id, 'mail');
+      setzeKanalTakt(db, person.churchtools_person_id, 'mail', {
+        taktung: neu,
+        uhrzeit: zeit ? zeit.uhrzeit : zeile?.uhrzeit ?? null,
+        wochentag: zeit ? zeit.wochentag : zeile?.wochentag ?? null,
+      });
+    });
+    // Wer auf "sofort" wechselt, soll Wartendes nicht erst am nächsten Digest-Lauf bekommen.
+    let zugestellt = 0;
+    let flushFehler = false;
+    if (hatAdresse(person) && benachrichtigungFuer(db, person.email) === 'sofort') {
+      const ergebnis = await stelleWartendeSofortZu(db, config, mailer, person.email, { vorher });
+      zugestellt = ergebnis.zugestellt;
+      flushFehler = ergebnis.fehlgeschlagen > 0;
+    }
+    return [zugestellt ? `zugestellt=${zugestellt}` : '', flushFehler ? 'flushFehler=1' : ''].filter(Boolean);
   }
 
   const MELDUNGEN = {
@@ -144,7 +173,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     render(res, person, {
       zugestellt: Number.isInteger(zugestellt) && zugestellt > 0 ? zugestellt : 0,
       flushFehler: req.query.flushFehler === '1',
-      meldung: MELDUNGEN[req.query.ok] ?? null,
+      meldung: zugestellt > 0 ? null : MELDUNGEN[req.query.ok] ?? null,
     });
   }));
 
@@ -186,7 +215,11 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     const chatBereiche = liste(b.chat_bereich);
     if ([...mailBereiche, ...chatBereiche].some((x) => !BEREICHE.includes(x))) return fail('Unbekannter Bereich.');
 
-    // Uhrzeit/Wochentag je Kanal; die Taktung selbst steuert für Mail nur das Formular oben (POST /).
+    // Mail-Taktung (Auswahl «Wie oft»); fehlt der Wert (alte Clients), bleibt sie unverändert.
+    const mailWert = b.benachrichtigung == null ? null : String(b.benachrichtigung);
+    if (mailWert !== null && mailWert !== 'standard' && !BENACHRICHTIGUNG_WERTE.includes(mailWert)) return fail('Bitte eine der angebotenen Möglichkeiten wählen.');
+
+    // Uhrzeit/Wochentag je Kanal.
     const takt = {};
     for (const kanal of ['mail', 'chat']) {
       const uhrzeit = String(b[`${kanal}_uhrzeit`] ?? '');
@@ -211,14 +244,19 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       for (const bereich of CHAT_BEREICHE) setzeKanalWahl(db, id, bereich, 'chat', chatBereiche.includes(bereich));
     }
     // Uhrzeit/Wochentag speichern, ohne die bereits gespeicherte Taktung anzutasten.
+    let query = [];
     for (const kanal of ['mail', 'chat']) {
+      if (kanal === 'mail' && mailWert !== null) {
+        query = await speichereMailTaktung(person, mailWert, takt.mailZeit);
+        continue;
+      }
       const z = takt[`${kanal}Zeit`];
       const bisher = getKanalTakt(db, id, kanal);
       const taktung = kanal === 'chat' && takt.chat ? takt.chat.taktung : bisher?.taktung ?? null;
       setzeKanalTakt(db, id, kanal, { taktung, uhrzeit: z.uhrzeit, wochentag: z.wochentag });
     }
     setzeRuhezeit(db, id, von || null, bis || null);
-    res.redirect('/meine-benachrichtigungen?ok=gespeichert');
+    res.redirect(`/meine-benachrichtigungen?ok=gespeichert${query.length ? `&${query.join('&')}` : ''}`);
   }));
 
   router.post('/', csrfProtection, asyncHandler(async (req, res, next) => {
@@ -228,24 +266,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       if (eingabe !== 'standard' && !BENACHRICHTIGUNG_WERTE.includes(eingabe)) {
         return render(res, person, { status: 422, fehler: 'Bitte eine der angebotenen Möglichkeiten wählen.' });
       }
-      const vorher = benachrichtigungFuer(db, person.email);
-      const neu = eingabe === 'standard' ? null : eingabe;
-      // Beide Speicher gleich halten (Taktung Mail im Kanal-Modell); Uhrzeit/Wochentag/Digest-Stand bleiben.
-      inTransaktion(db, () => {
-        setzeBenachrichtigung(db, person.churchtools_person_id, neu);
-        const zeile = getKanalTakt(db, person.churchtools_person_id, 'mail');
-        setzeKanalTakt(db, person.churchtools_person_id, 'mail', { taktung: neu, uhrzeit: zeile?.uhrzeit ?? null, wochentag: zeile?.wochentag ?? null });
-      });
-
-      // Wer auf "sofort" wechselt, soll Wartendes nicht erst am nächsten Digest-Lauf bekommen.
-      let zugestellt = 0;
-      let flushFehler = false;
-      if (hatAdresse(person) && benachrichtigungFuer(db, person.email) === 'sofort') {
-        const ergebnis = await stelleWartendeSofortZu(db, config, mailer, person.email, { vorher });
-        zugestellt = ergebnis.zugestellt;
-        flushFehler = ergebnis.fehlgeschlagen > 0;
-      }
-      const query = [zugestellt ? `zugestellt=${zugestellt}` : '', flushFehler ? 'flushFehler=1' : ''].filter(Boolean).join('&');
+      const query = (await speichereMailTaktung(person, eingabe)).join('&');
       res.redirect(`/meine-benachrichtigungen${query ? `?${query}` : ''}`);
     } catch (err) {
       next(err);

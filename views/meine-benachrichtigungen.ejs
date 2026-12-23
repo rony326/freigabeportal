@@ -21,6 +21,7 @@
           <div class="alert alert-info">Deine Adresse wird mit anderen Personen geteilt; es gilt: <%= geteilt %> (die kürzeste Bündelung aller Personen mit dieser Adresse).</div>
         <% } %>
 
+        <% if (!locals.chat) { %>
         <form method="post" action="/meine-benachrichtigungen">
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
           <h2 class="h5 einst-titel">Mail: Wie oft?</h2>
@@ -43,8 +44,10 @@
           <% } %>
           <button type="submit" class="btn btn-primary mt-3">Speichern</button>
         </form>
-
-        <% if (locals.chat) { %>
+        <% } else { %>
+        <% if (zeigeHinweis) { %>
+          <div class="alert alert-warning">Bei dieser Bündelung siehst du neue Aufgaben eventuell erst nach der Erinnerung — Erinnerungen kommen trotzdem sofort.</div>
+        <% } %>
         <h2 class="h5 einst-titel einst-titel-gross" id="chat">CT-Chat</h2>
         <p class="einst-fuss einst-fuss-oben">Optional kannst du Benachrichtigungen zusätzlich im ChurchTools-Chat erhalten. Der Chat ist einseitig: Antworten werden nicht gelesen. Sicherheits- und Systemmeldungen sowie Mails mit Anhang kommen immer per Mail.</p>
         <% if (chat.meldung) { %>
@@ -76,7 +79,7 @@
         <form method="post" action="/meine-benachrichtigungen/kanaele">
           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
 
-          <h2 class="h5 einst-titel">Was kommt wohin?</h2>
+          <h2 class="h5 einst-titel">Wohin soll was kommen?</h2>
           <div class="einst-gruppe">
             <div class="einst-zeile einst-kopfzeile" aria-hidden="true">
               <span class="einst-name">Bereich</span>
@@ -103,24 +106,23 @@
           <% } %>
 
           <% const wochentage = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']; %>
-          <% [['mail', 'Zusammenfassung Mail', chat.mailTakt], ['chat', 'Zusammenfassung Chat', chat.chatTakt]].forEach(([kanal, titel, t]) => { %>
+          <% [['mail', 'Wie oft? · Mail', chat.mailTakt, 'benachrichtigung', 'Sofort: jede Nachricht einzeln. Täglich oder Wöchentlich: eine Zusammenfassung zur gewählten Zeit. Erinnerungen, Eskalationen und Sicherheitsmeldungen kommen immer sofort.'],
+              ['chat', 'Wie oft? · Chat', chat.chatTakt, 'chat_taktung', 'Sofort: jede Nachricht einzeln. Täglich oder Wöchentlich: eine Zusammenfassung zur gewählten Zeit. Zeiten in der Ruhezeit warten bis zu deren Ende. Sicherheitsmeldungen kommen immer sofort.']].forEach(([kanal, titel, t, feld, erklaerung]) => { %>
             <h2 class="h5 einst-titel"><%= titel %></h2>
             <div class="einst-gruppe">
-              <% if (kanal === 'chat') { %>
               <div class="einst-zeile">
                 <label for="<%= kanal %>-taktung">Wie oft</label>
-                <select class="form-select einst-feld-breit" name="<%= kanal %>_taktung" id="<%= kanal %>-taktung">
-                  <% [['standard', 'Standard der Gemeinde'], ['sofort', 'Sofort'], ['taeglich', 'Täglich'], ['woechentlich', 'Wöchentlich']].forEach(([w, text]) => { %>
-                    <option value="<%= w %>" <%= t.zeile === w ? 'selected' : '' %>><%= text %></option>
+                <select class="form-select einst-feld-breit" name="<%= feld %>" id="<%= kanal %>-taktung">
+                  <% [['standard', 'Standard der Gemeinde (' + standardBezeichnung + ')'], ['sofort', 'Sofort'], ['taeglich', 'Täglich'], ['woechentlich', 'Wöchentlich']].forEach(([w, text]) => { %>
+                    <option value="<%= w %>"<%= w === 'standard' && standardSofort ? ' data-sofort' : '' %> <%= t.zeile === w ? 'selected' : '' %>><%= text %></option>
                   <% }) %>
                 </select>
               </div>
-              <% } %>
-              <div class="einst-zeile">
+              <div class="einst-zeile einst-zeile-zeit">
                 <label for="<%= kanal %>-uhrzeit">Uhrzeit</label>
                 <input type="text" class="form-control einst-feld-schmal" name="<%= kanal %>_uhrzeit" id="<%= kanal %>-uhrzeit" value="<%= t.eigeneUhrzeit %>" placeholder="<%= t.uhrzeit %>" pattern="([01][0-9]|2[0-3]):(00|15|30|45)" inputmode="numeric">
               </div>
-              <div class="einst-zeile">
+              <div class="einst-zeile einst-zeile-zeit">
                 <label for="<%= kanal %>-wochentag">Wochentag</label>
                 <select class="form-select einst-feld-breit" name="<%= kanal %>_wochentag" id="<%= kanal %>-wochentag">
                   <option value="" <%= t.eigenerWochentag == null ? 'selected' : '' %>>Standard (<%= wochentage[t.wochentag - 1] %>)</option>
@@ -130,9 +132,7 @@
                 </select>
               </div>
             </div>
-            <p class="einst-fuss">
-              <%= kanal === 'mail' ? 'Wie oft du Mails bekommst, stellst du oben ein. ' : '' %>Uhrzeit und Wochentag gelten bei «Täglich» bzw. «Wöchentlich». Uhrzeit im Viertelstundenraster; leer = Standardzeit.
-            </p>
+            <p class="einst-fuss"><%= erklaerung %> Uhrzeit im Viertelstundenraster; leer = Standardzeit. Wochentag nur bei «Wöchentlich».</p>
           <% }) %>
 
           <h2 class="h5 einst-titel">Ruhezeit im Chat</h2>
@@ -148,7 +148,7 @@
           </div>
           <p class="einst-fuss">In dieser Zeit gibt es keine Chat-Nachrichten, ausser bei Sicherheitsmeldungen. Beide Felder leer lassen = keine Ruhezeit.</p>
 
-          <button type="submit" class="btn btn-primary mt-3">Chat-Einstellungen speichern</button>
+          <button type="submit" class="btn btn-primary mt-3">Speichern</button>
         </form>
         <% } %>
       </div>

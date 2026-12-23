@@ -211,6 +211,7 @@ test('R14: altes Formular täglich, Chat-Speichern ändert die Mail-Taktung nich
   assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'taeglich');
   const seite = await get(a);
   assert.doesNotMatch(seite.text, /name="mail_taktung"/);
+  assert.equal((seite.text.match(/name="benachrichtigung"/g) ?? []).length, 1);
   await post(a, '/kanaele', { mail_bereich: ['Rechnungen'], mail_uhrzeit: '08:15', chat_taktung: 'sofort', mail_taktung: 'standard' });
   assert.equal(benFuer(db), 'taeglich');
   assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'taeglich');
@@ -309,5 +310,97 @@ test('R15: 422 lässt leere Felder leer', async () => {
   assert.match(r.text, /name="mail_uhrzeit"[^>]*value=""/);
   assert.match(r.text, /name="chat_uhrzeit"[^>]*value=""/);
   assert.match(r.text, /<option value="" selected>Standard/);
+  db.close();
+});
+
+// Task 8: mit Chat genau eine Auswahl «Wie oft» je Kanal, ein Formular.
+test('Task 8: mit Chat nur ein Feld benachrichtigung (Auswahl), keine Radio-Karte', async () => {
+  transport();
+  const { a, db } = app();
+  const t = (await get(a)).text;
+  assert.equal((t.match(/name="benachrichtigung"/g) ?? []).length, 1);
+  assert.match(t, /<select[^>]*name="benachrichtigung"/);
+  assert.doesNotMatch(t, /type="radio"[^>]*name="benachrichtigung"/);
+  assert.doesNotMatch(t, /action="\/meine-benachrichtigungen"/);
+  assert.match(t, /<option value="standard" data-sofort selected>Standard der Gemeinde \(Sofort\)/);
+  db.close();
+});
+
+test('Task 8: ohne Chat bleibt die Radio-Liste mit POST /', async () => {
+  const { a, db } = app();
+  setConfigValue(db, 'chat_aktiv', '0');
+  const t = (await get(a)).text;
+  assert.match(t, /type="radio"[^>]*name="benachrichtigung"/);
+  assert.match(t, /action="\/meine-benachrichtigungen"/);
+  assert.doesNotMatch(t, /<select[^>]*name="benachrichtigung"/);
+  db.close();
+});
+
+test('Task 8: Zeilen Uhrzeit/Wochentag sind als einst-zeile-zeit markiert, Standard sofort trägt data-sofort', async () => {
+  transport();
+  const { a, db } = app();
+  const t = (await get(a)).text;
+  assert.equal((t.match(/einst-zeile-zeit/g) ?? []).length, 4);
+  assert.match(t, /<option value="standard" data-sofort[^>]*>/);
+  db.close();
+});
+
+test('Task 8: /kanaele speichert benachrichtigung in beide Speicher, Uhrzeit wird gesetzt', async () => {
+  transport();
+  const { a, db } = app();
+  const r = await post(a, '/kanaele', { benachrichtigung: 'taeglich', mail_uhrzeit: '08:15', mail_wochentag: '' });
+  assert.equal(r.status, 302);
+  assert.equal(benFuer(db), 'taeglich');
+  assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'taeglich');
+  assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, '08:15');
+  assert.match((await get(a)).text, /<option value="taeglich" selected>/);
+  await post(a, '/kanaele', { benachrichtigung: 'standard' });
+  assert.equal(benFuer(db), null);
+  assert.equal(getKanalTakt(db, '1', 'mail').taktung, null);
+  db.close();
+});
+
+test('Task 8: fehlendes benachrichtigung lässt die Mail-Taktung unverändert', async () => {
+  transport();
+  const { a, db } = app();
+  await alt(a, 'woechentlich');
+  await post(a, '/kanaele', { mail_bereich: ['Rechnungen'] });
+  assert.equal(benFuer(db), 'woechentlich');
+  assert.equal(getKanalTakt(db, '1', 'mail').taktung, 'woechentlich');
+  db.close();
+});
+
+test('Task 8: Wechsel auf sofort über /kanaele stellt Wartendes zu', async () => {
+  transport();
+  const { a, db, mailer } = app();
+  await alt(a, 'taeglich');
+  reiheBenachrichtigungEin(db, { to: 'anna@example.org', typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'X', jobDateiname: 'a.pdf', grund: 'G', link: 'L' } });
+  assert.equal(mailer.sent.length, 0);
+  const r = await post(a, '/kanaele', { benachrichtigung: 'sofort' });
+  assert.equal(r.status, 302);
+  assert.match(r.headers.location, /zugestellt=\d+/);
+  assert.ok(mailer.sent.length >= 1);
+  db.close();
+});
+
+test('Task 8: ungültiger Wert benachrichtigung -> 422, nichts gespeichert, Eingabe bleibt', async () => {
+  transport();
+  const { a, db } = app();
+  const r = await post(a, '/kanaele', { benachrichtigung: 'stuendlich', mail_bereich: ['Spesen'], chat_taktung: 'taeglich' });
+  assert.equal(r.status, 422);
+  assert.match(r.text, /alert-danger/);
+  assert.equal(benFuer(db), null);
+  assert.equal(getKanalTakt(db, '1', 'mail'), null);
+  assert.match(r.text, /<option value="taeglich" selected/);
+  db.close();
+});
+
+test('Task 8: 422 an anderer Stelle behält die gewählte Mail-Taktung', async () => {
+  transport();
+  const { a, db } = app();
+  const r = await post(a, '/kanaele', { benachrichtigung: 'woechentlich', ruhe_von: '22:00', ruhe_bis: '' });
+  assert.equal(r.status, 422);
+  assert.match(r.text, /<option value="woechentlich" selected>/);
+  assert.equal(benFuer(db), null);
   db.close();
 });

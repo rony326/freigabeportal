@@ -158,3 +158,20 @@ test('Kärtchen sehen aus wie die übrigen Bedienelemente: gleicher Eckenradius 
   assert.ok(stil.knopfBreite >= 24, 'Trefferfläche mindestens 24 px');
   await page.close();
 });
+
+test('Meine Benachrichtigungen: Uhrzeit/Wochentag erscheinen nur bei Täglich/Wöchentlich bzw. Standard nicht sofort', async () => {
+  const page = await b.neueSeite('/meine-benachrichtigungen');
+  const select = page.locator('#mail-taktung');
+  if (await select.count() === 0) { await page.close(); return; } // Chat im Beispielbestand nicht verfügbar
+  const zeit = page.locator('#mail-uhrzeit');
+  await select.selectOption('sofort');
+  assert.equal(await zeit.isVisible(), false);
+  await select.selectOption('taeglich');
+  assert.equal(await zeit.isVisible(), true);
+  assert.equal(await page.locator('#mail-wochentag').isVisible(), true);
+  // Chat-Gruppe ist unabhängig.
+  await page.locator('#chat-taktung').selectOption('sofort');
+  assert.equal(await page.locator('#chat-uhrzeit').isVisible(), false);
+  assert.equal(await zeit.isVisible(), true);
+  await page.close();
+});

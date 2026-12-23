@@ -69,8 +69,13 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
 
   // GET /admin/konten – Liste (aktive und inaktive).
   router.get('/', (req, res) => {
+    // Ansicht: aktive (Standard), nur inaktive (?inaktiv=1) oder alle (?alle=1).
     const zeigtAlle = req.query.alle === '1';
-    const konten = listKonten(db, { includeInactive: zeigtAlle }).map((konto) => ({
+    const zeigtInaktive = !zeigtAlle && req.query.inaktiv === '1';
+    const alleKonten = listKonten(db, { includeInactive: true });
+    const zaehler = { aktiv: alleKonten.filter((k) => k.aktiv).length, inaktiv: alleKonten.filter((k) => !k.aktiv).length, alle: alleKonten.length };
+    const sichtbar = zeigtAlle ? alleKonten : alleKonten.filter((k) => (zeigtInaktive ? !k.aktiv : k.aktiv));
+    const konten = sichtbar.map((konto) => ({
       ...konto,
       freigeber1Name: personDisplayName(db, konto.freigeber1_id),
       freigeber2Name: personDisplayName(db, konto.freigeber2_id),
@@ -78,7 +83,7 @@ export function createKontenRouter({ db, csrfProtection = (req, res, next) => ne
     const zahl = (roh) => (/^\d+$/.test(String(roh ?? '')) ? Number(roh) : null);
     res.render('admin/konten-liste', {
       deaktiviert: deaktiviertHinweis(zahl(req.query.deaktiviert)),
-      BUCHUNGSART_LABEL, konten, zeigtAlle, gespeichert: req.query.gespeichert === '1', angelegt: zahl(req.query.angelegt), uebersprungen: zahl(req.query.uebersprungen) ?? 0,
+      BUCHUNGSART_LABEL, konten, zeigtAlle, zeigtInaktive, zaehler, gespeichert: req.query.gespeichert === '1', angelegt: zahl(req.query.angelegt), uebersprungen: zahl(req.query.uebersprungen) ?? 0,
     });
   });
 

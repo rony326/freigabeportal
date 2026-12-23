@@ -1377,3 +1377,5 @@ a.einst-zeile:focus-visible { outline: 2px solid var(--akzent, var(--bs-link-col
 @media (hover: hover) {
   a.einst-zeile:hover { background: var(--bs-secondary-bg); }
 }
+/* Gefahrenbereich (Konto deaktivieren): dezent rot gerahmt, die Aktion steht bewusst nicht in der Listenzeile. */
+.einst-gruppe-gefahr { border-color: color-mix(in srgb, var(--bs-danger) 45%, var(--bs-border-color)); }

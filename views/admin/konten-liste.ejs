@@ -22,13 +22,13 @@
     <% if (angelegt !== null) { %>
       <div class="alert alert-success" role="status"><%= angelegt %> <%= angelegt === 1 ? 'Konto' : 'Konten' %> angelegt<% if (uebersprungen > 0) { %>, <%= uebersprungen %> <%= uebersprungen === 1 ? 'Zeile' : 'Zeilen' %> übersprungen<% } %>.</div>
     <% } %>
-    <p>
-      <% if (zeigtAlle) { %>
-        <a href="/admin/konten">Nur aktive Konten anzeigen</a>
-      <% } else { %>
-        <a href="/admin/konten?alle=1">Auch inaktive Konten anzeigen</a>
-      <% } %>
-    </p>
+    <%# Filter als Knöpfe mit Zählern (wie bei den Personen). ?alle=1 und ?inaktiv=1 bleiben gültige Adressen. %>
+    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Konten filtern">
+      <% const ansicht = zeigtAlle ? 'alle' : (zeigtInaktive ? 'inaktiv' : 'aktiv'); %>
+      <% [['aktiv', 'Aktiv', '/admin/konten'], ['inaktiv', 'Inaktiv', '/admin/konten?inaktiv=1'], ['alle', 'Alle', '/admin/konten?alle=1']].forEach(([schluessel, label, href]) => { %>
+        <a class="btn btn-sm <%= ansicht === schluessel ? 'btn-dark' : 'btn-outline-secondary' %>" href="<%= href %>"<%= ansicht === schluessel ? ' aria-current=true' : '' %>><%= label %> <span class="opacity-75"><%= zaehler[schluessel] %></span></a>
+      <% }) %>
+    </div>
     <div class="table-responsive">
       <table class="table align-middle">
         <thead>
@@ -44,16 +44,11 @@
               <td><%= konto.freigeber2Name %></td>
               <td><%= konto.aktiv ? 'Ja' : 'Nein' %></td>
               <td>
-                <a href="/admin/konten/<%= konto.id %>/bearbeiten" class="btn btn-outline-secondary btn-sm">Bearbeiten</a>
-                <% if (konto.aktiv) { %>
-                  <form method="post" action="/admin/konten/<%= konto.id %>/deaktivieren" class="d-inline" data-bestaetigen="Dieses Konto wird deaktiviert. Es lässt sich dann nicht mehr neu auswählen. Bestehende Vorgänge bleiben unverändert. Du kannst das Konto jederzeit wieder aktivieren." data-bestaetigen-knopf="Deaktivieren">
-                    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                    <button type="submit" class="btn btn-outline-danger btn-sm">Deaktivieren</button>
-                  </form>
-                <% } else { %>
+                <a href="/admin/konten/<%= konto.id %>/bearbeiten" class="btn btn-outline-primary btn-sm">Bearbeiten</a>
+                <% if (!konto.aktiv) { %>
                   <form method="post" action="/admin/konten/<%= konto.id %>/aktivieren" class="d-inline">
                     <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                    <button type="submit" class="btn btn-outline-success btn-sm">Reaktivieren</button>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Reaktivieren</button>
                   </form>
                 <% } %>
               </td>

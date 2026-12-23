@@ -8,7 +8,7 @@ const STELLEN = [
   { datei: 'views/admin/kreditoren-form.ejs', action: '/admin/kreditoren/ibans/', gefahr: true },
   { datei: 'views/admin/kreditoren-form.ejs', action: '/admin/kreditoren/regeln/<%= regel.id %>/loeschen', gefahr: true },
   { datei: 'views/admin/datei-quarantaene.ejs', action: '/loeschen', gefahr: true },
-  { datei: 'views/admin/konten-liste.ejs', action: '/deaktivieren', gefahr: false },
+  { datei: 'views/admin/konten-form.ejs', action: '/deaktivieren', gefahr: false },
   { datei: 'views/kreditkarte-beleg-bearbeiten.ejs', action: '/verwerfen', gefahr: true },
   { datei: 'views/rapport.ejs', action: '/rapport-aufheben', gefahr: false },
   { datei: 'views/admin/vorgang-detail.ejs', action: '/rapport/aufheben', gefahr: false },

@@ -337,6 +337,17 @@ test('GET /admin/vorgaenge: Reihenfolge Seitenkopf → Filterzeile → Inhalt', 
   db.close();
 });
 
+test('Filter-Klappe: Admin Vorgänge zeigt «Filter · N aktiv», die Filterzeile steckt im details', async () => {
+  const db = openDatabase(':memory:');
+  const agent = await loginBuchhaltung(db, { personId: 9, vorname: 'Super', nachname: 'Admin', buchhaltung: false, admin: true });
+  const leer = await agent.get('/admin/vorgaenge');
+  assert.match(leer.text, /<details class="filter-klappe">\s*<summary class="filter-klappe-kopf">Filter<\/summary>\s*<form method="get" action="\/admin\/vorgaenge" class="filterzeile"/);
+  const zwei = await agent.get('/admin/vorgaenge?art=spesen&probleme=1');
+  assert.match(zwei.text, /<summary class="filter-klappe-kopf">Filter · 2 aktiv<\/summary>/);
+  assert.match(zwei.text, /<\/form>\s*<\/details>/);
+  db.close();
+});
+
 // ---------- portal.css: statische Prüfungen für schmale und niedrige Bildschirme ----------
 
 const portalCss = () => readFileSync(new URL('../../public/css/portal.css', import.meta.url), 'utf8');

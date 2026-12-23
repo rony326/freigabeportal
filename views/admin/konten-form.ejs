@@ -29,4 +29,24 @@
 
       <button type="submit" class="btn btn-primary mt-3">Speichern</button>
     </form>
+    <% if (konto) { %>
+    <div class="col-12 col-md-8 col-lg-6">
+      <h2 class="h5 einst-titel"><%= konto.aktiv ? 'Konto deaktivieren' : 'Konto reaktivieren' %></h2>
+      <div class="einst-gruppe einst-gruppe-gefahr">
+        <% if (konto.aktiv) { %>
+        <form method="post" action="/admin/konten/<%= konto.id %>/deaktivieren" class="einst-zeile" data-bestaetigen="Dieses Konto wird deaktiviert. Es lässt sich dann nicht mehr neu auswählen. Bestehende Vorgänge bleiben unverändert. Du kannst das Konto jederzeit wieder aktivieren." data-bestaetigen-knopf="Deaktivieren">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <span class="einst-name">Das Konto lässt sich danach nicht mehr auswählen<span class="einst-zeile-text">Bestehende Vorgänge bleiben unverändert. Du kannst es jederzeit wieder aktivieren.</span></span>
+          <button type="submit" class="btn btn-outline-danger">Deaktivieren</button>
+        </form>
+        <% } else { %>
+        <form method="post" action="/admin/konten/<%= konto.id %>/aktivieren" class="einst-zeile">
+          <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+          <span class="einst-name">Das Konto ist deaktiviert<span class="einst-zeile-text">Nach dem Reaktivieren lässt es sich wieder auswählen.</span></span>
+          <button type="submit" class="btn btn-outline-primary">Reaktivieren</button>
+        </form>
+        <% } %>
+      </div>
+    </div>
+    <% } %>
 <%- include('../_seite_ende') %>

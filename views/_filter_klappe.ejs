@@ -1,6 +1,6 @@
 <% /* Einklapp-Hülle für GET-Filterformulare (Vorschlag 11): <details class="filter-klappe"> mit Zusammenfassung
      «Filter · N aktiv». Unter 576 px eingeklappt, ab 576 px immer offen (CSS + public/js/filter-klappe.js).
-     Aufruf: <%- include('../_filter_klappe', { aktiv: Anzahl nicht leerer Filterwerte }) %> … </details>
+     Aufruf: include('../_filter_klappe', { aktiv: Anzahl nicht leerer Filterwerte }), danach das Formular, dann </details>.
      Das schliessende </details> setzt die aufrufende View hinter das .filterzeile-Formular. */ %>
 <script src="/js/filter-klappe.js?v=<%= locals.assetVersion || 0 %>" defer></script>
 <details class="filter-klappe">

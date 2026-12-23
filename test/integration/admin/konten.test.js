@@ -156,8 +156,12 @@ test('a deactivated Konto is hidden from the default list, shown with ?alle=1, a
     .send({ kontonummer: '3000', bezeichnung: 'Unterhalt', freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' });
 
   const listBefore = await request(app).get('/admin/konten').set('x-test-person-id', '99');
-  const idMatch = listBefore.text.match(/\/admin\/konten\/(\d+)\/deaktivieren/);
+  const idMatch = listBefore.text.match(/\/admin\/konten\/(\d+)\/bearbeiten/);
   const id = idMatch[1];
+  const editAktiv = await request(app).get(`/admin/konten/${id}/bearbeiten`).set('x-test-person-id', '99');
+  assert.match(editAktiv.text, /Konto deaktivieren/);
+  assert.match(editAktiv.text, new RegExp(`action="/admin/konten/${id}/deaktivieren"[^>]*data-bestaetigen=`));
+  assert.doesNotMatch(listBefore.text, /\/deaktivieren/, 'Deaktivieren steht nicht mehr in der Listenzeile');
   // Freigeber names, resolved from the seeded persons, appear instead of raw ids.
   assert.match(listBefore.text, /Person1 Muster/);
   assert.match(listBefore.text, /Person3 Muster/);
@@ -185,13 +189,19 @@ test('POST /admin/konten/:id/aktivieren reactivates a deactivated Konto, which t
     .send({ kontonummer: '3000', bezeichnung: 'Unterhalt', freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' });
 
   const listRes = await request(app).get('/admin/konten').set('x-test-person-id', '99');
-  const idMatch = listRes.text.match(/\/admin\/konten\/(\d+)\/deaktivieren/);
+  const idMatch = listRes.text.match(/\/admin\/konten\/(\d+)\/bearbeiten/);
   const id = idMatch[1];
   await request(app).post(`/admin/konten/${id}/deaktivieren`).set('x-test-person-id', '99');
 
   const allListAfterDeactivate = await request(app).get('/admin/konten?alle=1').set('x-test-person-id', '99');
   assert.match(allListAfterDeactivate.text, new RegExp(`/admin/konten/${id}/aktivieren`), 'a Reaktivieren form should be rendered for the inactive Konto');
-  assert.doesNotMatch(allListAfterDeactivate.text, new RegExp(`/admin/konten/${id}/deaktivieren`), 'no Deaktivieren form should be rendered for the inactive Konto');
+  assert.doesNotMatch(allListAfterDeactivate.text, new RegExp(`/admin/konten/${id}/deaktivieren`), 'no Deaktivieren form should be rendered in the list');
+  const editInaktiv = await request(app).get(`/admin/konten/${id}/bearbeiten`).set('x-test-person-id', '99');
+  assert.match(editInaktiv.text, new RegExp(`/admin/konten/${id}/aktivieren`), 'edit page offers Reaktivieren for an inactive Konto');
+  assert.doesNotMatch(editInaktiv.text, new RegExp(`/admin/konten/${id}/deaktivieren`));
+  const onlyInactive = await request(app).get('/admin/konten?inaktiv=1').set('x-test-person-id', '99');
+  assert.match(onlyInactive.text, /Unterhalt/);
+  assert.match(onlyInactive.text, /Inaktiv <span class="opacity-75">1<\/span>/);
 
   const reactivateRes = await request(app).post(`/admin/konten/${id}/aktivieren`).set('x-test-person-id', '99');
   assert.equal(reactivateRes.status, 302);
@@ -214,7 +224,7 @@ test('POST /admin/konten/:id/deaktivieren removes it from the default list but k
     .send({ kontonummer: '3000', bezeichnung: 'Unterhalt', freigeber1Id: '1', stellvertreter1Id: '2', freigeber2Id: '3', stellvertreter2Id: '4' });
 
   const listRes = await request(app).get('/admin/konten').set('x-test-person-id', '99');
-  const idMatch = listRes.text.match(/\/admin\/konten\/(\d+)\/deaktivieren/);
+  const idMatch = listRes.text.match(/\/admin\/konten\/(\d+)\/bearbeiten/);
   const id = idMatch[1];
 
   const deactivateRes = await request(app).post(`/admin/konten/${id}/deaktivieren`).set('x-test-person-id', '99');

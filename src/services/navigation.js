@@ -60,7 +60,7 @@ const PORTAL = [
 const ADMIN = [
   { titel: 'Vorgänge', punkte: [
     { label: 'Laufende Vorgänge', href: '/admin/vorgaenge', symbol: 'activity', flag: 'vorgaenge', beschreibung: 'Alle offenen Vorgänge, wer zuständig ist und wer Freigabe 2 macht.' },
-    { label: 'Export-Übersicht', href: '/admin/export', symbol: 'table', flag: 'vorgaenge', beschreibung: 'Abgeschlossene Belege durchsuchen und den Stand des Exports nach Bexio prüfen.' },
+    { label: 'Export-Übersicht', href: '/admin/export', symbol: 'table', flag: 'vorgaenge', beschreibung: 'Belege in jedem Status finden und den Exportweg bis Bexio prüfen.' },
     { label: 'Abgelehnte Rechnungen', href: '/admin/abgelehnt', symbol: 'x-circle', flag: 'abgelehnt', beschreibung: 'Abgelehnte Rechnungen endgültig löschen, mit Begründung und Bestätigung.' },
     { label: 'Altfälle', href: '/admin/altfaelle', symbol: 'hourglass-split', flag: 'altfaelle', beschreibung: 'Belege ohne Freigabe- oder Zahlungsnachweis prüfen und für die Übergabe entscheiden.' },
   ] },

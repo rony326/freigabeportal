@@ -15,6 +15,7 @@
     </div>
     <p class="text-body-secondary">Wo ein freigegebener Beleg auf dem Weg zu n8n, ins Archiv und zu Bexio steht. Die Suche findet jeden Beleg, auch wenn er in keiner Liste mehr erscheint.</p>
 
+    <%- include('../_filter_klappe', { aktiv: [q, stufe].filter(Boolean).length }) %>
     <form method="get" action="/admin/export" class="filterzeile" role="search">
       <div class="col-auto">
         <label class="form-label" for="q">Beleg suchen</label>
@@ -35,6 +36,7 @@
         <% if (gefiltert) { %><a class="btn btn-link" href="/admin/export">Zurücksetzen</a><% } %>
       </div>
     </form>
+    </details>
 
     <% if (suche) { %>
       <h2 class="h5">Suchergebnis</h2>

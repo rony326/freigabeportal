@@ -313,6 +313,29 @@
   }
 }
 
+/* Filter-Klappe (views/_filter_klappe.ejs, public/js/filter-klappe.js): unter 576 px eingeklappt mit Zusammenfassung
+   «Filter · N aktiv», ab 576 px immer offen und ohne Zusammenfassung. */
+.filter-klappe { margin-bottom: 1rem; }
+.filter-klappe > .filterzeile { margin-bottom: 0; }
+.filter-klappe-kopf {
+  display: flex; align-items: center; min-height: 44px; padding: .5rem .75rem; cursor: pointer;
+  background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color-translucent);
+  border-radius: var(--bs-border-radius); font-weight: 600;
+}
+.filter-klappe[open] > .filter-klappe-kopf { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.filter-klappe[open] > .filterzeile { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+@media (min-width: 576px) {
+  .filter-klappe-fest > .filter-klappe-kopf { display: none; }
+  .filter-klappe-fest[open] > .filterzeile { border-top: 1px solid var(--bs-border-color-translucent); border-radius: var(--bs-border-radius); }
+}
+@supports selector(::details-content) {
+  @media (min-width: 576px) {
+    .filter-klappe::details-content { content-visibility: visible; display: block; }
+    .filter-klappe > .filter-klappe-kopf { display: none; }
+    .filter-klappe:not([open]) > .filterzeile { border-top: 1px solid var(--bs-border-color-translucent); border-radius: var(--bs-border-radius); }
+  }
+}
+
 /* ---------- Prüfbescheinigung (views/zeitstempel-zertifikat.ejs) ---------- */
 .bescheinigung {
   border: 2px solid var(--bs-emphasis-color);

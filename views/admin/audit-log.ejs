@@ -5,6 +5,7 @@
     <% const hw = historie.werte; %>
     <% if (aenderungen.length || historie.gefiltert) { %>
     <h2 class="h5">Änderungshistorie</h2>
+    <%- include('../_filter_klappe', { aktiv: Object.values(hw).filter(Boolean).length }) %>
     <form method="get" class="filterzeile" aria-label="Änderungshistorie filtern">
       <div class="col-auto">
         <label class="form-label small mb-1" for="h_objekt">Objekt</label>
@@ -54,6 +55,7 @@
         <% if (historie.gefiltert) { %><a class="btn btn-link" href="/admin/audit-log">Zurücksetzen</a><% } %>
       </div>
     </form>
+    </details>
     <% if (!aenderungen.length) { %>
       <p>Keine Änderungen gefunden.</p>
     <% } else { %>
@@ -81,6 +83,7 @@
     <% } %>
     <h2 class="h5">Freigaben und Löschungen</h2>
 
+    <%- include('../_filter_klappe', { aktiv: ['person', 'konto', 'typ', 'von', 'bis', 'q'].filter((k) => query[k]).length }) %>
     <form method="get" class="filterzeile">
       <div class="col-auto">
         <select class="form-select" name="person">
@@ -119,6 +122,7 @@
         <button type="submit" class="btn btn-outline-primary">Filtern</button>
       </div>
     </form>
+    </details>
 
     <% if (eintraege.length === 0) { %>
       <p>Keine Einträge gefunden.</p>

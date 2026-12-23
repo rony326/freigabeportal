@@ -9,6 +9,7 @@
       <h1 class="seitenkopf-titel">Laufende Vorgänge</h1>
       <div class="seitenkopf-aktionen"><%- include('../_ansicht_umschalter') %></div>
     </div>
+    <%- include('../_filter_klappe', { aktiv: [filter.status, filter.art, filter.personId, filter.nurProbleme].filter(Boolean).length }) %>
     <form method="get" action="/admin/vorgaenge" class="filterzeile">
       <div class="col-auto">
         <label class="form-label" for="status">Status</label>
@@ -44,6 +45,7 @@
       </div>
       <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Filtern</button></div>
     </form>
+    </details>
 
     <% if (vorgaenge.length === 0) { %>
       <p>Keine laufenden Vorgänge für diese Auswahl.</p>

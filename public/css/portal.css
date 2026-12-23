@@ -989,7 +989,7 @@ label.einst-zeile { cursor: pointer; }
 .farbwechsel, .farbwechsel * { transition: background-color .25s, color .25s, border-color .25s !important; }
 
 /* Zahlen und Zeitangaben: gleich breite Ziffern, damit Spalten sauber untereinander stehen. */
-.betrag, .beleg-nr, .zeitpunkt, .kachel-betrag, .entscheidung-betrag, .abschnitt-zahl {
+.betrag, .beleg-nr, .zeitpunkt, .kachel-betrag, .entscheidung-betrag, .abschnitt-zahl, .positionen-total {
   font-variant-numeric: tabular-nums;
 }
 
@@ -1386,7 +1386,7 @@ a.einst-zeile:focus-visible { outline: 2px solid var(--akzent, var(--bs-link-col
 .position-kasten .position-titel { margin: 0; }
 .position-x { min-width: 44px; min-height: 44px; padding: 0; color: var(--bs-secondary-color); text-decoration: none; }
 .position-x:hover, .position-x:focus-visible { color: var(--bs-danger); }
-.positionen-total { text-align: right; font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 0 0 1rem; }
+.positionen-total { text-align: right; font-size: 1.1rem; font-weight: 600; margin: 0 0 1rem; }
 @keyframes position-einblenden { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
 @keyframes position-einblenden-ruhig { from { opacity: 0; } to { opacity: 1; } }
 .position-neu { animation: position-einblenden .25s ease-out; }

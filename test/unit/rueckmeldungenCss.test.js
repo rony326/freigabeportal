@@ -28,11 +28,16 @@ test('farbig hinterlegte Tabellenzeilen: gedämpfte Schrift, Links und Umriss-Kn
   assert.match(css, /\.table > tbody > tr\[class\*="table-"\] a:not\(\.btn\) \{/);
 });
 
-test('Spesen einreichen: ab xl hat "Beleg" Platz für die Dateiauswahl (Formular und Zeilen-Template gleich)', () => {
-  const src = readFileSync(new URL('../../views/spesen-neu.ejs', import.meta.url), 'utf8');
-  const beleg = [...src.matchAll(/<div class="(col-md-4 col-xl-\d+)"[^>]*>\s*'?\s*(?:\+\s*')?<label class="form-label small">Beleg/g)].map((m) => m[1]);
-  assert.equal(beleg.length, 2, 'Beleg-Spalte im Formular und im Template');
-  for (const klassen of beleg) assert.equal(klassen, 'col-md-4 col-xl-6');
+test('Spesen einreichen: ab xl hat "Beleg" Platz für die Dateiauswahl (Formular und Zeilen-Markup im Skript gleich)', () => {
+  const quellen = [
+    readFileSync(new URL('../../views/spesen-neu.ejs', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../public/js/spesen-positionen.js', import.meta.url), 'utf8'),
+  ];
+  for (const src of quellen) {
+    const beleg = [...src.matchAll(/<div class="(col-12 col-xl-\d+)"[^>]*>\s*'?\s*(?:\+\s*')?<label class="form-label small">Beleg/g)].map((m) => m[1]);
+    assert.equal(beleg.length, 1, 'Beleg-Spalte');
+    assert.equal(beleg[0], 'col-12 col-xl-6');
+  }
 });
 
 test('Touch: die grösseren Klickflächen (.btn-sm, .portal-punkt) unterbieten die 44 px für Finger nicht', () => {

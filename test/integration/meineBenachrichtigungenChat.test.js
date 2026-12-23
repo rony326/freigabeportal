@@ -404,3 +404,24 @@ test('Task 8: 422 an anderer Stelle behält die gewählte Mail-Taktung', async (
   assert.equal(benFuer(db), null);
   db.close();
 });
+
+test('Task 8: wirft der Flush, ist alles gespeichert und der Redirect trägt flushFehler=1', async () => {
+  transport();
+  const { a, db, mailer } = app();
+  await alt(a, 'taeglich');
+  reiheBenachrichtigungEin(db, { to: 'anna@example.org', typ: 'zuweisung', jobId: null, variablen: { empfaengerName: 'X', jobDateiname: 'a.pdf', grund: 'G', link: 'L' } });
+  // Den Flush selbst zum Werfen bringen: Nachschlagen der wartenden Mails schlägt fehl.
+  db.exec('ALTER TABLE mail_log RENAME TO mail_log_weg');
+  mailer.sendMail = async () => { throw new Error('kaputt'); };
+  const r = await post(a, '/kanaele', { benachrichtigung: 'sofort', mail_bereich: ['Rechnungen'], chat_taktung: 'woechentlich', chat_wochentag: '3', mail_uhrzeit: '08:15', ruhe_von: '22:00', ruhe_bis: '06:00' });
+  db.exec('ALTER TABLE mail_log_weg RENAME TO mail_log');
+  assert.equal(r.status, 302);
+  assert.match(r.headers.location, /flushFehler=1/);
+  assert.equal(benFuer(db), 'sofort');
+  assert.equal(getKanalTakt(db, '1', 'chat').taktung, 'woechentlich');
+  assert.equal(getKanalTakt(db, '1', 'chat').wochentag, 3);
+  assert.equal(getKanalTakt(db, '1', 'mail').uhrzeit, '08:15');
+  const p = db.prepare('SELECT chat_ruhezeit_von v FROM personen WHERE churchtools_person_id = ?').get('1');
+  assert.equal(p.v, '22:00');
+  db.close();
+});

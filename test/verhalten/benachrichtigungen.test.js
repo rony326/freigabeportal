@@ -162,7 +162,7 @@ test('Kärtchen sehen aus wie die übrigen Bedienelemente: gleicher Eckenradius 
 test('Meine Benachrichtigungen: Uhrzeit/Wochentag erscheinen nur bei Täglich/Wöchentlich bzw. Standard nicht sofort', async () => {
   const page = await b.neueSeite('/meine-benachrichtigungen');
   const select = page.locator('#mail-taktung');
-  if (await select.count() === 0) { await page.close(); return; } // Chat im Beispielbestand nicht verfügbar
+  assert.equal(await select.count(), 1, 'Chat ist im Beispielbestand verfügbar, die Auswahl muss vorhanden sein');
   const zeit = page.locator('#mail-uhrzeit');
   await select.selectOption('sofort');
   assert.equal(await zeit.isVisible(), false);

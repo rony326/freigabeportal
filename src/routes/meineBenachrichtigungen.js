@@ -129,9 +129,9 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
     };
   }
 
-  // Mail-Taktung speichern (Formular `POST /` und `POST /kanaele`): beide Speicher gleich halten, danach bei «sofort» Wartendes zustellen.
-  // `zeit` = { uhrzeit, wochentag } aus dem Formular; ohne Angabe bleiben die gespeicherten Werte.
-  async function speichereMailTaktung(person, eingabe, zeit = null) {
+  // Mail-Taktung speichern (Formular `POST /` und `POST /kanaele`): beide Speicher gleich halten.
+  // `zeit` = { uhrzeit, wochentag } aus dem Formular; ohne Angabe bleiben die gespeicherten Werte. Gibt den Stand vor der Änderung zurück.
+  function speichereMailTaktung(person, eingabe, zeit = null) {
     const vorher = benachrichtigungFuer(db, person.email);
     const neu = eingabe === 'standard' ? null : eingabe;
     inTransaktion(db, () => {
@@ -143,13 +143,22 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
         wochentag: zeit ? zeit.wochentag : zeile?.wochentag ?? null,
       });
     });
-    // Wer auf "sofort" wechselt, soll Wartendes nicht erst am nächsten Digest-Lauf bekommen.
+    return vorher;
+  }
+
+  // Erst NACH dem vollständigen Speichern aufrufen: wer auf "sofort" wechselt, soll Wartendes nicht erst am nächsten Digest-Lauf bekommen.
+  // Ein Fehler hier lässt die gespeicherten Werte unberührt und wird als flushFehler gemeldet.
+  async function stelleNachWechselZu(person, vorher) {
     let zugestellt = 0;
     let flushFehler = false;
-    if (hatAdresse(person) && benachrichtigungFuer(db, person.email) === 'sofort') {
-      const ergebnis = await stelleWartendeSofortZu(db, config, mailer, person.email, { vorher });
-      zugestellt = ergebnis.zugestellt;
-      flushFehler = ergebnis.fehlgeschlagen > 0;
+    try {
+      if (hatAdresse(person) && benachrichtigungFuer(db, person.email) === 'sofort') {
+        const ergebnis = await stelleWartendeSofortZu(db, config, mailer, person.email, { vorher });
+        zugestellt = ergebnis.zugestellt;
+        flushFehler = ergebnis.fehlgeschlagen > 0;
+      }
+    } catch {
+      flushFehler = true;
     }
     return [zugestellt ? `zugestellt=${zugestellt}` : '', flushFehler ? 'flushFehler=1' : ''].filter(Boolean);
   }
@@ -244,10 +253,10 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       for (const bereich of CHAT_BEREICHE) setzeKanalWahl(db, id, bereich, 'chat', chatBereiche.includes(bereich));
     }
     // Uhrzeit/Wochentag speichern, ohne die bereits gespeicherte Taktung anzutasten.
-    let query = [];
+    let vorher = null;
     for (const kanal of ['mail', 'chat']) {
       if (kanal === 'mail' && mailWert !== null) {
-        query = await speichereMailTaktung(person, mailWert, takt.mailZeit);
+        vorher = speichereMailTaktung(person, mailWert, takt.mailZeit);
         continue;
       }
       const z = takt[`${kanal}Zeit`];
@@ -256,6 +265,7 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       setzeKanalTakt(db, id, kanal, { taktung, uhrzeit: z.uhrzeit, wochentag: z.wochentag });
     }
     setzeRuhezeit(db, id, von || null, bis || null);
+    const query = mailWert !== null ? await stelleNachWechselZu(person, vorher) : [];
     res.redirect(`/meine-benachrichtigungen?ok=gespeichert${query.length ? `&${query.join('&')}` : ''}`);
   }));
 
@@ -266,7 +276,8 @@ export function createMeineBenachrichtigungenRouter({ db, config, mailer, csrfPr
       if (eingabe !== 'standard' && !BENACHRICHTIGUNG_WERTE.includes(eingabe)) {
         return render(res, person, { status: 422, fehler: 'Bitte eine der angebotenen Möglichkeiten wählen.' });
       }
-      const query = (await speichereMailTaktung(person, eingabe)).join('&');
+      const vorher = speichereMailTaktung(person, eingabe);
+      const query = (await stelleNachWechselZu(person, vorher)).join('&');
       res.redirect(`/meine-benachrichtigungen${query ? `?${query}` : ''}`);
     } catch (err) {
       next(err);

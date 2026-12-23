@@ -1372,3 +1372,8 @@ html[data-schrift="sehr-gross"] { font-size: 125%; }
 a.einst-zeile { color: inherit; text-decoration: none; min-height: 56px; }
 .einst-zeile-symbol { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; color: var(--bs-secondary-color); font-size: 1.15rem; }
 .einst-chevron { flex: none; color: var(--bs-secondary-color); font-size: 1.4rem; line-height: 1; }
+/* Fokus und Hover der Übersichtszeilen: Der Fokusring liegt innen, weil .einst-gruppe { overflow: hidden } ihn sonst abschneidet. */
+a.einst-zeile:focus-visible { outline: 2px solid var(--akzent, var(--bs-link-color)); outline-offset: -2px; background: var(--bs-secondary-bg); }
+@media (hover: hover) {
+  a.einst-zeile:hover { background: var(--bs-secondary-bg); }
+}

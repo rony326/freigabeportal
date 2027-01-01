@@ -378,3 +378,19 @@ test('Detail zeigt den Kasten mit bestätigten Auffälligkeiten, ohne Bestätigu
   assert.match(mit.text, /telefonisch/);
   db.close();
 });
+
+test('Detail: wer Vorgänge einsehen darf, kann auch das PDF öffnen (Manager ohne Rolle im Vorgang, auch im Pool)', async () => {
+  const db = openDatabase(':memory:');
+  const jobId = seed(db);
+  setBerechtigungenForPerson(db, '77', ['vorgaenge_einsehen']);
+  const app = buildApp(db);
+  const link = new RegExp(`href="/downloads/${jobId}\\?expires=`);
+  for (const status of ['zugewiesen', 'unzugewiesen']) {
+    db.prepare('UPDATE jobs SET status = ? WHERE id = ?').run(status, jobId);
+    for (const personId of ['55', '77']) {
+      const res = await request(app).get(`/admin/vorgaenge/${jobId}`).set('x-test-person-id', personId);
+      assert.match(res.text, link, `${status}, Person ${personId}`);
+    }
+  }
+  db.close();
+});

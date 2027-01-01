@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen am Freigabeportal. Versionierung nach
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## [1.4.24] – 2027-01-01
+
+Release Notes: [docs/releases/v1.4.24.md](docs/releases/v1.4.24.md). Keine Migration, keine neuen Umgebungsvariablen.
+
+- Behoben: Wer «Laufende Vorgänge und Export-Übersicht einsehen» darf (z. B. Manager), kann auf den Detailseiten beider Bereiche jetzt auch das PDF öffnen, ohne selbst am Vorgang beteiligt zu sein.
+
 ## [1.4.23] – 2026-12-23
 
 Release Notes: [docs/releases/v1.4.23.md](docs/releases/v1.4.23.md). Keine Migration, keine neuen Umgebungsvariablen.

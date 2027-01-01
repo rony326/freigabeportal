@@ -9,7 +9,6 @@ import { getPersonById } from '../../db/personenRepo.js';
 import { getConfigValue } from '../../db/adminConfigRepo.js';
 import { personHasPermission, requirePermission } from '../../middleware/permissions.js';
 import { buildAuditLog } from '../../services/auditLog.js';
-import { canViewJobPdf } from '../../services/jobAuthorization.js';
 import { buildSignedDownloadUrl, PDF_PREVIEW_TTL_SECONDS } from '../../services/downloadUrl.js';
 import { listLaufendeVorgaenge, beschreibeVorgang, STATUS_LABEL } from '../../services/vorgaengeUebersicht.js';
 import { LAUFENDE_STATUS, ermittleZustaendigkeit, standToken } from '../../services/vorgangZustaendigkeit.js';
@@ -83,7 +82,8 @@ export function createVorgaengeRouter({ db, config, mailer, csrfProtection = (re
       vorgang: beschreibeVorgang(db, job, { config }),
       auditLog: buildAuditLog(db, job.id),
       auffaelligkeitenBestaetigt: auffaelligkeitenKasten(db, job.id),
-      pdfUrl: canViewJobPdf(db, config, req.currentPerson, job) ? buildSignedDownloadUrl(config, job.id, PDF_PREVIEW_TTL_SECONDS) : null,
+      // Wer die Seite sehen darf (`vorgaenge_einsehen`), darf auch den Beleg öffnen — ohne eigene Rolle im Vorgang.
+      pdfUrl: buildSignedDownloadUrl(config, job.id, PDF_PREVIEW_TTL_SECONDS),
       darfEingreifen,
       ziele: darfEingreifen ? listUmhaengenZiele(db, job) : [],
       // Bei einer 422-Neuanzeige bleibt der abgeschickte Stand stehen: ein frisch berechneter

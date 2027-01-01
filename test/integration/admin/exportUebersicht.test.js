@@ -227,3 +227,14 @@ test('Statusprüfung Archivübergabe zählt fertige Splitgruppen ohne Gruppen-PD
   assert.match(r.grund, /^1 Beleg\(e\)/);
   db.close();
 });
+
+test('Detail: Manager ohne Rolle im Vorgang kann das PDF öffnen, archivierte Belege bleiben ohne Link', async () => {
+  const db = openDatabase(':memory:');
+  const ids = seed(db);
+  upsertPerson(db, { id: '55', vorname: 'Mana', nachname: 'Ger', email: 'manager@example.org', gruppen: ['30'], loggedInNow: true });
+  const app = buildApp(db);
+  const oeffnen = (id) => request(app).get(`/admin/export/${id}`).set('x-test-person-id', '55');
+  assert.match((await oeffnen(ids.neu)).text, /PDF öffnen/);
+  assert.doesNotMatch((await oeffnen(ids.fertig)).text, /PDF öffnen/);
+  db.close();
+});

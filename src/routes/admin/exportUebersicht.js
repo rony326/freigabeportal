@@ -5,7 +5,6 @@
 import { Router } from 'express';
 import { getJobById } from '../../db/jobsRepo.js';
 import { buildAuditLog } from '../../services/auditLog.js';
-import { canViewJobPdf } from '../../services/jobAuthorization.js';
 import { buildSignedDownloadUrl, PDF_PREVIEW_TTL_SECONDS } from '../../services/downloadUrl.js';
 import { listOffeneUebergaben, sucheBelege, exportVerlauf, STUFE_LABEL, STUFEN } from '../../services/exportUebersicht.js';
 import { personHasPermission } from '../../middleware/permissions.js';
@@ -40,7 +39,8 @@ export function createExportUebersichtRouter({ db, config }) {
       auditLog: buildAuditLog(db, id),
       // Archivierte Belege: die lokale PDF ist nach der Archivquittung gelöscht, ein Link liefe ins Leere.
       archiviert: job.status === 'archiviert',
-      pdfUrl: job.status !== 'archiviert' && canViewJobPdf(db, config, req.currentPerson, job) ? buildSignedDownloadUrl(config, id, PDF_PREVIEW_TTL_SECONDS) : null,
+      // Das Seitenrecht `vorgaenge_einsehen` schliesst den Beleg ein (wie auf der Detailseite der laufenden Vorgänge).
+      pdfUrl: job.status !== 'archiviert' ? buildSignedDownloadUrl(config, id, PDF_PREVIEW_TTL_SECONDS) : null,
       darfAltfaelle: personHasPermission(db, config, req.currentPerson, 'workflow_eingreifen'),
     });
   });
